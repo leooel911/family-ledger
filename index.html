@@ -315,6 +315,7 @@ table.settle th{color:var(--muted); font-size:.8rem;}
     </div>
     <div class="card">
       <h2>新增儲值</h2>
+      <div id="topupEditBanner" style="display:none; background:#FDF0EA; border:1.5px solid var(--terra); border-radius:12px; padding:10px 12px; margin-bottom:10px; font-size:.9rem; color:var(--terra); font-weight:700;"><span id="topupEditBannerText"></span><button type="button" class="del-btn" id="cancelTopupEditBtn" style="margin-left:8px;">取消</button></div>
       <form id="topupForm" autocomplete="off">
         <div class="row">
           <div><label for="topupDate">日期</label><input type="date" id="topupDate" required></div>
@@ -325,7 +326,7 @@ table.settle th{color:var(--muted); font-size:.8rem;}
         <label for="topupNote">備註 <span class="hint">可不填</span></label>
         <input type="text" id="topupNote" maxlength="60" placeholder="例如：出發前先收公款">
         <div style="height:14px;"></div>
-        <button type="submit" class="btn btn-primary">加入公款</button>
+        <button type="submit" class="btn btn-primary" id="topupSubmitBtn">加入公款</button>
       </form>
     </div>
     <div class="card">
@@ -376,6 +377,11 @@ table.settle th{color:var(--muted); font-size:.8rem;}
         <button type="button" class="btn btn-teak" id="saveDestinationBtn">儲存目的地</button>
         <button type="button" class="btn btn-ghost" id="addDestinationFavBtn">加入常用目的地</button>
       </div>
+      <div class="row" style="margin-top:8px;">
+        <div><label for="newTripLocalSelect">新行程幣種（當地）</label><select id="newTripLocalSelect"></select></div>
+        <div><label for="newTripHomeSelect">新行程幣種（回家）</label><select id="newTripHomeSelect"></select></div>
+      </div>
+      <p class="sub">新增行程時用這組幣種，不會沿用舊行程的幣種與目的地。目的地含「東京迪士尼」時，幣種會自動改為日圓。</p>
       <div style="height:12px;"></div>
       <button type="button" class="btn btn-teak" id="addTripBtn">新增行程</button>
       <div class="row" style="margin-top:8px;">
@@ -448,7 +454,7 @@ table.settle th{color:var(--muted); font-size:.8rem;}
       </label>
       <label for="syncProvider">同步方式</label>
       <select id="syncProvider">
-        <option value="github">GitHub（已接通）</option>
+        <option value="github">GitHub（未設定）</option>
         <option value="firebase">Firebase（尚未接通）</option>
         <option value="supabase">Supabase（尚未接通）</option>
       </select>
@@ -618,6 +624,10 @@ function escHtml(s) {
   });
 }
 function round2(n) { return Math.round((Number(n) || 0) * 100) / 100; }
+function roundInt(n) { return Math.round(Number(n) || 0); } /* CNX-FIX2-B1：預算/整數金額專用。
+   本 App 金額一律整數（日圓、泰銖皆無小數）。預算儲存絕對不經匯率換算、不四捨五入到小數、
+   不扣任何費用：輸入多少就存多少。舊版 saveBudget 用 round2 雖對整數理論上無損，
+   但任何經手小數/匯率的路徑都可能產生浮點漂移，現改為整數直存＋儲存後核對。 */
 function fmtLocal(n) { return currencySymbol(localCurrency()) + Math.round(Number(n) || 0).toLocaleString('en-US'); }
 function fmtHome(n) { return currencySymbol(homeCurrency()) + Math.round(Number(n) || 0).toLocaleString('en-US'); }
 function fmtThb(n) { return fmtLocal(n); } /* 舊名保留：全站仍用 fmtThb/fmtTwd，實際幣種由目前行程決定 */
@@ -713,9 +723,18 @@ function showToast(msg) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(function () { t.classList.remove('show'); }, 2600);
 }
+/* CNX-FIX2-B6：toast 顯示時間固定 2.6 秒；切換分頁、跳出確認框、點開下拉選單時
+"
+   立即清除舊 toast，絕不讓它殘留、短暫蓋住操作區。 */
+function hideToast() {
+  clearTimeout(toastTimer);
+  var t = $('toast');
+  if (t) t.classList.remove('show');
+}
 
 /* ---- 頁面內確認彈窗（全站唯一確認機制） ---- */
 function showConfirm(title, msg, okLabel, cb) {
+  hideToast(); /* CNX-FIX2-B6：確認框出現時先清掉 toast，避免遮住按鈕 */
   $('confirmTitle').textContent = title || '請確認';
   $('confirmMsg').textContent = msg;
   $('confirmOkBtn').textContent = okLabel || '確認';
@@ -789,6 +808,9 @@ function load() {
       if (!Array.isArray(t.expenses)) t.expenses = [];
       if (!Array.isArray(t.topups)) t.topups = [];
       if (!t.budget) t.budget = { total: 0, byCategory: {} };
+      /* CNX-FIX2-B1：預算只存整數；舊資料若帶小數浮點漂移，在此四捨五入回整數（不換算、不改原意）。 */
+      t.budget.total = Math.round(Number(t.budget.total) || 0);
+      if (t.budget.byCategory) Object.keys(t.budget.byCategory).forEach(function (k) { t.budget.byCategory[k] = Math.round(Number(t.budget.byCategory[k]) || 0); });
     });
   } catch (e) { state = defaultState(); }
 }
@@ -820,7 +842,7 @@ function poolBalance(trip) {
    - 付款人自付：應付全算付款人（付款人若為公款，則改按平均分攤）。
    - 自訂分攤：按比例或按金額；金額加總與總額的差額補到最大份，避免帳對不上。
    - 公款支付：個人已付不計入該筆，應付仍按分攤方式算；公款視為一位付款人參與結算。 */
-function computeShares(exp, trip) {
+function computeSharesRaw(exp, trip) {
   var amt = Number(exp.amount) || 0;
   var participants = (exp.participants && exp.participants.length)
     ? exp.participants.slice()
@@ -871,6 +893,36 @@ function computeShares(exp, trip) {
   return shares;
 }
 
+/* CNX-FIX2-B2：整數金額的結算殘差。顯示一律四捨五入到整數（日圓/泰銖無小數），
+"
+   若只用 round2，¥4,000 三人均攤會是 1333.33/1333.33/1333.34，畫面顯示 1333/1333/1333，
+"
+   合計看起來只有 ¥3,999。整數金額時改為整數分攤：先每人 floor，剩下的 1 元逐一補給
+"
+   前面的分攤人（4000 → 1334/1333/1333），保證每人應付合計 = 原金額；
+"
+   非整數金額（有小數）維持原本 round2＋殘差補最大份的做法。 */
+function fixSharesToInteger(shares, amt, participants) {
+  if (!Number.isInteger(amt)) return shares;
+  var ints = {}, sum = 0, i;
+  participants.forEach(function (id) { ints[id] = Math.floor(Number(shares[id]) || 0); sum += ints[id]; });
+  var rem = amt - sum; /* 0 <= rem < participants.length（shares 合計本來就等於 amt） */
+  i = 0;
+  while (rem > 0) { ints[participants[i % participants.length]] += 1; rem--; i++; }
+  while (rem < 0) { ints[participants[i % participants.length]] -= 1; rem++; i++; }
+  return ints;
+}
+function computeShares(exp, trip) {
+  var raw = computeSharesRaw(exp, trip);
+  var amt = Number(exp.amount) || 0;
+  var participants = (exp.participants && exp.participants.length)
+    ? exp.participants.slice()
+    : trip.members.map(function (m) { return m.id; });
+  if (!participants.length) participants = trip.members.map(function (m) { return m.id; });
+  if (exp.split === 'self' && exp.payer !== 'pool') return raw; /* 自付：全額已在付款人身上 */
+  return fixSharesToInteger(raw, amt, participants);
+}
+
 function computeSettlement(trip) {
   var paid = {}, owed = {}, byCategory = {}, total = 0, poolPaid = 0;
   var allMembers = trip.members.concat(trip.deletedMembers || []);
@@ -898,7 +950,7 @@ function computeSettlement(trip) {
 function minTransfers(net) {
   var creditors = [], debtors = [];
   Object.keys(net).forEach(function (id) {
-    var v = round2(net[id]);
+    var v = roundInt(net[id]); /* CNX-FIX2-B2：轉帳金額以整數算，避免小數殘差 */
     if (v > 0.009) creditors.push({ id: id, amount: v });
     else if (v < -0.009) debtors.push({ id: id, amount: -v });
   });
@@ -907,10 +959,10 @@ function minTransfers(net) {
   var out = [], i = 0, j = 0;
   while (i < debtors.length && j < creditors.length) {
     var d = debtors[i], c = creditors[j];
-    var amt = round2(Math.min(d.amount, c.amount));
+    var amt = roundInt(Math.min(d.amount, c.amount));
     out.push({ from: d.id, to: c.id, amount: amt });
-    d.amount = round2(d.amount - amt);
-    c.amount = round2(c.amount - amt);
+    d.amount = d.amount - amt;
+    c.amount = c.amount - amt;
     if (d.amount <= 0.009) i++;
     if (c.amount <= 0.009) j++;
   }
@@ -1231,11 +1283,14 @@ function renderPool() {
     list.innerHTML = sorted.map(function (x) {
       return '<div class="exp-card"><div class="exp-main"><div class="exp-title">' + escHtml(memberName(trip, x.memberId)) + ' 儲值</div>' +
         '<div class="exp-meta">' + escHtml(x.date || '') + (x.note ? ' · ' + escHtml(x.note) : '') + '</div>' +
-        '<div class="exp-actions"><button type="button" class="del-btn" data-topup-del="' + escHtml(x.id) + '">刪除</button></div></div>' +
+        '<div class="exp-actions"><button type="button" class="edit-btn" data-topup-edit="' + escHtml(x.id) + '">編輯</button><button type="button" class="del-btn" data-topup-del="' + escHtml(x.id) + '">刪除</button></div></div>' +
         '<div class="exp-amt"><div class="thb">' + fmtThb(x.amount) + '</div><div class="twd">≈ ' + fmtTwd(thbToTwd(x.amount)) + '</div></div></div>';
     }).join('');
     list.querySelectorAll('[data-topup-del]').forEach(function (btn) {
       btn.addEventListener('click', function () { deleteTopup(btn.getAttribute('data-topup-del')); });
+    });
+    list.querySelectorAll('[data-topup-edit]').forEach(function (btn) {
+      btn.addEventListener('click', function () { startEditTopup(btn.getAttribute('data-topup-edit')); });
     });
   }
   var pl = $('poolExpenseList');
@@ -1306,11 +1361,39 @@ function renderCurrencySettings() {
   if (document.activeElement !== $('homeCurrencyCustom') && effectiveCurrencies().indexOf(fx.to) === -1) $('homeCurrencyCustom').value = fx.to;
 }
 /* ---- 自由編輯：目的地 ---- */
+/* CNX-FIX2-B4：目的地欄位平時顯示「目前行程」的目的地（renderDestinationSettings 會回填）。
+"
+   只有使用者真的在欄位裡打過字（tripDestinationDirty），新增行程時才採用欄位裡的目的地；
+"
+   否則新行程目的地留空，絕不自動沿用舊行程的目的地。 */
+var tripDestinationDirty = false;
+var newTripCurrencyDirty = false;
+/* CNX-FIX2-B4：目的地→幣種建議（純函式，可單元驗證）。只有使用者沒自己改過新行程幣種時才套用。 */
+function suggestFxForDestination(dest, from, to) {
+  if (!dest) return { from: from, to: to };
+  if (/東京|迪士尼|日本|大阪|京都|北海道|沖繩/.test(dest)) {
+    if (from === 'THB' || !from) return { from: 'JPY', to: 'TWD' };
+  }
+  return { from: from, to: to };
+}
+function renderNewTripCurrencySelects() {
+  var l = $('newTripLocalSelect'), h = $('newTripHomeSelect');
+  if (!l || !h) return;
+  [l, h].forEach(function (sel) {
+    var keep = sel.value;
+    sel.innerHTML = effectiveCurrencies().map(function (c) {
+      return '<option value="' + escHtml(c) + '">' + escHtml(currencyName(c)) + '</option>';
+    }).join('');
+    if (keep && effectiveCurrencies().indexOf(keep) !== -1) sel.value = keep;
+  });
+  if (!l.value) l.value = 'THB';
+  if (!h.value) h.value = 'TWD';
+}
 function renderDestinationSettings() {
   var trip = activeTrip();
   if (!trip) return;
   var input = $('tripDestinationInput');
-  if (input && document.activeElement !== input) input.value = trip.destination || '';
+  if (input && document.activeElement !== input) { input.value = trip.destination || ''; tripDestinationDirty = false; }
   var dl = $('destinationList');
   if (dl) dl.innerHTML = favoriteDestinations().map(function (d) { return '<option value="' + escHtml(d.name) + '">'; }).join('');
   var box = $('destinationFavBox');
@@ -1452,6 +1535,7 @@ function renderRateBox() {
   $('fxStatusBox').innerHTML = '匯率模式：<b>' + modeText + '</b> · 1 ' + from + ' = ' + rate + ' ' + to + '<br>' + srcText + timeText + autoText + errText;
   $('rateSourceLine').textContent = modeText + ' · ' + (fx.source || '') + (fx.updatedAt ? ' · ' + fmtRateTime(fx.updatedAt) : '') + (fx.error ? ' · 匯率連線失敗，使用上次匯率' : '');
   renderCurrencySettings();
+  renderNewTripCurrencySelects(); /* CNX-FIX2-B4：新行程幣種選單跟著自訂幣種清單走 */
 }
 </script>
 <script id="sync-core">
@@ -1494,6 +1578,9 @@ function normalizeState(s) {
     if (!Array.isArray(t.topups)) t.topups = [];
     if (!t.budget) t.budget = { total: 0, byCategory: {} };
     if (!t.budget.byCategory) t.budget.byCategory = {};
+    /* CNX-FIX2-B1：預算只存整數（見 roundInt 說明）。 */
+    t.budget.total = Math.round(Number(t.budget.total) || 0);
+    Object.keys(t.budget.byCategory).forEach(function (k) { t.budget.byCategory[k] = Math.round(Number(t.budget.byCategory[k]) || 0); });
     t.members.forEach(function (m) { syncEnsureRecord(m, now); });
     t.deletedMembers.forEach(function (m) { syncEnsureRecord(m, now); });
     t.expenses.forEach(function (e) { syncEnsureRecord(e, now); });
@@ -1607,7 +1694,7 @@ if (typeof module !== 'undefined' && module.exports) {
 <script id="sync-ui">
 'use strict';
 /* ---- 雲端同步：設定、GitHub provider、自動上傳 / 下載 ----
-   SyncProvider 抽象：github 已接通（Contents API）；firebase / supabase 只有設定頁佔位欄位。
+   SyncProvider 抽象：github 以 Contents API 實作（須測試連線成功才顯示已接通）；firebase / supabase 只有設定頁佔位欄位。
    Token 只存本機 localStorage（SYNC_CONFIG_KEY），絕不寫進 state、備份 JSON 或上傳。 */
 var __syncInternal = false;
 var __syncHoldNextSave = false;
@@ -1647,6 +1734,15 @@ function fmtSyncHM(ts) {
   return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
 }
 
+/* CNX-FIX2-B5：同步方式標示必須誠實。GitHub 只有在「測試連線成功」過一次（meta.connectedOnce）
+"
+   才顯示「已接通」；沒填憑證、沒測試成功前一律是「未設定」。 */
+function updateSyncProviderLabel() {
+  var opt = document.querySelector('#syncProvider option[value="github"]');
+  if (!opt) return;
+  var meta = loadSyncMeta();
+  opt.textContent = (meta && meta.connectedOnce) ? 'GitHub（已接通）' : 'GitHub（未設定）';
+}
 /* ---- 狀態顯示：同步中 / 已更新到 HH:MM / 失敗原因，絕不假裝成功 ---- */
 function renderSyncMetaLine() {
   var meta = loadSyncMeta();
@@ -1675,6 +1771,7 @@ function renderSyncUI() {
   var su = document.getElementById('sbUrl'); if (su) su.value = (cfg.supabase && cfg.supabase.url) || '';
   var sk = document.getElementById('sbAnonKey'); if (sk) sk.value = (cfg.supabase && cfg.supabase.anonKey) || '';
   updateSyncProviderBoxes();
+  updateSyncProviderLabel(); /* CNX-FIX2-B5 */
   renderSyncMetaLine();
 }
 function updateSyncProviderBoxes() {
@@ -1861,6 +1958,7 @@ async function testSyncConnection() {
     if (repoRes.status === 404) throw new Error('找不到這個 repo，或 token 無權限存取（404）');
     if (!repoRes.ok) throw new Error('連線失敗（HTTP ' + repoRes.status + '）');
     var r = await githubFetchLedger(cfg);
+    var __m = loadSyncMeta(); __m.connectedOnce = true; saveSyncMeta(__m); /* CNX-FIX2-B5：測試連線成功才算接通 */
     if (!r.data) { setSyncStatus('連線成功，雲端尚無檔案（第一次同步時會建立）', 'ok'); showToast('連線成功，雲端尚無檔案'); }
     else { setSyncStatus('連線成功，雲端已有檔案', 'ok'); showToast('連線成功，雲端已有檔案'); }
   } catch (err) {
@@ -1882,7 +1980,7 @@ async function manualSyncNow() {
     await pullFromCloud();
     await pushToCloud();
     var meta = loadSyncMeta();
-    if (!meta.lastError) { setSyncStatus('已更新到 ' + fmtSyncHM(meta.lastSyncAt), 'ok'); showToast('同步完成'); }
+    if (!meta.lastError) { meta.connectedOnce = true; saveSyncMeta(meta); /* CNX-FIX2-B5：真的同步成功才算接通 */ setSyncStatus('已更新到 ' + fmtSyncHM(meta.lastSyncAt), 'ok'); showToast('同步完成'); }
   } catch (err) {
     var meta2 = loadSyncMeta();
     meta2.lastError = (err && err.message) ? err.message : String(err);
@@ -2117,9 +2215,34 @@ function deleteTopup(id) {
     if (!state.deletedIds) state.deletedIds = [];
     state.deletedIds.push({ id: id, kind: 'topup', updatedAt: Date.now() });
     trip.topups = trip.topups.filter(function (t) { return t.id !== id; });
+    if (editingTopupId === id) cancelEditTopup();
     save(); renderAll();
     showToast('已刪除該筆儲值');
   });
+}
+
+/* ---- 公款儲值編輯（CNX-FIX2-B3：儲錯不用清除全部資料） ---- */
+var editingTopupId = null;
+function startEditTopup(id) {
+  var trip = activeTrip();
+  var x = null;
+  trip.topups.forEach(function (t) { if (t.id === id) x = t; });
+  if (!x) { showToast('找不到這筆儲值'); return; }
+  editingTopupId = id;
+  $('topupDate').value = x.date || '';
+  $('topupMember').value = x.memberId || '';
+  $('topupAmount').value = x.amount;
+  $('topupNote').value = x.note || '';
+  $('topupEditBannerText').textContent = '正在編輯儲值：' + memberName(trip, x.memberId) + ' ' + fmtThb(x.amount);
+  $('topupEditBanner').style.display = 'block';
+  $('topupSubmitBtn').textContent = '儲存修改';
+  document.querySelector('#tab-pool .card:nth-of-type(2)').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  $('topupAmount').focus();
+}
+function cancelEditTopup() {
+  editingTopupId = null;
+  $('topupEditBanner').style.display = 'none';
+  $('topupSubmitBtn').textContent = '加入公款';
 }
 
 /* ---- 成員 ---- */
@@ -2264,6 +2387,7 @@ function loadSampleData() {
 
 /* ---- 分頁 ---- */
 function switchTab(name) {
+  hideToast(); /* CNX-FIX2-B6：切換分頁時清除舊 toast */
   document.querySelectorAll('.tab-btn').forEach(function (b) {
     b.classList.toggle('active', b.getAttribute('data-tab') === name);
   });
@@ -2278,7 +2402,22 @@ function bindEvents() {
   document.querySelectorAll('.tab-btn').forEach(function (b) {
     b.addEventListener('click', function () { switchTab(b.getAttribute('data-tab')); });
   });
-  $('goSettingsBtn').addEventListener('click', function () { switchTab('settings'); });
+  $('goSettingsBtn').addEventListener('click', function () {
+    /* CNX-FIX2-B4：按「＋ 行程」就是要開新行程：表單全部清空，不帶舊行程的名稱、日期、目的地、幣種。 */
+    renamingTrip = false;
+    $('addTripBtn').textContent = '新增行程';
+    $('tripNameInput').value = '';
+    $('tripStartInput').value = '';
+    $('tripEndInput').value = '';
+    $('tripDestinationInput').value = '';
+    tripDestinationDirty = false;
+    newTripCurrencyDirty = false;
+    renderNewTripCurrencySelects();
+    var l = $('newTripLocalSelect'), h = $('newTripHomeSelect');
+    if (l) l.value = 'THB';
+    if (h) h.value = 'TWD';
+    switchTab('settings');
+  });
   $('tripSelect').addEventListener('change', function () {
     state.activeTripId = $('tripSelect').value;
     cancelEditMode();
@@ -2310,6 +2449,13 @@ function bindEvents() {
   document.addEventListener('input', function (e) {
     if (e.target && e.target.classList && e.target.classList.contains('custom-split-input')) updateCustomHint();
   });
+  /* CNX-FIX2-B6：點開任何下拉選單時立即清掉 toast，toast 絕不遮住選單。 */
+  document.addEventListener('mousedown', function (e) {
+    if (e.target && e.target.tagName === 'SELECT') hideToast();
+  });
+  document.addEventListener('focusin', function (e) {
+    if (e.target && e.target.tagName === 'SELECT') hideToast();
+  });
   ['searchInput', 'filterMember', 'filterCategory', 'filterDateFrom', 'filterDateTo', 'sortSelect'].forEach(function (id) {
     $(id).addEventListener('input', function () { renderExpenseList(); renderCategoryStats(); });
     $(id).addEventListener('change', function () { renderExpenseList(); renderCategoryStats(); });
@@ -2326,26 +2472,65 @@ function bindEvents() {
   $('topupForm').addEventListener('submit', function (e) {
     e.preventDefault();
     var trip = activeTrip();
-    var amt = round2(Number($('topupAmount').value) || 0);
+    var amt = roundInt(Number($('topupAmount').value) || 0); /* 儲值金額以整數存 */
     if (!(amt > 0)) { showToast('請輸入儲值金額（大於 0）'); return; }
+    if (editingTopupId) {
+      /* CNX-FIX2-B3：編輯模式——原地更新同一筆（id 不變），不新增、不刪除。 */
+      var found = null;
+      trip.topups.forEach(function (t) { if (t.id === editingTopupId) found = t; });
+      if (!found) { cancelEditTopup(); showToast('找不到這筆儲值'); return; }
+      found.date = $('topupDate').value || todayStr();
+      found.memberId = $('topupMember').value;
+      found.amount = amt;
+      found.note = ($('topupNote').value || '').trim();
+      found.updatedAt = Date.now();
+      trip.updatedAt = Date.now();
+      cancelEditTopup();
+      save(); renderAll();
+      $('topupAmount').value = ''; $('topupNote').value = '';
+      showToast('已儲存修改');
+      return;
+    }
     trip.topups.push({ id: uid(), updatedAt: Date.now(), date: $('topupDate').value || todayStr(), memberId: $('topupMember').value, amount: amt, note: ($('topupNote').value || '').trim() });
     save(); renderAll();
     $('topupAmount').value = ''; $('topupNote').value = '';
     showToast('已加入公款 ' + fmtThb(amt));
   });
+  $('cancelTopupEditBtn').addEventListener('click', function () {
+    cancelEditTopup();
+    $('topupAmount').value = ''; $('topupNote').value = '';
+  });
 
   $('saveBudgetBtn').addEventListener('click', saveBudget);
   $('saveBudgetBtn2').addEventListener('click', saveBudget);
   function saveBudget() {
+    /* CNX-FIX2-B1：預算以整數直存。先把使用者輸入原樣記下，存完立刻核對 state 裡的數字
+"
+       必須跟輸入一模一樣；若有任何漂移（例如舊資料/合併帶入的小數），立即修正並提示。
+"
+       整個過程不經過 getRate()/thbToTwd()，不扣手續費。 */
     var trip = activeTrip();
-    trip.budget.total = round2(Number($('budgetTotalInput').value) || 0);
+    var wantTotal = Math.round(Number($('budgetTotalInput').value) || 0);
+    var wantCat = {};
+    document.querySelectorAll('#budgetCategoryBox input[data-cat]').forEach(function (inp) {
+      wantCat[inp.getAttribute('data-cat')] = Math.round(Number(inp.value) || 0);
+    });
+    trip.budget.total = wantTotal;
     trip.updatedAt = Date.now();
     if (!trip.budget.byCategory) trip.budget.byCategory = {};
-    document.querySelectorAll('#budgetCategoryBox input[data-cat]').forEach(function (inp) {
-      trip.budget.byCategory[inp.getAttribute('data-cat')] = round2(Number(inp.value) || 0);
-    });
+    Object.keys(wantCat).forEach(function (k) { trip.budget.byCategory[k] = wantCat[k]; });
     save(); renderAll();
-    showToast('預算已儲存');
+    var drift = (trip.budget.total !== wantTotal);
+    Object.keys(wantCat).forEach(function (k) { if (trip.budget.byCategory[k] !== wantCat[k]) drift = true; });
+    if (drift) {
+      trip.budget.total = wantTotal;
+      Object.keys(wantCat).forEach(function (k) { trip.budget.byCategory[k] = wantCat[k]; });
+      save(); renderAll();
+      showToast('預算已儲存（偵測到儲存漂移，已修正回輸入值）');
+      return;
+    }
+    var catSum = 0; Object.keys(wantCat).forEach(function (k) { catSum += wantCat[k]; });
+    showToast('預算已儲存：總預算 ' + fmtThb(trip.budget.total) + '，分類合計 ' + fmtThb(catSum));
   }
 
   $('addMemberBtn').addEventListener('click', function () {
@@ -2381,13 +2566,36 @@ function bindEvents() {
     }
     if (!name) { showToast('請輸入行程名稱'); return; }
     var t = defaultTrip(name);
-    t.destination = ($('tripDestinationInput').value || '').trim();
+    /* CNX-FIX2-B4：目的地只用使用者打過字的內容，否則留空，絕不沿用舊行程目的地。 */
+    t.destination = tripDestinationDirty ? ($('tripDestinationInput').value || '').trim() : '';
     t.startDate = start; t.endDate = end;
+    /* CNX-FIX2-B4：幣種用新行程選單（預設 THB→TWD），不用舊行程的幣種；
+"
+       目的地是東京迪士尼且使用者沒自己改過幣種時，自動改為 JPY→TWD。 */
+    var nFrom = ($('newTripLocalSelect') && $('newTripLocalSelect').value) || 'THB';
+    var nTo = ($('newTripHomeSelect') && $('newTripHomeSelect').value) || 'TWD';
+    if (!newTripCurrencyDirty) {
+      var sug = suggestFxForDestination(t.destination, nFrom, nTo);
+      nFrom = sug.from; nTo = sug.to;
+    }
+    if (nFrom === nTo) {
+      t.fx = { from: nFrom, to: nTo, rate: 1, mode: 'auto', source: '相同幣種', updatedAt: new Date().toISOString(), autoRate: 1, error: null };
+    } else {
+      var defRate = (nFrom === 'JPY' && nTo === 'TWD') ? TOKYO_DISNEY_DEFAULT_RATE
+        : (nFrom === 'THB' && nTo === 'TWD') ? DEFAULT_RATE : 0;
+      t.fx = { from: nFrom, to: nTo, rate: defRate > 0 ? defRate : 1, mode: 'auto', source: '自動抓取中…', updatedAt: null, autoRate: null, error: null };
+    }
     state.trips.push(t);
     state.activeTripId = t.id;
     $('tripNameInput').value = '';
+    $('tripStartInput').value = '';
+    $('tripEndInput').value = '';
+    $('tripDestinationInput').value = '';
+    tripDestinationDirty = false;
+    newTripCurrencyDirty = false;
     save(); renderAll();
-    showToast('已新增行程「' + name + '」');
+    showToast('已新增行程「' + name + '」' + (t.destination ? '（' + t.destination + '）' : '') + '，幣種 ' + nFrom + '→' + nTo);
+    fetchFxRate(t);
   });
   $('renameTripBtn').addEventListener('click', function () {
     var trip = activeTrip();
@@ -2402,6 +2610,10 @@ function bindEvents() {
   });
   $('deleteTripBtn').addEventListener('click', deleteTrip);
 
+  /* CNX-FIX2-B4：目的地欄位被使用者打過字才算數；新行程幣種選單被改過才算使用者自選。 */
+  $('tripDestinationInput').addEventListener('input', function () { tripDestinationDirty = true; });
+  $('newTripLocalSelect').addEventListener('change', function () { newTripCurrencyDirty = true; });
+  $('newTripHomeSelect').addEventListener('change', function () { newTripCurrencyDirty = true; });
   /* 目的地：自由輸入、儲存、加入常用（不用改程式） */
   $('saveDestinationBtn').addEventListener('click', saveDestination);
   $('tripDestinationInput').addEventListener('keydown', function (e) {
@@ -2524,6 +2736,25 @@ function bindEvents() {
   });
 }
 
+/* CNX-FIX2-B7：舊資料沿用。手機已有舊 THB 行程時，v2 不會強制覆蓋舊資料（會丟資料），
+"
+   但第一次打開 v2 時，若偵測到沒有東京迪士尼行程，就自動新增一個（舊行程全部保留、
+"
+   目前行程不切換），並提示一次請在上方行程選單切換。只做一次（state.tokyoDisneyAddedV2）。 */
+function ensureTokyoDisneyTrip() {
+  if (!state || !Array.isArray(state.trips)) return false;
+  if (state.tokyoDisneyAddedV2) return false;
+  var has = state.trips.some(function (t) {
+    return ((t.name || '').indexOf('東京迪士尼') !== -1) || ((t.destination || '').indexOf('東京迪士尼') !== -1);
+  });
+  state.tokyoDisneyAddedV2 = true;
+  if (has) { save(); return false; }
+  var dt = defaultState().trips[0]; /* 全新東京迪士尼行程：憲哥、萱、小實，JPY→TWD，總預算 ¥155,000 */
+  state.trips.push(dt);
+  save();
+  return true;
+}
+
 /* ---- 啟動 ---- */
 load();
 normalizeState(state);
@@ -2533,6 +2764,10 @@ bindEvents();
 bindSyncEvents();
 renderAll();
 renderSyncUI();
+if (ensureTokyoDisneyTrip()) { /* CNX-FIX2-B7：首次打開 v2 且沒有東京迪士尼行程時自動新增 */
+  renderAll();
+  showToast('已新增東京迪士尼行程，請在上方行程選單切換');
+}
 fetchFxRate(activeTrip()); /* 打開 App 就自動抓最新匯率；抓不到保留上次匯率並提示 */
 initSyncOnOpen();
 </script>
