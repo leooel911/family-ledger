@@ -199,6 +199,22 @@ header.app-head{padding:20px 16px 16px;}
 .adv-details .adv-state{font-size:.8rem;color:var(--muted);font-weight:700;}
 .adv-details .card{margin-top:12px;margin-bottom:0;}
 @media (max-width:380px){ .head-top h1{font-size:1.25rem;} .card{padding:16px;} }
+/* ---- V4：手機 540px 表單欄位上下堆疊，日期/成員絕不重疊 ---- */
+@media (max-width:560px){
+  .row.stack-sm{flex-direction:column;}
+  .row.stack-sm>*{width:100%;}
+}
+/* ---- V4：LINE 內開啟時首頁瘦身 — 問候收成一行小字，分享按鈕不在首頁大卡片 ---- */
+body.line-mode .line-bar{padding:6px 10px;gap:6px;}
+body.line-mode .line-bar .line-name{font-size:.8rem;}
+body.line-mode .line-bar .btn-line-sm{min-height:36px;padding:6px 10px;font-size:.82rem;}
+body.line-mode #lineShareTripBtn{display:none;}
+body.line-mode header.app-head{padding-bottom:12px;}
+/* ---- V4：行程顏色色點（6 色，44px 觸控區） ---- */
+.theme-dots{display:flex;gap:10px;flex-wrap:wrap;margin-top:6px;}
+.theme-dot{width:44px;height:44px;border-radius:50%;border:3px solid transparent;cursor:pointer;padding:0;min-height:44px;flex:0 0 auto;}
+.theme-dot.on{border-color:var(--ink);box-shadow:0 0 0 3px #fff,0 0 0 5px var(--terra);}
+.theme-dot:focus-visible{outline:3px solid var(--gold);outline-offset:2px;}
 
 /* ---- V3 最高規格 UX（只改呈現，不改邏輯、不加功能、不加步驟） ---- */
 html{scroll-padding-bottom:140px;}
@@ -270,17 +286,17 @@ select:focus,input:focus,textarea:focus{box-shadow:0 0 0 3px rgba(199,154,91,.25
       <p class="sub" id="expFormSub">金額以泰銖輸入，台幣自動換算。</p>
       <div id="editBanner"><span id="editBannerText">正在編輯這筆消費</span><button type="button" class="btn btn-ghost btn-sm" id="cancelEditBtn">取消編輯</button></div>
       <form id="expForm" autocomplete="off">
-        <div class="row">
+        <div class="row stack-sm">
           <div><label for="expDate">日期</label><input type="date" id="expDate" required></div>
           <div><label for="expAmount" id="expAmountLabel">金額（泰銖 ฿）</label><input type="number" id="expAmount" min="0" step="0.01" inputmode="decimal" placeholder="例如 300" required></div>
         </div>
         <div class="small" id="expTwdHint" style="margin-top:6px;">≈ NT$0</div>
-        <div class="row">
+        <div class="row stack-sm">
           <div><label for="expCategory">分類</label><select id="expCategory"></select></div>
           <div><label for="expPayer">付款人</label><select id="expPayer"></select></div>
         </div>
         <label for="expNote">說明</label>
-        <input type="text" id="expNote" maxlength="60" placeholder="例如：曼谷夜市晚餐" required>
+        <input type="text" id="expNote" maxlength="60" placeholder="例如：曼谷夜市晚餐（可不填）">
         <label>分帳方式</label>
         <div class="radio-row" id="splitRow">
           <label class="radio-pill on"><input type="radio" name="splitMode" value="avg" checked>平均分攤</label>
@@ -310,11 +326,11 @@ select:focus,input:focus,textarea:focus{box-shadow:0 0 0 3px rgba(199,154,91,.25
       <h2>查詢 / 篩選</h2>
       <label for="searchInput">搜尋說明或分類</label>
       <input type="search" id="searchInput" placeholder="輸入關鍵字，例如：晚餐、住宿">
-      <div class="row">
+      <div class="row stack-sm">
         <div><label for="filterMember">成員</label><select id="filterMember"><option value="">全部成員</option></select></div>
         <div><label for="filterCategory">分類</label><select id="filterCategory"><option value="">全部分類</option></select></div>
       </div>
-      <div class="row">
+      <div class="row stack-sm">
         <div><label for="filterDateFrom">日期（起）</label><input type="date" id="filterDateFrom"></div>
         <div><label for="filterDateTo">日期（訖）</label><input type="date" id="filterDateTo"></div>
       </div>
@@ -385,7 +401,7 @@ select:focus,input:focus,textarea:focus{box-shadow:0 0 0 3px rgba(199,154,91,.25
       <h2>新增儲值</h2>
       <div id="topupEditBanner" style="display:none; background:#FDF0EA; border:1.5px solid var(--terra); border-radius:12px; padding:10px 12px; margin-bottom:10px; font-size:.9rem; color:var(--terra); font-weight:700;"><span id="topupEditBannerText"></span><button type="button" class="del-btn" id="cancelTopupEditBtn" style="margin-left:8px;">取消</button></div>
       <form id="topupForm" autocomplete="off">
-        <div class="row">
+        <div class="row stack-sm">
           <div><label for="topupDate">日期</label><input type="date" id="topupDate" required></div>
           <div><label for="topupMember">儲值成員</label><select id="topupMember"></select></div>
         </div>
@@ -433,7 +449,7 @@ select:focus,input:focus,textarea:focus{box-shadow:0 0 0 3px rgba(199,154,91,.25
       <p class="sub">可以開多個行程（例如不同次出遊），上方選單切換。</p>
       <label for="tripNameInput">行程名稱</label>
       <input type="text" id="tripNameInput" maxlength="40" placeholder="例如：清邁家族行">
-      <div class="row">
+      <div class="row stack-sm">
         <div><label for="tripStartInput">開始日期</label><input type="date" id="tripStartInput"></div>
         <div><label for="tripEndInput">結束日期</label><input type="date" id="tripEndInput"></div>
       </div>
@@ -445,7 +461,9 @@ select:focus,input:focus,textarea:focus{box-shadow:0 0 0 3px rgba(199,154,91,.25
         <button type="button" class="btn btn-teak" id="saveDestinationBtn">儲存目的地</button>
         <button type="button" class="btn btn-ghost" id="addDestinationFavBtn">加入常用目的地</button>
       </div>
-      <div class="row" style="margin-top:8px;">
+      <label>目前行程顏色 <span class="hint">新增行程會自動配一個不重複的顏色，點色點可手動改，整站立刻換色</span></label>
+      <div class="theme-dots" id="themeDots" role="group" aria-label="行程顏色"></div>
+      <div class="row stack-sm" style="margin-top:8px;">
         <div><label for="newTripLocalSelect">新行程幣種（當地）</label><select id="newTripLocalSelect"></select></div>
         <div><label for="newTripHomeSelect">新行程幣種（回家）</label><select id="newTripHomeSelect"></select></div>
       </div>
@@ -469,14 +487,15 @@ select:focus,input:focus,textarea:focus{box-shadow:0 0 0 3px rgba(199,154,91,.25
       </div>
     </div>
 
+    <details class="adv-details fx-details" id="fxDetails"><summary>幣種與匯率 <span class="adv-hint">點一下展開</span><span class="adv-state" id="fxSummaryState"></span></summary>
     <div class="card">
       <h2>幣種與匯率</h2>
       <p class="sub">每個行程可以有自己的幣種。匯率預設自動抓取，也可以手動改；全站只走同一個匯率換算。</p>
-      <div class="row">
+      <div class="row stack-sm">
         <div><label for="localCurrencySelect">當地幣種（記帳用）</label><select id="localCurrencySelect"></select></div>
         <div><label for="homeCurrencySelect">回家幣種（換算用）</label><select id="homeCurrencySelect"></select></div>
       </div>
-      <div class="row">
+      <div class="row stack-sm">
         <div><label for="localCurrencyCustom">自訂當地幣種代碼 <span class="hint">3 個英文字母，例如 EUR</span></label><input type="text" id="localCurrencyCustom" maxlength="3" placeholder="留空表示用上方選單" style="text-transform:uppercase;"></div>
         <div><label for="homeCurrencyCustom">自訂回家幣種代碼</label><input type="text" id="homeCurrencyCustom" maxlength="3" placeholder="留空表示用上方選單" style="text-transform:uppercase;"></div>
       </div>
@@ -499,12 +518,14 @@ select:focus,input:focus,textarea:focus{box-shadow:0 0 0 3px rgba(199,154,91,.25
       <div class="small" style="margin-top:8px;">自動抓取來源：優先 ER-API，失敗時改用 Frankfurter（歐洲央行匯率，以歐元交叉換算）；抓不到會保留上次匯率並明確提示，不會假裝成功。注意：Frankfurter 沒有台幣（TWD）匯率，涉及 TWD 的幣別只能用 ER-API。</div>
     </div>
 
+    </details>
+    <details class="adv-details" id="currDetails"><summary>幣種管理 <span class="adv-hint">自訂幣種</span><span class="adv-state" id="currSummaryState"></span></summary>
     <div class="card">
       <h2>幣種管理 <span class="small">（自訂幣種）</span></h2>
       <p class="sub">內建幣種不能刪；自訂幣種可以改名、改符號、刪除，全部在這裡改，不用改程式。行程選幣種時，從這份清單選。自動抓匯率時若 API 不支援該幣種，會明確提示並請改用手動匯率。</p>
       <div id="customCurrencyList"></div>
       <label for="newCurrencyCode">新增自訂幣種</label>
-      <div class="row">
+      <div class="row stack-sm">
         <div><label for="newCurrencyCode">代碼 <span class="hint">3 個英文字母</span></label><input type="text" id="newCurrencyCode" maxlength="3" placeholder="例如 EUR" style="text-transform:uppercase;"></div>
         <div><label for="newCurrencyName">名稱</label><input type="text" id="newCurrencyName" maxlength="10" placeholder="例如 歐元"></div>
         <div><label for="newCurrencySymbol">符號 <span class="hint">可留空</span></label><input type="text" id="newCurrencySymbol" maxlength="4" placeholder="例如 €"></div>
@@ -513,6 +534,7 @@ select:focus,input:focus,textarea:focus{box-shadow:0 0 0 3px rgba(199,154,91,.25
       <button type="button" class="btn btn-teak" id="addCustomCurrencyBtn">新增自訂幣種</button>
     </div>
 
+</details>
 <details class="adv-details" id="advDetails"><summary>進階設定 <span class="adv-hint">同步 · LINE · 備份</span><span class="adv-state" id="advSummaryState"></span></summary>
     <div class="card">
       <h2>雲端同步</h2>
@@ -826,6 +848,49 @@ $('confirmModal').addEventListener('click', function (e) { if (e.target === this
 /* ---- 資料 ---- */
 /* ---- V3 主題色：全自動依目的地切換，不加選色 UI、不加按鈕、不加步驟 ---- */
 var THEME_NAMES = { warm: '暖陽', japan: '日本櫻花', thailand: '泰國暖金', korea: '韓國淡藍', taiwan: '台灣青綠', europe: '歐洲墨藍' };
+/* ---- V4：行程顏色 — 每個行程存一個 theme；新增自動輪替不重複，也可手動點色點改 ---- */
+var THEME_KEYS = ['warm', 'japan', 'thailand', 'korea', 'taiwan', 'europe'];
+var THEME_DOTS = { warm: '#BC5233', japan: '#D94F70', thailand: '#C05621', korea: '#4A7FB5', taiwan: '#3E8E5A', europe: '#5B6B9E' };
+function themeOf(t) { return (t && t.theme && THEME_NAMES[t.theme]) ? t.theme : detectTheme(t); }
+function pickThemeForNewTrip(dest, name) {
+  var used = {};
+  state.trips.forEach(function (x) { used[themeOf(x)] = true; });
+  var probe = { destination: dest || '', name: name || '' };
+  var cands = [detectTheme(probe)].concat(THEME_KEYS);
+  var i;
+  for (i = 0; i < cands.length; i++) if (!used[cands[i]]) return cands[i];
+  return detectTheme(probe);
+}
+function renderThemeDots() {
+  var box = $('themeDots');
+  if (!box) return;
+  var trip = activeTrip();
+  if (!trip) return;
+  var cur = themeOf(trip);
+  box.innerHTML = THEME_KEYS.map(function (k) {
+    return '<button type="button" class="theme-dot' + (k === cur ? ' on' : '') + '" data-theme-key="' + k + '"' +
+      ' style="background:' + THEME_DOTS[k] + ';" title="' + THEME_NAMES[k] + '" aria-label="行程顏色：' + THEME_NAMES[k] + '"' +
+      ' aria-pressed="' + (k === cur) + '"></button>';
+  }).join('');
+  box.querySelectorAll('.theme-dot').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var t = activeTrip();
+      t.theme = btn.getAttribute('data-theme-key');
+      t.updatedAt = Date.now();
+      save(); renderAll();
+      showToast('行程顏色已改為「' + THEME_NAMES[t.theme] + '」');
+    });
+  });
+}
+/* ---- V4：行程名＝目的地時只顯示一次（「東京迪士尼 · 東京迪士尼」是 bug） ---- */
+function tripDisplayName(t) {
+  var n = (t.name || '').trim(), d = (t.destination || '').trim();
+  if (!d) return n;
+  if (d === n) return n;
+  if (d.indexOf(n) === 0) return d;   /* 目的地是行程名的延伸，顯示較具體的 */
+  if (n.indexOf(d) === 0) return n;
+  return n + ' · ' + d;
+}
 function detectTheme(trip) {
   /* V3 修正：目的地優先於行程名稱判斷（行程名常沿用「東京迪士尼」，目的地改清邁/首爾時不能被名稱蓋過）。 */
   var d = (trip && trip.destination) || '';
@@ -845,8 +910,7 @@ function detectTheme(trip) {
 function applyTheme() {
   var t = activeTrip();
   if (!t) return;
-  var th = (t.theme && THEME_NAMES[t.theme]) ? t.theme : detectTheme(t);
-  document.documentElement.setAttribute('data-theme', th);
+  document.documentElement.setAttribute('data-theme', themeOf(t));
 }
 /* V3 UX：輸入框聚焦時把欄位滑到可見處，鍵盤不遮住儲存按鈕（只改呈現）。 */
 document.addEventListener('focusin', function (e) {
@@ -914,6 +978,7 @@ function load() {
       normalizeFx(t, state.rate);
       if (typeof t.destination !== 'string') t.destination = '';
       if (typeof t.theme !== 'string') t.theme = '';
+      if (t.theme && !THEME_NAMES[t.theme]) t.theme = '';
       if (!Array.isArray(t.members)) t.members = [];
       if (!Array.isArray(t.deletedMembers)) t.deletedMembers = [];
       if (!Array.isArray(t.expenses)) t.expenses = [];
@@ -1129,6 +1194,7 @@ function renderAll() {
   renderBudget();
   renderMembers();
   renderDestinationSettings();
+  renderThemeDots();
   renderCustomCurrencies();
   renderRateBox();
 }
@@ -1136,7 +1202,7 @@ function renderAll() {
 function renderTripSelect() {
   var sel = $('tripSelect');
   sel.innerHTML = state.trips.map(function (t) {
-    return '<option value="' + escHtml(t.id) + '"' + (t.id === state.activeTripId ? ' selected' : '') + '>' + escHtml(t.name) + (t.destination ? ' · ' + escHtml(t.destination) : '') + '</option>';
+    return '<option value="' + escHtml(t.id) + '"' + (t.id === state.activeTripId ? ' selected' : '') + '>' + escHtml(tripDisplayName(t)) + '</option>';
   }).join('');
 }
 
@@ -1176,6 +1242,7 @@ function renderExpenseFormOptions() {
     return '<option value="' + escHtml(m.id) + '">' + escHtml(m.name) + ' 先付</option>';
   }).join('');
   if (keepPayer) payerSel.value = keepPayer;
+  else if (trip.members.length) payerSel.value = trip.members[0].id; /* V4：付款人預設第一位成員，不預設公款（公款餘額 0 時每筆都要多按一次確認） */
   var chips = $('participantChips');
   chips.innerHTML = trip.members.map(function (m) {
     return '<button type="button" class="chip on" data-member="' + escHtml(m.id) + '">' + escHtml(m.name) + '</button>';
@@ -1647,6 +1714,10 @@ function renderRateBox() {
   var errText = fx.error ? '<br><span class="warn">⚠ ' + escHtml(fx.error) + '</span>' : '';
   $('fxStatusBox').innerHTML = '匯率模式：<b>' + modeText + '</b> · 1 ' + from + ' = ' + rate + ' ' + to + '<br>' + srcText + timeText + autoText + errText;
   $('rateSourceLine').textContent = modeText + ' · ' + (fx.source || '') + (fx.updatedAt ? ' · ' + fmtRateTime(fx.updatedAt) : '') + (fx.error ? ' · 匯率連線失敗，使用上次匯率' : '');
+  var fxSum = $('fxSummaryState');
+  if (fxSum) fxSum.textContent = currencyName(from) + ' → ' + currencyName(to) + ' · 1 ' + from + ' = ' + rate + ' ' + to;
+  var curSum = $('currSummaryState');
+  if (curSum) { var nc = Object.keys(customCurrencyMap()).length; curSum.textContent = nc ? '自訂 ' + nc + ' 種' : '內建 15 種'; }
   renderCurrencySettings();
   renderNewTripCurrencySelects(); /* CNX-FIX2-B4：新行程幣種選單跟著自訂幣種清單走 */
 }
@@ -2207,7 +2278,7 @@ function readExpenseFromForm() {
   };
 }
 function validateExpenseData(d) {
-  if (!d.note) { showToast('請填寫消費說明'); return false; }
+  /* V4：說明可不填（新增消費只要金額→分類→儲存，3 步內完成）；未填顯示「(未填說明)」。 */
   if (!(d.amount > 0)) { showToast('請輸入金額（大於 0）'); return false; }
   return true;
 }
@@ -2679,6 +2750,7 @@ function bindEvents() {
     }
     if (!name) { showToast('請輸入行程名稱'); return; }
     var t = defaultTrip(name);
+    t.theme = pickThemeForNewTrip(tripDestinationDirty ? ($('tripDestinationInput').value || '').trim() : '', name);
     /* CNX-FIX2-B4：目的地只用使用者打過字的內容，否則留空，絕不沿用舊行程目的地。 */
     t.destination = tripDestinationDirty ? ($('tripDestinationInput').value || '').trim() : '';
     t.startDate = start; t.endDate = end;
@@ -3040,6 +3112,7 @@ return;
 liff.init({ liffId: id}).then(function () {
 lineReady = true;
 if (liff.isInClient()) {
+document.body.classList.add('line-mode'); /* V4：LINE 內開啟時首頁瘦身 */
 setLineBadge('LINE 內開啟', true);
 lineStatusText('已在 LINE 內開啟。');
 liff.getProfile().then(function (profile) {
@@ -3053,6 +3126,7 @@ lineStatusText('已取得你的 LINE 名字：' + profile.displayName + '，可�
 lineStatusText('已在 LINE 內開啟，但未取得名字授權，記帳功能不受影響。');
 });
 } else {
+document.body.classList.remove('line-mode');
 setLineBadge('LINE 瀏覽器模式', false);
 lineStatusText('已用 LINE 帳號登入（外部瀏覽器）。分享可用 shareTargetPicker。');
 if (liff.isLoggedIn()) {
