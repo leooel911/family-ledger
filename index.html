@@ -156,25 +156,93 @@ table.settle th{color:var(--muted); font-size:.8rem;}
 .btn-line-sm{min-height:40px; padding:8px 12px; font-size:.88rem; width:auto;}
 #shareTextPreview{white-space:pre-line; background:var(--soft); border-radius:12px; padding:12px 14px; font-size:.88rem; color:var(--teak); max-height:220px; overflow:auto;}
 @media (max-width:380px){ .kpi-grid{grid-template-columns:1fr 1fr;} .exp-amt .thb{font-size:.95rem;} }
+
+/* ---- V3 主題色：全自動，依目的地切換；不加任何選色 UI、不加按鈕 ---- */
+html[data-theme="japan"]{--cream:#FFF4F6;--teak:#33315E;--terra:#D94F70;--gold:#E8A0B4;--card:#FFFBFC;--line:#F0D6DE;--muted:#8A7A85;--ink:#2E2430;--soft:#FDE8EE;}
+html[data-theme="thailand"]{--cream:#FFF6E3;--teak:#5C3A21;--terra:#C05621;--gold:#D9A441;--card:#FFFCF5;--line:#EBD9B8;--muted:#8A6F4D;--ink:#2E2118;--soft:#FBEED3;}
+html[data-theme="korea"]{--cream:#EFF5FA;--teak:#2F4A6B;--terra:#4A7FB5;--gold:#8FB8D8;--card:#FFFFFF;--line:#D3E2EE;--muted:#6B7E94;--ink:#22303F;--soft:#E3EEF6;}
+html[data-theme="taiwan"]{--cream:#F2F7F0;--teak:#2F5D43;--terra:#3E8E5A;--gold:#7FB069;--card:#FFFFFF;--line:#D5E5D8;--muted:#6B7E6E;--ink:#223026;--soft:#E6F1E8;}
+html[data-theme="europe"]{--cream:#F0F1F5;--teak:#232946;--terra:#5B6B9E;--gold:#9AA5C4;--card:#FFFFFF;--line:#D8DCE8;--muted:#6E7488;--ink:#232946;--soft:#E7EAF2;}
+/* ---- V3 首頁上方重排：標題 / 狀態列 / LINE 列 / 行程列，各就其位 ---- */
+header.app-head{padding:20px 16px 16px;}
+.head-top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;}
+.head-top h1{font-size:1.4rem;}
+.head-top .line-badge{flex:0 0 auto;margin-top:4px;}
+.status-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:12px;}
+.status-row .rate-badge{margin-top:0;}
+.status-row .sync-line{margin-top:0;}
+.rate-badge-btn{margin-left:0;}
+.line-bar{margin-top:10px;padding:10px 12px;background:rgba(255,255,255,.10);border:1px solid rgba(255,255,255,.18);border-radius:14px;}
+.line-bar .btn-line-sm{margin-left:auto;}
+.rate-source{color:rgba(251,244,232,.85);margin:10px 0 0;font-size:.78rem;}
+.trip-row{margin-top:12px;}
+.trip-label{display:block;font-size:.78rem;font-weight:700;opacity:.85;margin:0 0 6px;color:#FBF4E8;}
+.trip-bar{margin-top:0;}
+.trip-bar select{background:#fff;}
+/* ---- V3 分頁：黏在上方，滑下去還找得到；卡片呼吸感一致 ---- */
+.tabs{position:sticky;top:0;z-index:50;background:var(--cream);padding:8px 0 10px;}
+.tab-btn{min-width:0;}
+.card{padding:18px;}
+.card h2{font-size:1.12rem;margin-bottom:6px;}
+.card .sub{margin-bottom:10px;}
+.kpi{padding:12px;}
+.kpi .k-value{font-size:1.25rem;}
+.exp-card{padding:14px;}
+.empty{padding:24px 8px;}
+/* ---- V3 進階設定：原生 details 收合，不新增按鈕、不多一個步驟 ---- */
+.adv-details{margin-bottom:12px;}
+.adv-details>summary{list-style:none;cursor:pointer;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px 18px;font-weight:800;color:var(--teak);font-size:1.05rem;display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;}
+.adv-details>summary::-webkit-details-marker{display:none;}
+.adv-details>summary::after{content:"展開 ▾";margin-left:auto;font-size:.82rem;color:var(--muted);font-weight:700;}
+.adv-details[open]>summary::after{content:"收合 ▴";}
+.adv-details .adv-hint{font-size:.82rem;color:var(--muted);font-weight:400;}
+.adv-details .adv-state{font-size:.8rem;color:var(--muted);font-weight:700;}
+.adv-details .card{margin-top:12px;margin-bottom:0;}
+@media (max-width:380px){ .head-top h1{font-size:1.25rem;} .card{padding:16px;} }
+
+/* ---- V3 最高規格 UX（只改呈現，不改邏輯、不加功能、不加步驟） ---- */
+html{scroll-padding-bottom:140px;}
+.app{padding-bottom:120px;}
+.tab-btn{min-height:48px;}
+.btn-sm{min-height:44px;}
+.edit-btn,.del-btn{min-height:44px;}
+.chip{min-height:44px;}
+.k-value,.exp-amt .thb,table.settle td,.transfer,.budget-row{font-variant-numeric:tabular-nums;}
+.kpi .k-label{font-weight:700;letter-spacing:.02em;}
+table.settle td:nth-child(4){font-size:1.05rem;}
+.transfer b{font-size:1.05rem;}
+.bar{height:12px;}
+.empty{border:1.5px dashed var(--line);border-radius:12px;background:var(--card);}
+select:focus,input:focus,textarea:focus{box-shadow:0 0 0 3px rgba(199,154,91,.25);}
 </style>
 </head>
 <body>
 <div class="app">
   <header class="app-head">
-    <h1>🧳 家族旅遊記帳</h1>
-    <p id="headSubtitle">多幣種記帳 · 支援 GitHub 自動同步＋LINE 分享</p>
-    <span class="rate-badge" id="rateBadge">1 THB ≈ 0.93 TWD</span>
-    <div><span class="sync-line" id="syncStatusLine">未開啟同步</span></div><button type="button" class="rate-badge-btn" id="refreshRateBtnTop" title="更新匯率">↻ 更新匯率</button>
-    <div class="line-bar">
+    <div class="head-top">
+      <div>
+        <h1>🧳 家族旅遊記帳</h1>
+        <p id="headSubtitle">多幣種記帳 · 支援 GitHub 自動同步＋LINE 分享</p>
+      </div>
       <span class="line-badge off" id="lineBadge">瀏覽器模式</span>
+    </div>
+    <div class="status-row">
+      <span class="rate-badge" id="rateBadge">1 THB ≈ 0.93 TWD</span>
+      <span class="sync-line" id="syncStatusLine">未開啟同步</span>
+      <button type="button" class="rate-badge-btn" id="refreshRateBtnTop" title="更新匯率">↻ 更新匯率</button>
+    </div>
+    <div class="line-bar">
       <span class="line-name" id="lineName"></span>
       <button type="button" class="btn btn-line btn-line-sm" id="lineJoinBtn" style="display:none;">把我加入成員</button>
       <button type="button" class="btn btn-ghost btn-line-sm" id="lineShareTripBtn" style="background:#fff;">用 LINE 分享行程</button>
     </div>
-    <div class="small" id="rateSourceLine" style="color:rgba(251,244,232,.85); margin-top:6px;"></div>
-    <div class="trip-bar">
-      <select id="tripSelect" aria-label="選擇行程"></select>
-      <button type="button" class="btn btn-gold btn-sm" id="goSettingsBtn" style="flex:0 0 auto;">＋ 行程</button>
+    <div class="rate-source" id="rateSourceLine"></div>
+    <div class="trip-row">
+      <label class="trip-label" for="tripSelect">目前行程</label>
+      <div class="trip-bar">
+        <select id="tripSelect" aria-label="選擇行程"></select>
+        <button type="button" class="btn btn-gold btn-sm" id="goSettingsBtn" style="flex:0 0 auto;">＋ 行程</button>
+      </div>
     </div>
   </header>
 
@@ -445,6 +513,7 @@ table.settle th{color:var(--muted); font-size:.8rem;}
       <button type="button" class="btn btn-teak" id="addCustomCurrencyBtn">新增自訂幣種</button>
     </div>
 
+<details class="adv-details" id="advDetails"><summary>進階設定 <span class="adv-hint">同步 · LINE · 備份</span><span class="adv-state" id="advSummaryState"></span></summary>
     <div class="card">
       <h2>雲端同步</h2>
       <p class="sub">多支手機用同一個雲端檔案自動同步。Token 只存在這支手機，不會寫進備份、不會上傳。</p>
@@ -528,6 +597,7 @@ table.settle th{color:var(--muted); font-size:.8rem;}
       <p class="sub">會刪除本機全部行程、消費、公款與預算。請先匯出 JSON 備份。</p>
       <button type="button" class="btn btn-danger" id="clearDataBtn">清除全部資料</button>
     </div>
+</details>
   </section>
 </div>
 
@@ -754,10 +824,50 @@ $('confirmOkBtn').addEventListener('click', function () {
 $('confirmModal').addEventListener('click', function (e) { if (e.target === this) hideConfirm(); });
 
 /* ---- 資料 ---- */
+/* ---- V3 主題色：全自動依目的地切換，不加選色 UI、不加按鈕、不加步驟 ---- */
+var THEME_NAMES = { warm: '暖陽', japan: '日本櫻花', thailand: '泰國暖金', korea: '韓國淡藍', taiwan: '台灣青綠', europe: '歐洲墨藍' };
+function detectTheme(trip) {
+  /* V3 修正：目的地優先於行程名稱判斷（行程名常沿用「東京迪士尼」，目的地改清邁/首爾時不能被名稱蓋過）。 */
+  var d = (trip && trip.destination) || '';
+  var n = (trip && trip.name) || '';
+  var rules = [
+    [/東京|迪士尼|日本|大阪|京都|北海道|沖繩|名古屋|福岡/, 'japan'],
+    [/清邁|泰國|曼谷|普吉|芭達雅|華欣|蘇梅/, 'thailand'],
+    [/首爾|韓國|釜山|濟州|仁川/, 'korea'],
+    [/台灣|台北|台中|高雄|台南|墾丁/, 'taiwan'],
+    [/巴黎|法國|倫敦|英國|義大利|西班牙|德國|歐洲|維也納|布拉格/, 'europe']
+  ];
+  var i;
+  for (i = 0; i < rules.length; i++) if (rules[i][0].test(d)) return rules[i][1];
+  for (i = 0; i < rules.length; i++) if (rules[i][0].test(n)) return rules[i][1];
+  return 'warm';
+}
+function applyTheme() {
+  var t = activeTrip();
+  if (!t) return;
+  var th = (t.theme && THEME_NAMES[t.theme]) ? t.theme : detectTheme(t);
+  document.documentElement.setAttribute('data-theme', th);
+}
+/* V3 UX：輸入框聚焦時把欄位滑到可見處，鍵盤不遮住儲存按鈕（只改呈現）。 */
+document.addEventListener('focusin', function (e) {
+  if (!e.target || !/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
+  var el = e.target;
+  setTimeout(function () { try { el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (err) {} }, 350);
+});
+function updateAdvSummary() {
+  var el = $('advSummaryState');
+  if (!el) return;
+  var syncTxt = '同步：未開啟';
+  try { var c = JSON.parse(localStorage.getItem(SYNC_CONFIG_KEY) || 'null'); if (c && c.enabled) syncTxt = '同步：已開啟'; } catch (e) {}
+  var liffTxt = 'LINE：未設定';
+  try { var l = JSON.parse(localStorage.getItem(LINE_CONFIG_KEY) || 'null'); if (l && l.liffId) liffTxt = 'LINE：已設定'; } catch (e) {}
+  el.textContent = syncTxt + ' · ' + liffTxt;
+}
 function defaultTrip(name) {
   return {
     id: uid(), name: name || '家族旅遊行',
     destination: '',
+    theme: '', /* V3：主題色全自動，依目的地判斷；''=自動，不叫使用者選 */
     fx: defaultFx(),
     startDate: todayStr(), endDate: todayStr(),
     members: [{ id: uid(), name: '憲哥', updatedAt: Date.now() }, { id: uid(), name: '萱', updatedAt: Date.now() }, { id: uid(), name: '小實', updatedAt: Date.now() }],
@@ -803,6 +913,7 @@ function load() {
     state.trips.forEach(function (t) {
       normalizeFx(t, state.rate);
       if (typeof t.destination !== 'string') t.destination = '';
+      if (typeof t.theme !== 'string') t.theme = '';
       if (!Array.isArray(t.members)) t.members = [];
       if (!Array.isArray(t.deletedMembers)) t.deletedMembers = [];
       if (!Array.isArray(t.expenses)) t.expenses = [];
@@ -1006,6 +1117,8 @@ function filteredExpenses(trip) {
 }
 
 function renderAll() {
+  applyTheme(); /* V3：依目前行程目的地自動換主題色 */
+  updateAdvSummary(); /* V3：進階設定標題旁顯示同步/LIFF 狀態 */
   renderTripSelect();
   renderKpis();
   renderExpenseFormOptions();
