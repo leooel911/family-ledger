@@ -185,6 +185,13 @@ function createMemoryStore(options) {
     async get(key) {
       return data.has(key) ? data.get(key) : null;
     },
+    async getMeta(key) { /* v7.6 pull 版本先查：只回版本/驗證材料/墓碑數，不撈整本帳 */
+      if (!data.has(key)) return null;
+      let r; try { r = JSON.parse(data.get(key)); } catch (e) { return { corrupt: true }; }
+      if (!r || typeof r !== 'object') return { corrupt: true };
+      return { version: r.version, roles: r.roles, salt: r.salt, verifier: r.verifier, algo: r.algo,
+        tombstoneCount: r.state && Array.isArray(r.state.deletedIds) ? r.state.deletedIds.length : 0 };
+    },
     async cas(key, expectedVersion, value) {
       const current = data.has(key) ? data.get(key) : null;
       if (expectedVersion === null) {
@@ -276,6 +283,21 @@ function createNeonStore(env, sqlImpl) {
       return typeof rows[0].record === 'string'
         ? rows[0].record
         : JSON.stringify(rows[0].record);
+    },
+    async getMeta(key) { /* v7.6 只查版本欄與驗證材料，輪詢未變更不傳整本 record，省 Neon egress */
+      await ensureSchema();
+      const rows = await query(
+        "SELECT version, record->'roles' AS roles, record->>'salt' AS salt, record->>'verifier' AS verifier, " +
+        "record->>'algo' AS algo, CASE WHEN jsonb_typeof(record->'state'->'deletedIds') = 'array' " +
+        "THEN jsonb_array_length(record->'state'->'deletedIds') ELSE 0 END AS tombstone_count " +
+        'FROM family_ledger_rooms WHERE room_key = $1',
+        [key]
+      );
+      if (!rows.length) return null;
+      const r = rows[0];
+      return { version: Number(r.version), roles: r.roles || undefined, salt: r.salt || undefined,
+        verifier: r.verifier || undefined, algo: r.algo || undefined,
+        tombstoneCount: Number(r.tombstone_count) || 0 };
     },
     async cas(key, expectedVersion, value) {
       await ensureSchema();
@@ -550,7 +572,8 @@ function cheapValidateState(state) {
 }
 /* v7.2b 墓碑接近上限警示（後台回應帶欄位，前端節流提示） */
 function tombstoneWarningFields(state) {
-  const count = state && Array.isArray(state.deletedIds) ? state.deletedIds.length : 0;
+  const count = state && Array.isArray(state.deletedIds) ? state.deletedIds.length
+    : (state && Number.isInteger(state.tombstoneCount) ? state.tombstoneCount : 0); /* v7.6 meta 路徑 */
   if (count < Math.floor(MAX_DELETED_IDS * TOMBSTONE_WARN_RATIO)) return {};
   return {
     tombstoneCount: count,
@@ -809,6 +832,23 @@ async function createRoom(store, key, parsed, state, codes, options) { options =
 }
 
 async function pullRoom(store, key, parsed, sinceVersion) {
+  /* v7.6 版本先查：sinceVersion 相符且驗證通過，只回 unchanged，不讀整本帳。
+     錯碼/不存在同樣 401（roleOf 固定三次驗證）；meta 損壞退回完整路徑處理。 */
+  if (Number.isInteger(sinceVersion) && sinceVersion >= 1 && store && typeof store.getMeta === 'function') {
+    let meta = null;
+    try { meta = await store.getMeta(key); } catch (e) { meta = null; }
+    if (meta && !meta.corrupt && Number.isInteger(meta.version)) {
+      if (!recordAuthUsable(meta)) { roleOf(null, parsed.secret); return corruptRecordFail(); }
+      const metaRole = roleOf(meta, parsed.secret);
+      if (!metaRole) return fail(401, '同步碼錯誤，無法存取這個帳本');
+      if (meta.version === sinceVersion) {
+        return { status: 200, body: Object.assign({ ok: true, unchanged: true, version: meta.version, role: metaRole }, tombstoneWarningFields(meta)) };
+      }
+    } else if (!meta) {
+      roleOf(null, parsed.secret);
+      return fail(401, '同步碼錯誤，無法存取這個帳本');
+    }
+  }
   const loaded = await loadRoom(store, key, parsed.secret);
   if (loaded.error) return loaded.error;
   const record = loaded.record;
