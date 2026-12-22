@@ -238,7 +238,7 @@ select:focus,input:focus,textarea:focus{box-shadow:0 0 0 3px rgba(199,154,91,.25
     <div class="head-top">
       <div>
         <h1>🧳 家族旅遊記帳</h1>
-        <p id="headSubtitle">多幣種記帳 · 支援 GitHub 自動同步＋LINE 分享</p>
+        <p id="headSubtitle">多幣種記帳 · 家族同步（同步碼）＋LINE 分享</p>
       </div>
       <span class="line-badge off" id="lineBadge">瀏覽器模式</span>
     </div>
@@ -538,19 +538,38 @@ select:focus,input:focus,textarea:focus{box-shadow:0 0 0 3px rgba(199,154,91,.25
 <details class="adv-details" id="advDetails"><summary>進階設定 <span class="adv-hint">同步 · LINE · 備份</span><span class="adv-state" id="advSummaryState"></span></summary>
     <div class="card">
       <h2>雲端同步</h2>
-      <p class="sub">多支手機用同一個雲端檔案自動同步。Token 只存在這支手機，不會寫進備份、不會上傳。</p>
+      <p class="sub">家人輸入同一組同步碼，就能自動同步同一本帳，不用碰任何 token。同步碼只存在這支手機，不會寫進備份。GitHub 是進階備援，一般家人用「家族同步」就好。</p>
       <div class="sync-state" id="syncStateText">未開啟同步</div>
       <label style="display:flex; align-items:center; gap:8px; font-size:1rem;">
         <input type="checkbox" id="syncEnabled" style="width:auto; min-height:24px;"> 開啟自動同步
       </label>
       <label for="syncProvider">同步方式</label>
       <select id="syncProvider">
-        <option value="github">GitHub（未設定）</option>
-        <option value="firebase">Firebase（尚未接通）</option>
-        <option value="supabase">Supabase（尚未接通）</option>
+        <option value="backend">家族同步（同步碼，推薦）</option>
+        <option value="github">GitHub（進階備援）</option>
       </select>
-      <div id="syncProviderNote" class="note-box" style="display:none;">此方式尚未接通，請先用 GitHub 同步。</div>
-      <div id="githubBox">
+      <div id="backendBox">
+        <label for="backendCode">同步碼 <span class="hint">第一支手機按下方按鈕建立；家人把同一組碼貼進來</span></label>
+        <input type="text" id="backendCode" placeholder="XXXX-XXXX-XXXX-XXXX-XX" autocomplete="off" autocapitalize="characters" spellcheck="false" style="text-transform:uppercase; letter-spacing:1px;">
+        <div style="height:8px;"></div>
+        <button type="button" class="btn btn-teak" id="createBackendCodeBtn">建立新同步碼（管理人）</button>
+        <div class="small" id="backendRoleText" style="margin-top:6px;"></div>
+        <div id="inviteBox" style="margin-top:10px; display:none;">
+          <button type="button" class="btn btn-primary" id="inviteMemberBtn">傳邀請連結給團員（可記帳）</button>
+          <input type="text" id="inviteLinkOutput" readonly placeholder="邀請連結會出現在這裡" autocomplete="off" style="margin-top:8px; display:none;">
+          <div class="small" style="margin-top:6px;">用 LINE 私訊傳給家人，不要貼公開群組。家人點開、按「加入這本帳」就好，不用手打 18 碼。</div>
+          <details style="margin-top:10px;">
+            <summary>進階權限（唯讀邀請／換碼撤銷）</summary>
+            <div style="height:8px;"></div>
+            <button type="button" class="btn btn-ghost" id="inviteReadonlyBtn">傳唯讀邀請（只能看）</button>
+            <div style="height:8px;"></div>
+            <button type="button" class="btn btn-ghost" id="rotateCodesBtn">換同步碼（撤銷舊邀請）</button>
+            <div class="small" style="margin-top:6px;">換碼後舊邀請連結與舊同步碼立即失效，家人要用新邀請重新加入；雲端帳本資料不會遺失。只有管理人能換碼。</div>
+          </details>
+        </div>
+        <div class="small" style="margin-top:6px;">同步碼只存這支手機，不會寫進備份。管理人傳邀請連結給團員，團員點開確認就加入；也可以手貼同步碼、勾選「開啟自動同步」後按「儲存同步設定」。</div>
+      </div>
+      <div id="githubBox" style="display:none;">
         <div class="row">
           <div><label for="ghOwner">Owner（帳號或組織）</label><input type="text" id="ghOwner" placeholder="例如：cc-ledger" autocomplete="off"></div>
           <div><label for="ghRepo">Repo 名稱</label><input type="text" id="ghRepo" placeholder="例如：family-ledger-sync" autocomplete="off"></div>
@@ -563,18 +582,6 @@ select:focus,input:focus,textarea:focus{box-shadow:0 0 0 3px rgba(199,154,91,.25
         <input type="password" id="ghToken" placeholder="留空表示沿用已儲存的 token" autocomplete="off">
         <div class="small" style="margin-top:6px;">Token 只存本機 localStorage（family-ledger-sync-config），匯出 JSON 備份不會包含它。</div>
       </div>
-      <div id="firebaseBox" style="display:none;">
-        <label for="fbApiKey">Firebase API Key（佔位，尚未接通）</label>
-        <input type="text" id="fbApiKey" placeholder="尚未接通" autocomplete="off">
-        <label for="fbProjectId">Project ID（佔位，尚未接通）</label>
-        <input type="text" id="fbProjectId" placeholder="尚未接通" autocomplete="off">
-      </div>
-      <div id="supabaseBox" style="display:none;">
-        <label for="sbUrl">Supabase URL（佔位，尚未接通）</label>
-        <input type="text" id="sbUrl" placeholder="尚未接通" autocomplete="off">
-        <label for="sbAnonKey">Supabase Anon Key（佔位，尚未接通）</label>
-        <input type="text" id="sbAnonKey" placeholder="尚未接通" autocomplete="off">
-      </div>
       <div style="height:12px;"></div>
       <button type="button" class="btn btn-primary" id="syncSaveBtn" style="margin-bottom:8px;">儲存同步設定</button>
       <div class="row">
@@ -582,7 +589,7 @@ select:focus,input:focus,textarea:focus{box-shadow:0 0 0 3px rgba(199,154,91,.25
         <button type="button" class="btn btn-gold" id="syncNowBtn">立即同步</button>
       </div>
       <div class="row" style="margin-top:8px;">
-        <button type="button" class="btn btn-ghost" id="syncClearTokenBtn">清除本機 Token</button>
+        <button type="button" class="btn btn-ghost" id="syncClearTokenBtn">清除本機同步碼／Token</button>
       </div>
       <div class="small" style="margin-top:10px;">最後同步：<span id="syncLastTime">—</span><br>上次錯誤：<span id="syncLastError" class="sync-err">無</span></div>
     </div>
@@ -601,12 +608,12 @@ select:focus,input:focus,textarea:focus{box-shadow:0 0 0 3px rgba(199,154,91,.25
         <button type="button" class="btn btn-line" id="lineShareTripBtn2">用 LINE 分享行程連結</button>
         <button type="button" class="btn btn-ghost" id="copyLinkBtn">複製行程連結</button>
       </div>
-      <div class="note-box">提醒：記帳資料存在各人手機的 localStorage，LINE 分享只會傳「連結＋結算文字」，不會把別人的消費資料傳過去。家人要看完整帳本，請用雲端同步或 JSON 備份匯入。LIFF ID 只存本機 localStorage（family-ledger-line-config），不會寫進備份 JSON，也不會寫進程式碼。</div>
+      <div class="note-box">提醒：開啟「家族同步」後，完整帳本會透過同步碼在家人手機之間自動同步；LINE 分享只會傳「連結＋結算文字」，不會自動把帳本傳過去。未開啟同步時，資料只存各人手機。LIFF ID 只存本機 localStorage（family-ledger-line-config），不會寫進備份 JSON，也不會寫進程式碼。</div>
     </div>
 
     <div class="card">
       <h2>備份 / 匯出 / 匯入</h2>
-      <p class="sub">本機資料存在 localStorage（family-ledger-v1）。開啟上方「雲端同步」後會自動同步到 GitHub；換手機也可以用 JSON 備份轉移（備份不含同步 token）。</p>
+      <p class="sub">本機資料存在 localStorage（family-ledger-v1），離線也能記帳。開啟上方「家族同步」後會自動同步到家族後台（GitHub 進階備援則同步到 GitHub）；換手機也可以用 JSON 備份轉移（備份不含同步碼與 token）。</p>
       <button type="button" class="btn btn-teak" id="exportJsonBtn" style="margin-bottom:8px;">匯出 JSON 備份（全部行程）</button>
       <button type="button" class="btn btn-ghost" id="importJsonBtn" style="margin-bottom:8px;">匯入 JSON 備份…</button>
       <input type="file" id="importJsonInput" accept=".json,application/json" style="display:none;">
@@ -638,7 +645,7 @@ select:focus,input:focus,textarea:focus{box-shadow:0 0 0 3px rgba(199,154,91,.25
 <div id="toast" aria-live="polite"></div>
 <script>
 'use strict';
-/* 家族旅遊記帳 — 單一檔案、離線可用、資料只存 localStorage。
+/* 家族旅遊記帳 — 單一檔案、離線可用；資料先存 localStorage，開啟家族同步後自動同步到後台。
    幣種與匯率：每個行程有自己的 trip.fx {from, to, rate, mode, source, updatedAt}。
    唯一匯率來源：getRate()（讀目前行程 trip.fx.rate）。全站換算只走 getRate() / thbToTwd()。
    自動抓取：ER-API 優先、Frankfurter 備援（歐元交叉換算）；抓不到保留上次匯率並標示失敗。手動匯率優先於自動。
@@ -667,7 +674,7 @@ function ensureCustomCurrency(code) {
   if (!state) return;
   if (!Array.isArray(state.customCurrencies)) state.customCurrencies = [];
   var exists = state.customCurrencies.some(function (c) { return c.code === code; });
-  if (!exists) state.customCurrencies.push({ code: code, name: code, symbol: '' });
+  if (!exists) state.customCurrencies.push({ code: code, name: code, symbol: '', updatedAt: Date.now() });
 }
 function favoriteDestinations() {
   return (typeof state !== 'undefined' && state && Array.isArray(state.favoriteDestinations)) ? state.favoriteDestinations : [];
@@ -1089,58 +1096,99 @@ function fixSharesToInteger(shares, amt, participants) {
   return ints;
 }
 function computeShares(exp, trip) {
-  var raw = computeSharesRaw(exp, trip);
-  var amt = Number(exp.amount) || 0;
-  var participants = (exp.participants && exp.participants.length)
-    ? exp.participants.slice()
-    : trip.members.map(function (m) { return m.id; });
-  if (!participants.length) participants = trip.members.map(function (m) { return m.id; });
-  if (exp.split === 'self' && exp.payer !== 'pool') return raw; /* 自付：全額已在付款人身上 */
-  return fixSharesToInteger(raw, amt, participants);
+  /* POOL-FIX v4.1：不再逐筆整數化。逐筆 floor+補 1 會讓 649 元分攤變成 325/324，
+     多筆加總後每人應付漂移 ±1（清邁實測：正確 656/979 被算成 657/978）。
+     改回 round2 原始分攤，整數殘差改由 computeSettlement 在「整筆結算」層用最大餘數法一次分配。 */
+  return computeSharesRaw(exp, trip);
+}
+function integerAdjustShares(map, total, ids) {
+  /* 最大餘數法：總額為整數時，把每人應付/公款分攤取整，剩下的 1 元按小數部份由大到小補，
+     保證每人合計 = 總額（4000 三人均攤 -> 1334/1333/1333；649 兩人分攤 -> 325/324 是逐筆問題，
+     這裡只看合計：656/979 不會漂移）。總額非整數（有小數）時不動，維持 round2。 */
+  if (!Number.isInteger(total)) return map;
+  var floors = {}, fracs = [], sum = 0, i;
+  ids.forEach(function (id) { var v = Number(map[id]) || 0; floors[id] = Math.floor(v); fracs.push({ id: id, frac: v - Math.floor(v) }); sum += floors[id]; });
+  var rem = total - sum;
+  /* POOL-FIX v4.1：小數差 < 0.01 視為平手（round2 會產生 3333.67/3333.66 這種 0.01 誤差），
+     平手時按原本順序補，保證 10001 三人均攤是 3334/3334/3333（前面的人先補），不是 3333/3334/3334。 */
+  fracs.sort(function (a, b) { var d = b.frac - a.frac; return Math.abs(d) < 0.011 ? 0 : d; });
+  i = 0;
+  while (rem > 0 && fracs.length) { floors[fracs[i % fracs.length].id] += 1; rem--; i++; }
+  while (rem < 0 && fracs.length) { floors[fracs[i % fracs.length].id] -= 1; rem++; i++; }
+  return floors;
 }
 
 function computeSettlement(trip) {
-  var paid = {}, owed = {}, byCategory = {}, total = 0, poolPaid = 0;
+  /* POOL-FIX v4.1：公款與個人分開算，儲值要抵扣公款分攤。
+     舊邏輯的錯誤：公款支出算進每人應付（owed），儲值卻完全不計入已付（paid），
+     所以每人要把公款分攤「再付一次」給公款——即使儲值早就付清了。
+     清邁實測：兩人各儲 3000、公款只花 290，舊邏輯卻叫 R.G.N 補公款 290、只補 C.L.F 156；
+     正確是個人結算 R.G.N 補 C.L.F 302，公款 0 元（290 已由儲值付清，餘額 5710）。
+     新模型（兩本帳）：
+       個人帳：個人先付的消費才進 paid/owed/net/transfers（公款付的不進）。
+       公款帳：poolShare = 每人分到的公款支出；poolTopup = 每人儲值；
+               poolDebt = max(0, poolShare - poolTopup)（應補公款）；
+               poolCredit = max(0, poolTopup - poolShare)（留在公款內的餘額，不退、不轉）。
+     兩本帳的淨額總和各自為 0，不會互相污染。 */
+  var paid = {}, owed = {}, poolShare = {}, poolTopup = {}, poolDebt = {}, poolCredit = {}, byCategory = {}, total = 0, poolPaid = 0;
   var allMembers = trip.members.concat(trip.deletedMembers || []);
-  allMembers.forEach(function (m) { paid[m.id] = 0; owed[m.id] = 0; });
+  allMembers.forEach(function (m) { paid[m.id] = 0; owed[m.id] = 0; poolShare[m.id] = 0; poolTopup[m.id] = 0; });
+  (trip.topups || []).forEach(function (x) {
+    if (poolTopup[x.memberId] == null) poolTopup[x.memberId] = 0;
+    poolTopup[x.memberId] = round2(poolTopup[x.memberId] + (Number(x.amount) || 0));
+  });
   trip.expenses.forEach(function (e) {
     var amt = Number(e.amount) || 0;
     total = round2(total + amt);
     var cat = e.category || '其他';
     byCategory[cat] = round2((byCategory[cat] || 0) + amt);
-    if (e.payer === 'pool') { poolPaid = round2(poolPaid + amt); }
-    else if (paid[e.payer] != null) { paid[e.payer] = round2(paid[e.payer] + amt); }
     var shares = computeShares(e, trip);
-    Object.keys(shares).forEach(function (id) {
-      if (owed[id] == null) owed[id] = 0;
-      owed[id] = round2(owed[id] + shares[id]);
-    });
+    if (e.payer === 'pool') {
+      poolPaid = round2(poolPaid + amt);
+      Object.keys(shares).forEach(function (id) { if (poolShare[id] == null) poolShare[id] = 0; poolShare[id] = round2(poolShare[id] + shares[id]); });
+    } else {
+      if (paid[e.payer] != null) { paid[e.payer] = round2(paid[e.payer] + amt); }
+      Object.keys(shares).forEach(function (id) { if (owed[id] == null) owed[id] = 0; owed[id] = round2(owed[id] + shares[id]); });
+    }
   });
+  owed = integerAdjustShares(owed, round2(total - poolPaid), Object.keys(owed));
+  poolShare = integerAdjustShares(poolShare, poolPaid, Object.keys(poolShare));
   var net = {};
   allMembers.forEach(function (m) { net[m.id] = round2((paid[m.id] || 0) - (owed[m.id] || 0)); });
-  net.__pool__ = round2(poolPaid); /* 公款先墊的錢，成員應付已算進 owed，公款是債權人 */
+  Object.keys(owed).forEach(function (id) { if (net[id] == null) net[id] = round2((paid[id] || 0) - (owed[id] || 0)); });
+  allMembers.forEach(function (m) {
+    var d = round2((poolShare[m.id] || 0) - (poolTopup[m.id] || 0));
+    poolDebt[m.id] = d > 0 ? d : 0;
+    poolCredit[m.id] = d < 0 ? -d : 0;
+  });
+  Object.keys(poolShare).forEach(function (id) {
+    if (poolDebt[id] == null) { var d2 = round2((poolShare[id] || 0) - (poolTopup[id] || 0)); poolDebt[id] = d2 > 0 ? d2 : 0; poolCredit[id] = d2 < 0 ? -d2 : 0; }
+  });
+  var poolTransfers = [];
+  allMembers.forEach(function (m) { if ((poolDebt[m.id] || 0) > 0.004) poolTransfers.push({ from: m.id, to: '__pool__', amount: round2(poolDebt[m.id]) }); });
   var transfers = minTransfers(net);
-  return { paid: paid, owed: owed, net: net, transfers: transfers, total: total, poolPaid: poolPaid, byCategory: byCategory };
+  return { paid: paid, owed: owed, net: net, transfers: transfers, total: total, poolPaid: poolPaid, byCategory: byCategory, poolShare: poolShare, poolTopup: poolTopup, poolDebt: poolDebt, poolCredit: poolCredit, poolTransfers: poolTransfers };
 }
 
 function minTransfers(net) {
   var creditors = [], debtors = [];
   Object.keys(net).forEach(function (id) {
-    var v = roundInt(net[id]); /* CNX-FIX2-B2：轉帳金額以整數算，避免小數殘差 */
-    if (v > 0.009) creditors.push({ id: id, amount: v });
-    else if (v < -0.009) debtors.push({ id: id, amount: -v });
+    var v = round2(net[id]); /* POOL-FIX v4.1：轉帳金額用 round2，不用 roundInt。
+      舊邏輯用 roundInt：100.5 元三人均攤（每人 33.5）的轉帳總額被算成 99，憑空少 1.5 元。 */
+    if (v > 0.004) creditors.push({ id: id, amount: v });
+    else if (v < -0.004) debtors.push({ id: id, amount: -v });
   });
   creditors.sort(function (a, b) { return b.amount - a.amount; });
   debtors.sort(function (a, b) { return b.amount - a.amount; });
   var out = [], i = 0, j = 0;
   while (i < debtors.length && j < creditors.length) {
     var d = debtors[i], c = creditors[j];
-    var amt = roundInt(Math.min(d.amount, c.amount));
+    var amt = round2(Math.min(d.amount, c.amount));
     out.push({ from: d.id, to: c.id, amount: amt });
     d.amount = d.amount - amt;
     c.amount = c.amount - amt;
-    if (d.amount <= 0.009) i++;
-    if (c.amount <= 0.009) j++;
+    if (d.amount <= 0.004) i++;
+    if (c.amount <= 0.004) j++;
   }
   return out;
 }
@@ -1321,14 +1369,25 @@ function updateTwdHint() {
   $('expTwdHint').textContent = '≈ ' + fmtTwd(thbToTwd(amt)) + '（匯率 1 ' + localCurrency() + ' = ' + getRate() + ' ' + homeCurrency() + '）';
   updateCustomHint();
 }
+function effectivePoolBalance(trip) {
+  /* POOL-FIX v4.1：編輯原本就是公款付的消費時，餘額裡已經扣掉舊金額了，
+     可用餘額 = 目前餘額 + 舊金額，否則把 15000 改成 10000 也會誤判不足。 */
+  var pb = poolBalance(trip);
+  if (editingExpenseId) {
+    var oldExp = null;
+    trip.expenses.forEach(function (e) { if (e.id === editingExpenseId) oldExp = e; });
+    if (oldExp && oldExp.payer === 'pool') return round2(pb.balance + (Number(oldExp.amount) || 0));
+  }
+  return pb.balance;
+}
 function updatePoolWarn() {
   var trip = activeTrip();
   var warn = $('poolWarn');
   if ($('expPayer').value === 'pool') {
     var pb = poolBalance(trip);
     var amt = Number($('expAmount').value) || 0;
-    if (amt > 0 && amt > pb.balance) {
-      warn.textContent = '⚠ 公款餘額 ' + fmtThb(pb.balance) + ' 不足支付 ' + fmtThb(amt) + '。儲存時會再請你確認是否仍用公款。';
+    if (amt > 0 && amt > effectivePoolBalance(trip)) {
+      warn.textContent = '⚠ 公款餘額 ' + fmtThb(effectivePoolBalance(trip)) + ' 不足支付 ' + fmtThb(amt) + '。儲存時會再請你確認是否仍用公款。';
       warn.classList.add('show');
       return;
     }
@@ -1433,13 +1492,27 @@ function renderSettlement() {
       var to = t.to === '__pool__' ? '公款' : memberName(trip, t.to);
       return '<div class="transfer"><b>' + escHtml(from) + '</b> → <b>' + escHtml(to) + '</b>：' + moneyBoth(t.amount) + '</div>';
     }).join('') +
-    '<div class="small">共 ' + s.transfers.length + ' 筆轉帳（已是最少筆數）。「補給公款」是指把錢放回公款錢包。</div>';
+    '<div class="small">共 ' + s.transfers.length + ' 筆轉帳（已是最少筆數，個人代墊互抵）。</div>' +
+    ((s.poolTransfers && s.poolTransfers.length) ? '<div class="small" style="margin-top:8px; font-weight:700;">應補公款（公款分攤 − 已儲值，儲值付過的部份不會重複收）：</div>' +
+      s.poolTransfers.map(function (t) {
+        return '<div class="transfer"><b>' + escHtml(memberName(trip, t.from)) + '</b> → <b>公款</b>：' + moneyBoth(t.amount) + '</div>';
+      }).join('') : '');
   }
   var pb = poolBalance(trip);
+  /* POOL-FIX v4.1：公款帳單獨列出每人「分攤 − 儲值」：欠的才補、有剩的留在公款內。 */
+  var poolLines = trip.members.concat(trip.deletedMembers || []).map(function (m) {
+    var share = (s.poolShare && s.poolShare[m.id]) || 0, top = (s.poolTopup && s.poolTopup[m.id]) || 0;
+    var debt = (s.poolDebt && s.poolDebt[m.id]) || 0, credit = (s.poolCredit && s.poolCredit[m.id]) || 0;
+    if (debt > 0.004) return escHtml(m.name) + '：公款分攤 ' + fmtThb(share) + ' − 儲值 ' + fmtThb(top) + '＝<b>應補公款 ' + fmtThb(debt) + '</b>';
+    if (credit > 0.004) return escHtml(m.name) + '：公款分攤 ' + fmtThb(share) + ' − 儲值 ' + fmtThb(top) + '＝公款內剩餘 ' + fmtThb(credit) + '（已付過，不用再補）';
+    if (share > 0.004 || top > 0.004) return escHtml(m.name) + '：公款分攤 ' + fmtThb(share) + '，儲值剛好付清';
+    return null;
+  }).filter(Boolean).join('<br>');
   $('poolSettleBox').innerHTML =
     '<div class="row"><div>公款已支出</div><div style="text-align:right; font-weight:800;">' + fmtThb(s.poolPaid) + '</div></div>' +
     '<div class="row"><div>公款餘額</div><div style="text-align:right; font-weight:800; color:' + (pb.balance < 0 ? 'var(--red)' : 'inherit') + ';">' + fmtThb(pb.balance) + '</div></div>' +
-    '<div class="small" style="margin-top:6px;">儲值合計 ' + moneyBoth(pb.topup) + '。公款支出已按分攤方式算進各成員應付；儲值不直接抵扣個人應付，兩邊分開算才不會重複扣。</div>';
+    '<div class="small" style="margin-top:6px;">儲值合計 ' + moneyBoth(pb.topup) + '。公款支出先由儲值付，儲值不夠的部份才要補公款；個人代墊的消費另外結算，兩邊分開算才不會重複扣。</div>' +
+    (poolLines ? '<div class="small" style="margin-top:6px;">' + poolLines + '</div>' : '');
 }
 
 function renderPool() {
@@ -1452,9 +1525,12 @@ function renderPool() {
   $('poolSpentTwd').textContent = '≈ ' + fmtTwd(thbToTwd(pb.spent));
   var per = {};
   trip.members.forEach(function (m) { per[m.id] = 0; });
+  (trip.deletedMembers || []).forEach(function (m) { per[m.id] = 0; }); /* POOL-FIX v4.1：已刪除成員的儲值本來就計入餘額與合計，之前每人累計卻漏列他，行加總會對不上合計。 */
   trip.topups.forEach(function (x) { if (per[x.memberId] != null) per[x.memberId] = round2(per[x.memberId] + (Number(x.amount) || 0)); });
   $('poolTopupSummary').innerHTML = trip.members.map(function (m) {
     return '<div class="row" style="padding:4px 0;"><div>' + escHtml(m.name) + ' 累計儲值</div><div style="text-align:right; font-weight:700;">' + fmtThb(per[m.id] || 0) + '</div></div>';
+  }).join('') + (trip.deletedMembers || []).map(function (m) {
+    return '<div class="row" style="padding:4px 0;"><div>' + escHtml(m.name) + '（已刪除）累計儲值</div><div style="text-align:right; font-weight:700;">' + fmtThb(per[m.id] || 0) + '</div></div>';
   }).join('') + '<div class="row" style="padding:4px 0; border-top:1px solid var(--line);"><div>儲值合計</div><div style="text-align:right; font-weight:800;">' + fmtThb(pb.topup) + '</div></div>';
   var list = $('topupList');
   if (!trip.topups.length) { list.innerHTML = '<div class="empty">尚無儲值紀錄。</div>'; }
@@ -1596,6 +1672,7 @@ function renderDestinationSettings() {
 function saveDestination() {
   var trip = activeTrip();
   trip.destination = ($('tripDestinationInput').value || '').trim();
+  trip.updatedAt = Date.now(); /* 同步合併靠這個時間判斷目的地新舊 */
   save(); renderAll();
   showToast(trip.destination ? '目的地已設為「' + trip.destination + '」' : '已清除目的地');
 }
@@ -1605,7 +1682,7 @@ function addFavoriteDestination() {
   if (!Array.isArray(state.favoriteDestinations)) state.favoriteDestinations = [];
   if (state.favoriteDestinations.some(function (d) { return d.name === name; })) { showToast('「' + name + '」已經在常用目的地裡了'); return; }
   if (state.favoriteDestinations.length >= 20) { showToast('常用目的地最多 20 個'); return; }
-  state.favoriteDestinations.push({ id: uid(), name: name });
+  state.favoriteDestinations.push({ id: uid(), name: name, updatedAt: Date.now() });
   save(); renderAll();
   showToast('已加入常用目的地「' + name + '」');
 }
@@ -1615,6 +1692,7 @@ function applyFavoriteDestination(id) {
   favoriteDestinations().forEach(function (x) { if (x.id === id) d = x; });
   if (!d) return;
   trip.destination = d.name;
+  trip.updatedAt = Date.now();
   save(); renderAll();
   showToast('目前行程目的地已設為「' + d.name + '」');
 }
@@ -1623,6 +1701,8 @@ function deleteFavoriteDestination(id) {
   favoriteDestinations().forEach(function (x) { if (x.id === id) d = x; });
   if (!d) return;
   showConfirm('刪除常用目的地「' + d.name + '」？', '只會從常用清單移除，不會影響任何行程的消費或目的地文字。', '刪除', function () {
+    if (!Array.isArray(state.deletedIds)) state.deletedIds = [];
+    state.deletedIds.push({ id: id, kind: 'favoriteDestination', updatedAt: Date.now() }); /* 墓碑：同步後不復活 */
     state.favoriteDestinations = favoriteDestinations().filter(function (x) { return x.id !== id; });
     save(); renderAll();
     showToast('已刪除常用目的地「' + d.name + '」');
@@ -1660,7 +1740,7 @@ function renderCustomCurrencies() {
       var symbol = ($('renameCurrencySymbol').value || '').trim();
       if (!name) { showToast('幣種名稱不能空白'); return; }
       var list = state.customCurrencies;
-      list.forEach(function (c) { if (c.code === renamingCurrencyCode) { c.name = name; c.symbol = symbol; } });
+      list.forEach(function (c) { if (c.code === renamingCurrencyCode) { c.name = name; c.symbol = symbol; c.updatedAt = Date.now(); } });
       renamingCurrencyCode = null;
       save(); renderAll();
       showToast('自訂幣種已更新');
@@ -1683,6 +1763,8 @@ function deleteCustomCurrency(code) {
   var c = customCurrencyMap()[code];
   if (!c) return;
   showConfirm('刪除自訂幣種「' + currencyName(code) + '」？', '刪除後行程選幣種時就選不到它了，已經用它記過的消費不受影響（金額數字不變）。', '刪除', function () {
+    if (!Array.isArray(state.deletedIds)) state.deletedIds = [];
+    state.deletedIds.push({ id: 'currency:' + code, kind: 'customCurrency', updatedAt: Date.now() }); /* 墓碑：同步後不復活 */
     state.customCurrencies = state.customCurrencies.filter(function (x) { return x.code !== code; });
     save(); renderAll();
     showToast('已刪除自訂幣種「' + code + '」');
@@ -1694,7 +1776,7 @@ function renderRateBox() {
   var fx = trip && trip.fx ? trip.fx : defaultFx();
   var from = fx.from, to = fx.to, rate = getRate();
   $('rateBadge').textContent = '1 ' + from + ' ≈ ' + rate + ' ' + to;
-  $('headSubtitle').textContent = currencyName(from) + '為主、' + currencyName(to) + '為輔 · 資料只存這支手機';
+  $('headSubtitle').textContent = currencyName(from) + '為主、' + currencyName(to) + '為輔 · ' + ((typeof syncIsEnabled === 'function' && syncIsEnabled()) ? '家族同步已開啟' : '未開啟同步（只存本機）');
   $('expFormSub').textContent = '金額以' + currencyName(from) + '輸入，' + currencyName(to) + '自動換算。';
   $('expAmountLabel').textContent = '金額（' + currencyName(from) + ' ' + currencySymbol(from) + '）';
   $('topupAmountLabel').textContent = '儲值金額（' + currencyName(from) + ' ' + currencySymbol(from) + '）';
@@ -1725,8 +1807,9 @@ function renderRateBox() {
 <script id="sync-core">
 'use strict';
 /* 家族旅遊記帳 — 雲端同步核心（純邏輯，可在 Node 下單獨驗證）
-   SyncProvider 抽象：目前實作 GitHub（Contents API），Firebase / Supabase 為設定頁佔位。
-   Token 只存在本機 localStorage（SYNC_CONFIG_KEY），絕不寫進 state、備份 JSON 或程式碼。
+   同步方式：家族同步（同步碼，預設推薦）＋ GitHub（進階備援，Contents API）。
+   同步碼與 Token 只存在本機 localStorage（SYNC_CONFIG_KEY），絕不寫進 state、備份 JSON 或程式碼。
+   目的地 / 國家 / 幣種 / 成員 / 顏色全部是可編輯資料，同步碼與後台不寫死任何目的地或成員。
    合併規則（不是整檔 last-writer-wins）：
    - 消費 / 儲值：按 id 合併，updatedAt 較新者勝；done / checked 用 OR 合併。
    - 刪除：deletedIds tombstone，合併時刪除對應筆，tombstone 保留。
@@ -1736,6 +1819,92 @@ var SYNC_CONFIG_KEY = 'family-ledger-sync-config';
 var SYNC_META_KEY = 'family-ledger-sync-meta';
 var SYNC_DEFAULT_PATH = 'family-ledger-sync/ledger.json';
 var SYNC_DEFAULT_BRANCH = 'main';
+
+
+/* SYNC-CODE-BEGIN：與 lib/code.js 相同演算法（改一邊必須改另一邊，測試會交叉驗證）。
+   格式 XXXX-XXXX-XXXX-XXXX-XX：前 6 碼 roomId、中間 10 碼 secret、末 2 碼檢查碼。
+   字母表 31 字元，避開 0/O/1/I/L；檢查碼讓打錯字在送出前就被擋下。 */
+var SYNC_CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+var SYNC_CODE_ROOM_LEN = 6;
+var SYNC_CODE_SECRET_LEN = 10;
+var SYNC_CODE_CHECK_LEN = 2;
+var SYNC_CODE_PAYLOAD_LEN = SYNC_CODE_ROOM_LEN + SYNC_CODE_SECRET_LEN;
+var SYNC_CODE_TOTAL_LEN = SYNC_CODE_PAYLOAD_LEN + SYNC_CODE_CHECK_LEN;
+function syncCodeCheckChars(payload) {
+  var base = SYNC_CODE_ALPHABET.length;
+  var h = 0;
+  for (var i = 0; i < payload.length; i++) {
+    var idx = SYNC_CODE_ALPHABET.indexOf(payload[i]);
+    if (idx < 0) return null;
+    h = (h * 33 + idx + 1) % (base * base);
+  }
+  return SYNC_CODE_ALPHABET[Math.floor(h / base)] + SYNC_CODE_ALPHABET[h % base];
+}
+function formatSyncCode(raw) {
+  var s = String(raw || '');
+  if (s.length !== SYNC_CODE_TOTAL_LEN) return s;
+  return s.slice(0, 4) + '-' + s.slice(4, 8) + '-' + s.slice(8, 12) + '-' +
+    s.slice(12, 16) + '-' + s.slice(16, 18);
+}
+function normalizeSyncCodeInput(input) {
+  return String(input == null ? '' : input).toUpperCase().replace(/[\s-]+/g, '');
+}
+function parseSyncCode(input) {
+  var raw = normalizeSyncCodeInput(input);
+  if (raw.length !== SYNC_CODE_TOTAL_LEN) return null;
+  for (var i = 0; i < raw.length; i++) {
+    if (SYNC_CODE_ALPHABET.indexOf(raw[i]) < 0) return null;
+  }
+  var payload = raw.slice(0, SYNC_CODE_PAYLOAD_LEN);
+  var check = raw.slice(SYNC_CODE_PAYLOAD_LEN);
+  if (syncCodeCheckChars(payload) !== check) return null;
+  return {
+    roomId: payload.slice(0, SYNC_CODE_ROOM_LEN),
+    secret: payload.slice(SYNC_CODE_ROOM_LEN),
+    payload: payload,
+    check: check,
+    raw: raw,
+    formatted: formatSyncCode(raw)
+  };
+}
+function isValidSyncCode(input) { return parseSyncCode(input) !== null; }
+function generateSyncCode() {
+  var payload = '';
+  var buf = new Uint8Array(1);
+  while (payload.length < SYNC_CODE_PAYLOAD_LEN) {
+    crypto.getRandomValues(buf);
+    if (buf[0] >= 248) continue; /* 248 = 31*8，拒絕取樣避免偏差 */
+    payload += SYNC_CODE_ALPHABET[buf[0] % SYNC_CODE_ALPHABET.length];
+  }
+  return formatSyncCode(payload + syncCodeCheckChars(payload));
+}
+function generateSyncCodeForRoom(roomId) {
+  var secret = '';
+  var buf = new Uint8Array(1);
+  while (secret.length < SYNC_CODE_SECRET_LEN) {
+    crypto.getRandomValues(buf);
+    if (buf[0] >= 248) continue;
+    secret += SYNC_CODE_ALPHABET[buf[0] % SYNC_CODE_ALPHABET.length];
+  }
+  var payload = roomId + secret;
+  return formatSyncCode(payload + syncCodeCheckChars(payload));
+}
+function generateRoleCodesForRoom(roomId) {
+  var admin = generateSyncCodeForRoom(roomId);
+  var member, readonly;
+  do { member = generateSyncCodeForRoom(roomId); } while (member === admin);
+  do { readonly = generateSyncCodeForRoom(roomId); } while (readonly === admin || readonly === member);
+  return { admin: admin, member: member, readonly: readonly };
+}
+function generateRoleCodes() {
+  var admin = generateSyncCode();
+  var roomId = parseSyncCode(admin).roomId;
+  var member, readonly;
+  do { member = generateSyncCodeForRoom(roomId); } while (member === admin);
+  do { readonly = generateSyncCodeForRoom(roomId); } while (readonly === admin || readonly === member);
+  return { admin: admin, member: member, readonly: readonly };
+}
+/* SYNC-CODE-END */
 
 function syncUidFallback() { return 'id' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
 function syncEnsureRecord(r, fallbackTs) {
@@ -1756,6 +1925,8 @@ function normalizeState(s) {
   s.trips.forEach(function (t) {
     syncEnsureRecord(t, now);
     if (typeof normalizeFx === 'function') { try { normalizeFx(t, s.rate); } catch (e) {} }
+    if (typeof t.destination !== 'string') t.destination = '';
+    if (typeof t.theme !== 'string') t.theme = '';
     if (!Array.isArray(t.members)) t.members = [];
     if (!Array.isArray(t.deletedMembers)) t.deletedMembers = [];
     if (!Array.isArray(t.expenses)) t.expenses = [];
@@ -1809,6 +1980,26 @@ function mergeDeletedIds(a, b) {
   return Object.keys(map).map(function (id) { return map[id]; });
 }
 function cloneJson(o) { return JSON.parse(JSON.stringify(o)); }
+/* 自訂幣種（key=code）/ 常用目的地（key=id）：新者勝，墓碑較新才刪（與 lib/merge.js 一致）。 */
+function mergeKeyedList(localList, remoteList, keyOf, tomb, tombIdOf) {
+  var map = {}; var order = [];
+  function put(item) {
+    if (!item || typeof item !== 'object') return;
+    var key = keyOf(item);
+    if (!key) return;
+    var ex = map[key];
+    if (!ex) { map[key] = item; order.push(key); return; }
+    if ((Number(item.updatedAt) || 0) >= (Number(ex.updatedAt) || 0)) map[key] = item;
+  }
+  (localList || []).forEach(put);
+  (remoteList || []).forEach(put);
+  return order.map(function (key) { return map[key]; }).filter(function (item) {
+    var tombId = tombIdOf(item);
+    var stone = tombId && tomb ? tomb[tombId] : null;
+    if (!stone) return true;
+    return (Number(item.updatedAt) || 0) > (Number(stone.updatedAt) || 0);
+  });
+}
 function mergeLedger(local, remote) {
   local = normalizeState(cloneJson(local || {}));
   if (!remote || typeof remote !== 'object' || !Array.isArray(remote.trips)) return local;
@@ -1833,6 +2024,7 @@ function mergeLedger(local, remote) {
     merged.budget = cloneJson(newer.budget || { total: 0, byCategory: {} });
     if (newer.fx) merged.fx = cloneJson(newer.fx); /* 每個行程自己的幣種/匯率，較新者勝 */
     merged.destination = (typeof newer.destination === 'string') ? newer.destination : (lt.destination || '');
+    merged.theme = (typeof newer.theme === 'string') ? newer.theme : (lt.theme || '');
     merged.updatedAt = Math.max(Number(lt.updatedAt) || 0, Number(rt.updatedAt) || 0);
     var delM = {};
     (lt.deletedMembers || []).concat(rt.deletedMembers || []).forEach(function (m) { if (m && m.id) delM[m.id] = m; });
@@ -1859,11 +2051,14 @@ function mergeLedger(local, remote) {
   out.activeTripId = activeId;
   out.deletedIds = mergeDeletedIds(local.deletedIds, remote.deletedIds);
   out.updatedAt = Math.max(localTs, remoteTs);
-  ['customCurrencies', 'favoriteDestinations'].forEach(function (k) {
-    var union = [];
-    (local[k] || []).concat(remote[k] || []).forEach(function (v) { if (union.indexOf(v) === -1) union.push(v); });
-    if (union.length || local[k] || remote[k]) out[k] = union;
-  });
+  var mergedCurrencies = mergeKeyedList(local.customCurrencies, remote.customCurrencies,
+    function (c) { return c && c.code ? String(c.code).toUpperCase() : ''; }, tomb,
+    function (c) { return 'currency:' + String(c.code || '').toUpperCase(); });
+  if (mergedCurrencies.length || local.customCurrencies || remote.customCurrencies) out.customCurrencies = mergedCurrencies;
+  var mergedFavorites = mergeKeyedList(local.favoriteDestinations, remote.favoriteDestinations,
+    function (d) { return d && (d.id || d.name) ? String(d.id || d.name) : ''; }, tomb,
+    function (d) { return d && d.id ? d.id : ''; });
+  if (mergedFavorites.length || local.favoriteDestinations || remote.favoriteDestinations) out.favoriteDestinations = mergedFavorites;
   Object.keys(remote).forEach(function (k) {
     if (out[k] === undefined) out[k] = cloneJson(remote[k]);
   });
@@ -1871,42 +2066,101 @@ function mergeLedger(local, remote) {
 }
 /* Node 驗證用：只在 Node 環境匯出，瀏覽器下 module 不存在所以不會執行。 */
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { normalizeState: normalizeState, mergeLedger: mergeLedger, mergeRecordLists: mergeRecordLists, mergeDeletedIds: mergeDeletedIds };
+  module.exports = { normalizeState: normalizeState, mergeLedger: mergeLedger, mergeRecordLists: mergeRecordLists, mergeDeletedIds: mergeDeletedIds, mergeKeyedList: mergeKeyedList, parseSyncCode: parseSyncCode, generateSyncCode: generateSyncCode, generateRoleCodes: generateRoleCodes, generateRoleCodesForRoom: generateRoleCodesForRoom, formatSyncCode: formatSyncCode, isValidSyncCode: isValidSyncCode };
 }
 
 </script>
 <script id="sync-ui">
 'use strict';
-/* ---- 雲端同步：設定、GitHub provider、自動上傳 / 下載 ----
-   SyncProvider 抽象：github 以 Contents API 實作（須測試連線成功才顯示已接通）；firebase / supabase 只有設定頁佔位欄位。
-   Token 只存本機 localStorage（SYNC_CONFIG_KEY），絕不寫進 state、備份 JSON 或上傳。 */
+/* ---- 雲端同步：設定、家族同步（同步碼）provider、GitHub 進階備援、自動上傳 / 下載 ----
+   家族同步：家人只輸一個同步碼，不碰 token；碼只放 POST body，不放 URL。
+   同步碼與 GitHub Token 只存本機 localStorage（SYNC_CONFIG_KEY），
+   絕不寫進 state、備份 JSON 或上傳內容（state 本身不含碼）。
+   離線：先存 localStorage，pendingSync 標記，上線自動補傳；失敗誠實顯示原因，不假裝成功。 */
 var __syncInternal = false;
 var __syncHoldNextSave = false;
 var __syncTimer = null;
 var __syncPushing = false;
 
+function defaultSyncConfig() {
+  return { enabled: false, provider: 'backend',
+    backend: { code: '', role: '', codes: { admin: '', member: '', readonly: '' } },
+    github: { owner: '', repo: '', path: SYNC_DEFAULT_PATH, branch: SYNC_DEFAULT_BRANCH, token: '' } };
+}
+/* 舊 config 相容：
+   - 補 backend:{code:''} 預設；新使用者預設 backend。
+   - 已有 GitHub 設定（填過 owner/repo/token）者維持 github，不擅自切換。
+   - 舊 firebase / supabase 佔位自動轉 backend（選項與欄位已移除，避免家人誤選）。 */
+function normalizeSyncConfig(c) {
+  var d = defaultSyncConfig();
+  if (!c || typeof c !== 'object') return d;
+  c.enabled = !!c.enabled;
+  if (!c.backend || typeof c.backend !== 'object') c.backend = { code: '', role: '', codes: { admin: '', member: '', readonly: '' } };
+  if (typeof c.backend.code !== 'string') c.backend.code = '';
+  if (['admin','member','readonly'].indexOf(c.backend.role) < 0) c.backend.role = '';
+  if (!c.backend.codes || typeof c.backend.codes !== 'object') c.backend.codes = { admin: '', member: '', readonly: '' };
+  ['admin','member','readonly'].forEach(function (r) { if (typeof c.backend.codes[r] !== 'string') c.backend.codes[r] = ''; });
+  if (!c.github || typeof c.github !== 'object') c.github = d.github;
+  ['owner', 'repo', 'token'].forEach(function (k) {
+    if (typeof c.github[k] !== 'string') c.github[k] = '';
+  });
+  if (!c.github.path) c.github.path = SYNC_DEFAULT_PATH;
+  if (!c.github.branch) c.github.branch = SYNC_DEFAULT_BRANCH;
+  delete c.firebase;
+  delete c.supabase;
+  if (c.provider === 'firebase' || c.provider === 'supabase') c.provider = 'backend';
+  if (c.provider !== 'backend' && c.provider !== 'github') c.provider = 'backend';
+  if (c.provider === 'github' && !c.github.owner && !c.github.repo && !c.github.token && !c.backend.code) {
+    c.provider = 'backend'; /* 從沒設定過 GitHub 的舊預設值，改用家族同步 */
+  }
+  return c;
+}
 function loadSyncConfig() {
   try {
     var raw = localStorage.getItem(SYNC_CONFIG_KEY);
-    if (raw) { var c = JSON.parse(raw); if (c && typeof c === 'object') return c; }
+    if (raw) { var c = JSON.parse(raw); if (c && typeof c === 'object') return normalizeSyncConfig(c); }
   } catch (e) {}
-  return { enabled: false, provider: 'github',
-    github: { owner: '', repo: '', path: SYNC_DEFAULT_PATH, branch: SYNC_DEFAULT_BRANCH, token: '' },
-    firebase: { apiKey: '', projectId: '' },
-    supabase: { url: '', anonKey: '' } };
+  return defaultSyncConfig();
 }
 function saveSyncConfig(cfg) { try { localStorage.setItem(SYNC_CONFIG_KEY, JSON.stringify(cfg)); } catch (e) {} }
+function defaultSyncMeta() {
+  return { sha: null, backendVersion: null, backendPendingCreate: false,
+    lastSyncAt: 0, lastError: '', pendingSync: false,
+    connectedOnce: false, githubConnectedOnce: false };
+}
 function loadSyncMeta() {
+  var d = defaultSyncMeta();
   try {
     var raw = localStorage.getItem(SYNC_META_KEY);
-    if (raw) { var m = JSON.parse(raw); if (m && typeof m === 'object') return m; }
+    if (raw) {
+      var m = JSON.parse(raw);
+      if (m && typeof m === 'object') {
+        Object.keys(d).forEach(function (k) { if (m[k] === undefined) m[k] = d[k]; });
+        return m;
+      }
+    }
   } catch (e) {}
-  return { sha: null, lastSyncAt: 0, lastError: '', pendingSync: false };
+  return d;
 }
 function saveSyncMeta(meta) { try { localStorage.setItem(SYNC_META_KEY, JSON.stringify(meta)); } catch (e) {} }
 function syncIsEnabled() {
   var c = loadSyncConfig();
-  return !!(c.enabled && c.provider === 'github' && c.github.owner && c.github.repo && c.github.token);
+  if (!c.enabled) return false;
+  if (c.provider === 'backend') return isValidSyncCode(c.backend.code);
+  return !!(c.provider === 'github' && c.github.owner && c.github.repo && c.github.token);
+}
+/* 設定有問題時回傳白話原因，沒問題回傳 ''。 */
+function syncConfigProblem(cfg) {
+  if (!cfg.enabled) return '';
+  if (cfg.provider === 'backend') {
+    if (!cfg.backend.code) return '同步未設定：請建立新同步碼，或貼上家人給的同步碼';
+    if (!isValidSyncCode(cfg.backend.code)) return '同步碼格式或檢查碼錯誤，請檢查是否打錯字（注意沒有 0、O、1、I、L）';
+    return '';
+  }
+  if (!cfg.github.owner || !cfg.github.repo || !cfg.github.token) {
+    return '同步未設定：請到設定頁填寫 repo 與 token';
+  }
+  return '';
 }
 function fmtSyncTime(ts) {
   if (!ts) return '—';
@@ -1918,14 +2172,12 @@ function fmtSyncHM(ts) {
   return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
 }
 
-/* CNX-FIX2-B5：同步方式標示必須誠實。GitHub 只有在「測試連線成功」過一次（meta.connectedOnce）
-"
-   才顯示「已接通」；沒填憑證、沒測試成功前一律是「未設定」。 */
+/* 同步方式標示必須誠實：GitHub 真的連成功過才加「已接通」。 */
 function updateSyncProviderLabel() {
   var opt = document.querySelector('#syncProvider option[value="github"]');
   if (!opt) return;
   var meta = loadSyncMeta();
-  opt.textContent = (meta && meta.connectedOnce) ? 'GitHub（已接通）' : 'GitHub（未設定）';
+  opt.textContent = meta.githubConnectedOnce ? 'GitHub（進階備援，已接通）' : 'GitHub（進階備援）';
 }
 /* ---- 狀態顯示：同步中 / 已更新到 HH:MM / 失敗原因，絕不假裝成功 ---- */
 function renderSyncMetaLine() {
@@ -1942,29 +2194,134 @@ function setSyncStatus(text, cls) {
   if (st) { st.textContent = text; st.className = 'sync-state' + (cls ? ' ' + cls : ''); }
   renderSyncMetaLine();
 }
+function backendRoleLabel(role) {
+  return role === 'admin' ? '管理人（可邀請、換碼）' : role === 'member' ? '團員（可記帳編輯）' :
+    role === 'readonly' ? '唯讀（只能看）' : '尚未確認';
+}
+/* 邀請連結：碼只放在 # fragment，瀏覽器不會把 fragment 送給伺服器、不進伺服器 log。 */
+function buildInviteLink(code, role, baseUrl) {
+  var base = String(baseUrl || '').split('#')[0];
+  return base + '#join=' + encodeURIComponent(code) + '&role=' + encodeURIComponent(role || 'member');
+}
+function parseInviteHash(hash) {
+  var h = String(hash || '').replace(/^#/, '');
+  if (!h) return null;
+  var params = {};
+  h.split('&').forEach(function (part) {
+    var i = part.indexOf('=');
+    if (i > 0) params[decodeURIComponent(part.slice(0, i))] = decodeURIComponent(part.slice(i + 1));
+  });
+  if (!params.join) return null;
+  var parsed = parseSyncCode(params.join);
+  if (!parsed) return { invalid: true };
+  var role = ['member','readonly'].indexOf(params.role) >= 0 ? params.role : 'member';
+  return { code: parsed.formatted, role: role };
+}
+function updateInviteUI() {
+  var cfg = loadSyncConfig();
+  var box = document.getElementById('inviteBox');
+  var roleText = document.getElementById('backendRoleText');
+  var isBackend = cfg.provider === 'backend' && isValidSyncCode(cfg.backend.code);
+  if (roleText) roleText.textContent = isBackend ? ('這支手機的權限：' + backendRoleLabel(cfg.backend.role)) : '';
+  if (!box) return;
+  /* 管理人（或還沒確認角色但持有邀請碼）才顯示邀請區；團員/唯讀不顯示，避免誤以為能發權限。 */
+  var canInvite = isBackend && (cfg.backend.role === 'admin' || cfg.backend.role === '' || !!cfg.backend.codes.member);
+  box.style.display = canInvite ? 'block' : 'none';
+}
+async function shareInviteLink(role) {
+  var cfg = loadSyncConfig();
+  var code = cfg.backend.codes && cfg.backend.codes[role];
+  if (!code || !isValidSyncCode(code)) {
+    showToast('這支手機沒有保存邀請碼。管理人請用下方「換同步碼」產生新邀請，舊連結會失效。');
+    setSyncStatus('沒有可傳的邀請碼：管理人換碼後會產生新邀請；團員不能發邀請。', 'warn');
+    return;
+  }
+  var link = buildInviteLink(code, role, location.origin + location.pathname);
+  var out = document.getElementById('inviteLinkOutput');
+  if (out) { out.value = link; out.style.display = 'block'; }
+  var text = '邀請你加入家族記帳（' + (role === 'readonly' ? '唯讀，只能看' : '團員，可記帳') + '）：' + link;
+  try {
+    if (navigator.share) { await navigator.share({ title: '家族記帳邀請', text: text }); return; }
+    throw new Error('no-share');
+  } catch (e) {
+    try { await navigator.clipboard.writeText(text); showToast('邀請連結已複製，請用 LINE 私訊傳給家人'); }
+    catch (e2) { if (out) { out.focus(); out.select(); } showToast('請複製上方邀請連結，用 LINE 私訊傳給家人'); }
+  }
+}
+async function rotateBackendCodes() {
+  var cfg = loadSyncConfig();
+  var parsed = parseSyncCode(cfg.backend.code);
+  if (!parsed) { showToast('請先建立或貼上管理人同步碼'); return; }
+  if (!navigator.onLine) { showToast('離線不能換碼，請連線後再試'); return; }
+  showConfirm('換同步碼？', '舊邀請連結與舊同步碼會立即失效，家人要用新邀請重新加入。\n雲端帳本資料不會遺失。', '換碼撤銷舊邀請', async function () {
+    var codes = generateRoleCodesForRoom(parsed.roomId);
+    setSyncStatus('換碼中…', 'busy');
+    try {
+      var r = await backendLedgerRequest('rotate', cfg, { newCodes: codes });
+      cfg.backend.code = codes.admin;
+      cfg.backend.codes = codes;
+      cfg.backend.role = 'admin';
+      cfg.enabled = true; cfg.provider = 'backend';
+      saveSyncConfig(cfg);
+      applyRemoteState(r.state, r.version, r.role);
+      renderSyncUI();
+      setSyncStatus('已換碼，舊邀請已失效。請傳新邀請連結給家人重新加入。', 'ok');
+      showToast('已換碼，請傳新邀請給家人');
+      shareInviteLink('member');
+    } catch (err) {
+      markSyncFailure(err, '換碼失敗：');
+      showToast('換碼失敗：' + ((err && err.message) || err));
+    }
+  });
+}
+/* 點邀請連結進來：先擷取並立刻清掉網址列 fragment（避免截圖/轉傳外洩），確認後才加入。 */
+function handleInviteLink() {
+  var invite = parseInviteHash(location.hash);
+  if (!invite) return false;
+  try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
+  if (invite.invalid) {
+    showToast('邀請連結的同步碼錯誤，請請管理人重新傳邀請');
+    setSyncStatus('邀請連結錯誤，未加入任何帳本', 'bad');
+    return true;
+  }
+  showConfirm('加入這本帳？',
+    '管理人邀請你以「' + backendRoleLabel(invite.role) + '」加入家族記帳。\n加入後會同步雲端帳本到這支手機。',
+    '加入這本帳',
+    function () {
+      var cfg = loadSyncConfig();
+      cfg.enabled = true; cfg.provider = 'backend';
+      cfg.backend.code = invite.code;
+      cfg.backend.role = invite.role;
+      cfg.backend.codes = { admin: '', member: '', readonly: '' };
+      saveSyncConfig(cfg);
+      var meta = loadSyncMeta();
+      meta.backendVersion = null; meta.backendPendingCreate = false; meta.pendingSync = false;
+      saveSyncMeta(meta);
+      renderSyncUI();
+      initSyncOnOpen();
+    });
+  return true;
+}
 function renderSyncUI() {
   var cfg = loadSyncConfig();
   var en = document.getElementById('syncEnabled'); if (en) en.checked = !!cfg.enabled;
-  var pv = document.getElementById('syncProvider'); if (pv) pv.value = cfg.provider || 'github';
+  var pv = document.getElementById('syncProvider'); if (pv) pv.value = cfg.provider || 'backend';
+  var bc = document.getElementById('backendCode');
+  if (bc && document.activeElement !== bc) bc.value = cfg.backend.code || '';
   var go = document.getElementById('ghOwner'); if (go && document.activeElement !== go) go.value = cfg.github.owner || '';
   var gr = document.getElementById('ghRepo'); if (gr && document.activeElement !== gr) gr.value = cfg.github.repo || '';
   var gp = document.getElementById('ghPath'); if (gp && document.activeElement !== gp) gp.value = cfg.github.path || SYNC_DEFAULT_PATH;
   var gb = document.getElementById('ghBranch'); if (gb && document.activeElement !== gb) gb.value = cfg.github.branch || SYNC_DEFAULT_BRANCH;
-  var fa = document.getElementById('fbApiKey'); if (fa) fa.value = (cfg.firebase && cfg.firebase.apiKey) || '';
-  var fp = document.getElementById('fbProjectId'); if (fp) fp.value = (cfg.firebase && cfg.firebase.projectId) || '';
-  var su = document.getElementById('sbUrl'); if (su) su.value = (cfg.supabase && cfg.supabase.url) || '';
-  var sk = document.getElementById('sbAnonKey'); if (sk) sk.value = (cfg.supabase && cfg.supabase.anonKey) || '';
   updateSyncProviderBoxes();
-  updateSyncProviderLabel(); /* CNX-FIX2-B5 */
+  updateInviteUI();
+  updateSyncProviderLabel();
   renderSyncMetaLine();
 }
 function updateSyncProviderBoxes() {
   var pv = document.getElementById('syncProvider');
-  var p = pv ? pv.value : 'github';
+  var p = pv ? pv.value : 'backend';
+  var bb = document.getElementById('backendBox'); if (bb) bb.style.display = p === 'backend' ? 'block' : 'none';
   var gh = document.getElementById('githubBox'); if (gh) gh.style.display = p === 'github' ? 'block' : 'none';
-  var fb = document.getElementById('firebaseBox'); if (fb) fb.style.display = p === 'firebase' ? 'block' : 'none';
-  var sb = document.getElementById('supabaseBox'); if (sb) sb.style.display = p === 'supabase' ? 'block' : 'none';
-  var note = document.getElementById('syncProviderNote'); if (note) note.style.display = p === 'github' ? 'none' : 'block';
 }
 
 /* ---- 攔截 save()：任何新增 / 編輯 / 刪除 / 儲值後自動上傳（debounce 2 秒） ---- */
@@ -1978,6 +2335,10 @@ save = function () {
 };
 function scheduleSync() {
   if (!syncIsEnabled()) return;
+  if (loadSyncConfig().backend.role === 'readonly') {
+    setSyncStatus('唯讀權限：只能看，不能修改上傳。需要記帳請向管理人要團員邀請。', 'warn');
+    return;
+  }
   if (!navigator.onLine) {
     var m = loadSyncMeta(); m.pendingSync = true; saveSyncMeta(m);
     setSyncStatus('離線，已存本機，將於上線後補傳', 'warn');
@@ -1987,7 +2348,76 @@ function scheduleSync() {
   __syncTimer = setTimeout(function () { pushToCloud(); }, 2000);
 }
 
-/* ---- GitHub Contents API ---- */
+/* ---- 家族同步後台 API：POST /api/ledger，碼只放 body ---- */
+async function backendLedgerRequest(action, cfg, extra) {
+  var parsed = parseSyncCode(cfg.backend.code);
+  if (!parsed) {
+    var bad = new Error('同步碼格式或檢查碼錯誤，請檢查是否打錯字（注意沒有 0、O、1、I、L）');
+    bad.status = 400;
+    throw bad;
+  }
+  var payload = { action: action, code: parsed.formatted };
+  if (extra) Object.keys(extra).forEach(function (k) { payload[k] = extra[k]; });
+  var res;
+  try {
+    res = await fetch('/api/ledger', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+  } catch (e) {
+    var netErr = new Error('家族同步後台連不上（網路或網站問題），資料已存本機，稍後會再試');
+    netErr.status = 0;
+    throw netErr;
+  }
+  var data = null;
+  try { data = await res.json(); } catch (e) { data = null; }
+  if (!res.ok) {
+    var msg = (data && data.error) ? data.error : ('家族同步失敗（HTTP ' + res.status + '）');
+    var err = new Error(msg);
+    err.status = res.status;
+    err.empty = !!(data && data.empty);
+    throw err;
+  }
+  return data || {};
+}
+/* 全新預設帳本（完全無消費、無儲值）加入既有帳本時直接採用雲端，
+   避免兩份東京迪士尼預設行程；本機有資料才 ID 級合併。 */
+function localLedgerIsFresh(s) {
+  if (!s || !Array.isArray(s.trips)) return false;
+  return s.trips.every(function (t) {
+    return !(t.expenses && t.expenses.length) && !(t.topups && t.topups.length);
+  });
+}
+function applyRemoteState(remoteState, version, role) {
+  if (role) { var __cfg = loadSyncConfig(); __cfg.backend.role = role; saveSyncConfig(__cfg); }
+  __syncInternal = true;
+  try {
+    if (localLedgerIsFresh(state) && remoteState && Array.isArray(remoteState.trips) && remoteState.trips.length) {
+      state = normalizeState(cloneJson(remoteState));
+    } else {
+      state = mergeLedger(state, remoteState);
+    }
+    save(); /* __syncInternal 抑制自動上傳，避免拉取觸發上傳迴圈 */
+  } finally { __syncInternal = false; }
+  var meta = loadSyncMeta();
+  if (version !== undefined && version !== null) meta.backendVersion = version;
+  meta.backendPendingCreate = false;
+  meta.lastSyncAt = Date.now();
+  meta.lastError = '';
+  saveSyncMeta(meta);
+  renderAll();
+}
+function markSyncFailure(err, prefix) {
+  var meta = loadSyncMeta();
+  meta.lastError = (err && err.message) ? err.message : String(err);
+  meta.pendingSync = true;
+  saveSyncMeta(meta);
+  setSyncStatus((prefix || '同步失敗：') + meta.lastError, 'bad');
+  return meta;
+}
+
+/* ---- GitHub Contents API（進階備援） ---- */
 function ghHeaders(cfg) {
   return { 'Accept': 'application/vnd.github+json', 'Authorization': 'Bearer ' + cfg.github.token, 'X-GitHub-Api-Version': '2022-11-28' };
 }
@@ -2026,18 +2456,28 @@ async function githubPushLedger(cfg, text, sha) {
   return (j.content && j.content.sha) || null;
 }
 
-/* ---- 拉取：合併後寫回本機；上傳：帶 sha，409 時先拉取再合併再上傳 ---- */
+/* ---- 拉取 / 上傳（依 provider 分派） ---- */
 async function pullFromCloud() {
   var cfg = loadSyncConfig();
-  if (!cfg.enabled || cfg.provider !== 'github') return { status: 'disabled' };
-  if (!cfg.github.owner || !cfg.github.repo || !cfg.github.token) return { status: 'no-config' };
+  if (!cfg.enabled) return { status: 'disabled' };
+  if (syncConfigProblem(cfg)) return { status: 'no-config' };
+  if (cfg.provider === 'backend') {
+    try {
+      var r = await backendLedgerRequest('pull', cfg);
+      applyRemoteState(r.state, r.version, r.role);
+      return { status: 'ok', version: r.version };
+    } catch (err) {
+      if (err && err.status === 404) return { status: 'empty' }; /* 誠實顯示尚未建立，不假裝成功 */
+      throw err;
+    }
+  }
   var meta = loadSyncMeta();
   var remote = await githubFetchLedger(cfg);
   if (!remote.data) return { status: 'empty', sha: null };
   __syncInternal = true;
   try {
-    state = mergeLedger(state, remote.data);
-    save(); /* 被攔截的 save：__syncInternal 會抑制自動上傳，避免拉取觸發上傳迴圈 */
+    state = localLedgerIsFresh(state) ? normalizeState(cloneJson(remote.data)) : mergeLedger(state, remote.data);
+    save();
   } finally { __syncInternal = false; }
   meta.sha = remote.sha || meta.sha;
   meta.lastSyncAt = Date.now();
@@ -2046,50 +2486,92 @@ async function pullFromCloud() {
   renderAll();
   return { status: 'ok' };
 }
-async function pushToCloud(isRetry) {
+/* 建立家族帳本（第一支手機）：雲端已有同碼回 409，提示改用加入，不要覆蓋。 */
+async function backendCreateLedger(cfg) {
+  normalizeState(state);
+  var r = await backendLedgerRequest('create', cfg, { state: cloneJson(state), codes: cfg.backend.codes && cfg.backend.codes.admin ? cfg.backend.codes : undefined });
+  applyRemoteState(r.state, r.version, r.role);
+  var meta = loadSyncMeta();
+  meta.pendingSync = false;
+  meta.backendPendingCreate = false;
+  saveSyncMeta(meta);
+  return r;
+}
+async function backendPush(cfg) {
+  var meta = loadSyncMeta();
+  normalizeState(state);
+  var lastErr = null;
+  for (var attempt = 0; attempt < 3; attempt++) {
+    try {
+      var r = await backendLedgerRequest('push', cfg, {
+        state: cloneJson(state),
+        baseVersion: meta.backendVersion
+      });
+      applyRemoteState(r.state, r.version, r.role); /* 以伺服器回傳的合併結果為準，再合併本機 */
+      var done = loadSyncMeta();
+      done.pendingSync = false;
+      saveSyncMeta(done);
+      setSyncStatus('已更新到 ' + fmtSyncHM(done.lastSyncAt), 'ok');
+      return;
+    } catch (err) {
+      lastErr = err;
+      if (err && err.status === 409 && attempt < 2) continue; /* 有人同時同步，重送一次 */
+      if (err && err.status === 404 && loadSyncMeta().backendPendingCreate) {
+        /* 這支手機按過「建立新同步碼」但當時沒成功（例如離線）：用同一組碼補建立 */
+        await backendCreateLedger(cfg);
+        setSyncStatus('家族同步已建立，你是管理人。請按「傳邀請連結給團員」用 LINE 私訊傳給家人。', 'ok');
+        return;
+      }
+      throw err;
+    }
+  }
+  throw lastErr || new Error('同步衝突，請再試一次');
+}
+async function githubPush(cfg, isRetry) {
+  var meta = loadSyncMeta();
+  normalizeState(state);
+  var text = JSON.stringify(state, null, 2);
+  var newSha;
+  try {
+    newSha = await githubPushLedger(cfg, text, meta.sha);
+  } catch (err) {
+    if (err && err.code === 409 && !isRetry) {
+      setSyncStatus('雲端已有新版本，先拉取合併再上傳…', 'busy');
+      await pullFromCloud();
+      await githubPush(cfg, true);
+      return;
+    }
+    throw err;
+  }
+  meta.sha = newSha || meta.sha;
+  meta.lastSyncAt = Date.now();
+  meta.lastError = '';
+  meta.pendingSync = false;
+  saveSyncMeta(meta);
+  setSyncStatus('已更新到 ' + fmtSyncHM(meta.lastSyncAt), 'ok');
+}
+async function pushToCloud() {
   if (__syncPushing) return;
   var cfg = loadSyncConfig();
-  if (!cfg.enabled || cfg.provider !== 'github') return;
-  if (!cfg.github.owner || !cfg.github.repo || !cfg.github.token) {
-    setSyncStatus('同步未設定：請到設定頁填寫 repo 與 token', 'warn');
-    return;
-  }
+  if (!cfg.enabled) return;
+  var problem = syncConfigProblem(cfg);
+  if (problem) { setSyncStatus(problem, 'warn'); return; }
   if (!navigator.onLine) {
     var m0 = loadSyncMeta(); m0.pendingSync = true; saveSyncMeta(m0);
     setSyncStatus('離線，已存本機，將於上線後補傳', 'warn');
     return;
   }
+  if (cfg.provider === 'backend' && cfg.backend.role === 'readonly') {
+    setSyncStatus('唯讀權限：只能看，不能修改上傳。需要記帳請向管理人要團員邀請。', 'warn');
+    return;
+  }
   __syncPushing = true;
   setSyncStatus('上傳中…', 'busy');
   try {
-    var meta = loadSyncMeta();
-    normalizeState(state);
-    var text = JSON.stringify(state, null, 2);
-    var newSha;
-    try {
-      newSha = await githubPushLedger(cfg, text, meta.sha);
-    } catch (err) {
-      if (err && err.code === 409 && !isRetry) {
-        setSyncStatus('雲端已有新版本，先拉取合併再上傳…', 'busy');
-        await pullFromCloud();
-        __syncPushing = false;
-        await pushToCloud(true);
-        return;
-      }
-      throw err;
-    }
-    meta.sha = newSha || meta.sha;
-    meta.lastSyncAt = Date.now();
-    meta.lastError = '';
-    meta.pendingSync = false;
-    saveSyncMeta(meta);
-    setSyncStatus('已更新到 ' + fmtSyncHM(meta.lastSyncAt), 'ok');
+    if (cfg.provider === 'backend') await backendPush(cfg);
+    else await githubPush(cfg, false);
   } catch (err) {
-    var meta2 = loadSyncMeta();
-    meta2.lastError = (err && err.message) ? err.message : String(err);
-    meta2.pendingSync = true;
-    saveSyncMeta(meta2);
-    setSyncStatus('同步失敗：' + meta2.lastError, 'bad');
+    markSyncFailure(err);
   } finally {
     __syncPushing = false;
   }
@@ -2100,16 +2582,24 @@ async function initSyncOnOpen() {
   var cfg = loadSyncConfig();
   renderSyncUI();
   if (!cfg.enabled) { setSyncStatus('未開啟同步（資料只存本機）', 'muted'); return; }
-  if (cfg.provider !== 'github') { setSyncStatus('目前只支援 GitHub 同步，請先用 GitHub', 'warn'); return; }
-  if (!cfg.github.owner || !cfg.github.repo || !cfg.github.token) { setSyncStatus('同步未設定：請到設定頁填寫 repo 與 token', 'warn'); return; }
+  var problem = syncConfigProblem(cfg);
+  if (problem) { setSyncStatus(problem, 'warn'); return; }
   if (!navigator.onLine) { setSyncStatus('離線，已顯示本機資料，將於上線後補傳', 'warn'); return; }
   setSyncStatus('同步中…', 'busy');
   try {
     var r = await pullFromCloud();
     if (r.status === 'empty') {
       var meta = loadSyncMeta();
-      if (meta.pendingSync) { await pushToCloud(); }
-      else setSyncStatus('雲端尚無資料（第一次同步時會上傳）', 'muted');
+      if (cfg.provider === 'backend' && meta.backendPendingCreate) {
+        await backendCreateLedger(cfg);
+        setSyncStatus('家族同步已建立，你是管理人。請按「傳邀請連結給團員」用 LINE 私訊傳給家人。', 'ok');
+      } else if (cfg.provider === 'github' && meta.pendingSync) {
+        await pushToCloud();
+      } else if (cfg.provider === 'backend') {
+        setSyncStatus('雲端尚未建立這個帳本：第一支手機請按「建立新同步碼」，家人加入請確認同步碼', 'warn');
+      } else {
+        setSyncStatus('雲端尚無資料（第一次同步時會上傳）', 'muted');
+      }
       renderSyncUI();
       return;
     }
@@ -2121,18 +2611,46 @@ async function initSyncOnOpen() {
       setSyncStatus('已更新到 ' + fmtSyncHM(meta2.lastSyncAt), 'ok');
     }
   } catch (err) {
-    var meta3 = loadSyncMeta();
-    meta3.lastError = (err && err.message) ? err.message : String(err);
-    meta3.pendingSync = true;
-    saveSyncMeta(meta3);
+    var meta3 = markSyncFailure(err);
     setSyncStatus('同步失敗：' + meta3.lastError + '（已顯示本機資料）', 'bad');
   }
   renderSyncUI();
 }
 
 async function testSyncConnection() {
-  var cfg = loadSyncConfig();
-  if (cfg.provider !== 'github') { showToast('Firebase / Supabase 尚未接通，請先用 GitHub'); return; }
+  var cfg = collectSyncSettingsFromForm();
+  if (cfg.provider === 'backend') {
+    if (!cfg.backend.code) { showToast('請先建立新同步碼，或貼上家人給的同步碼'); return; }
+    if (!isValidSyncCode(cfg.backend.code)) {
+      showToast('同步碼格式或檢查碼錯誤，請檢查是否打錯字');
+      setSyncStatus('同步碼格式或檢查碼錯誤，請檢查是否打錯字（注意沒有 0、O、1、I、L）', 'warn');
+      return;
+    }
+    setSyncStatus('測試連線中…', 'busy');
+    try {
+      var r = await backendLedgerRequest('pull', cfg);
+      var m = loadSyncMeta();
+      m.backendVersion = r.version;
+      m.backendPendingCreate = false;
+      m.lastError = '';
+      saveSyncMeta(m);
+      setSyncStatus('連線成功，雲端已有這個帳本（按「立即同步」加入）', 'ok');
+      showToast('連線成功，雲端已有這個帳本');
+    } catch (err) {
+      if (err && err.status === 404) {
+        setSyncStatus('連線成功，但雲端尚未建立這個帳本（第一支手機請按「建立新同步碼」）', 'warn');
+        showToast('雲端尚未建立這個帳本');
+      } else if (err && err.status === 401) {
+        setSyncStatus('同步碼錯誤，無法存取這個帳本', 'bad');
+        showToast('同步碼錯誤');
+      } else {
+        markSyncFailure(err, '測試失敗：');
+        showToast('測試失敗：' + ((err && err.message) || err));
+      }
+    }
+    renderSyncUI();
+    return;
+  }
   if (!cfg.github.owner || !cfg.github.repo) { showToast('請先填寫 Owner 與 Repo'); return; }
   if (!cfg.github.token) { showToast('請先填寫 Token'); return; }
   setSyncStatus('測試連線中…', 'busy');
@@ -2141,9 +2659,9 @@ async function testSyncConnection() {
     if (repoRes.status === 401) throw new Error('Token 無效或已過期（401）');
     if (repoRes.status === 404) throw new Error('找不到這個 repo，或 token 無權限存取（404）');
     if (!repoRes.ok) throw new Error('連線失敗（HTTP ' + repoRes.status + '）');
-    var r = await githubFetchLedger(cfg);
-    var __m = loadSyncMeta(); __m.connectedOnce = true; saveSyncMeta(__m); /* CNX-FIX2-B5：測試連線成功才算接通 */
-    if (!r.data) { setSyncStatus('連線成功，雲端尚無檔案（第一次同步時會建立）', 'ok'); showToast('連線成功，雲端尚無檔案'); }
+    var gr = await githubFetchLedger(cfg);
+    var gm = loadSyncMeta(); gm.connectedOnce = true; gm.githubConnectedOnce = true; saveSyncMeta(gm);
+    if (!gr.data) { setSyncStatus('連線成功，雲端尚無檔案（第一次同步時會建立）', 'ok'); showToast('連線成功，雲端尚無檔案'); }
     else { setSyncStatus('連線成功，雲端已有檔案', 'ok'); showToast('連線成功，雲端已有檔案'); }
   } catch (err) {
     var meta = loadSyncMeta();
@@ -2156,55 +2674,138 @@ async function testSyncConnection() {
 }
 
 async function manualSyncNow() {
-  var cfg = loadSyncConfig();
-  if (cfg.provider !== 'github') { showToast('Firebase / Supabase 尚未接通，請先用 GitHub'); return; }
-  if (!syncIsEnabled()) { showToast('請先填好 repo 與 token 並儲存設定'); return; }
+  var cfg = collectSyncSettingsFromForm();
+  if (!cfg.enabled) { showToast('請先勾選「開啟自動同步」'); return; }
+  var problem = syncConfigProblem(cfg);
+  if (problem) { showToast(problem); setSyncStatus(problem, 'warn'); return; }
+  if (!navigator.onLine) {
+    var m0 = loadSyncMeta(); m0.pendingSync = true; saveSyncMeta(m0);
+    setSyncStatus('離線，已存本機，將於上線後補傳', 'warn');
+    showToast('目前離線，上線後會自動補傳');
+    return;
+  }
   setSyncStatus('同步中…', 'busy');
   try {
-    await pullFromCloud();
+    var r = await pullFromCloud();
+    if (r.status === 'empty' && cfg.provider === 'backend') {
+      if (loadSyncMeta().backendPendingCreate) {
+        await backendCreateLedger(cfg);
+        setSyncStatus('家族同步已建立，你是管理人。請按「傳邀請連結給團員」用 LINE 私訊傳給家人。', 'ok');
+        showToast('家族同步已建立');
+      } else {
+        setSyncStatus('雲端尚未建立這個帳本：第一支手機請按「建立新同步碼」，家人加入請確認同步碼', 'warn');
+        showToast('雲端尚未建立這個帳本');
+      }
+      renderSyncUI();
+      return;
+    }
+    if (cfg.provider === 'backend' && loadSyncConfig().backend.role === 'readonly') {
+      setSyncStatus('已更新到 ' + fmtSyncHM(loadSyncMeta().lastSyncAt) + '（唯讀，只能看）', 'ok');
+      showToast('唯讀同步完成');
+      renderSyncUI();
+      return;
+    }
     await pushToCloud();
     var meta = loadSyncMeta();
-    if (!meta.lastError) { meta.connectedOnce = true; saveSyncMeta(meta); /* CNX-FIX2-B5：真的同步成功才算接通 */ setSyncStatus('已更新到 ' + fmtSyncHM(meta.lastSyncAt), 'ok'); showToast('同步完成'); }
+    if (!meta.lastError) {
+      if (cfg.provider === 'github') { meta.connectedOnce = true; meta.githubConnectedOnce = true; saveSyncMeta(meta); }
+      setSyncStatus('已更新到 ' + fmtSyncHM(meta.lastSyncAt), 'ok');
+      showToast('同步完成');
+    }
   } catch (err) {
-    var meta2 = loadSyncMeta();
-    meta2.lastError = (err && err.message) ? err.message : String(err);
-    meta2.pendingSync = true;
-    saveSyncMeta(meta2);
-    setSyncStatus('同步失敗：' + meta2.lastError, 'bad');
+    markSyncFailure(err);
   }
   renderSyncUI();
 }
 
-function saveSyncSettings() {
+/* 從表單讀設定並存回本機（測試 / 立即同步前先存，家人不用多按一次儲存）。
+   同步碼換了就清掉舊的後台版本紀錄，避免拿舊 version 對新房間。 */
+function collectSyncSettingsFromForm() {
   var cfg = loadSyncConfig();
+  var oldCode = cfg.backend.code;
   var en = document.getElementById('syncEnabled'); cfg.enabled = !!(en && en.checked);
-  var pv = document.getElementById('syncProvider'); cfg.provider = pv ? pv.value : 'github';
-  cfg.github.owner = (document.getElementById('ghOwner').value || '').trim();
-  cfg.github.repo = (document.getElementById('ghRepo').value || '').trim();
-  cfg.github.path = (document.getElementById('ghPath').value || '').trim() || SYNC_DEFAULT_PATH;
-  cfg.github.branch = (document.getElementById('ghBranch').value || '').trim() || SYNC_DEFAULT_BRANCH;
-  var tok = document.getElementById('ghToken').value || '';
+  var pv = document.getElementById('syncProvider'); cfg.provider = pv ? pv.value : 'backend';
+  var bc = document.getElementById('backendCode');
+  var typedCode = bc ? (bc.value || '').trim() : '';
+  var parsedCode = parseSyncCode(typedCode);
+  cfg.backend.code = parsedCode ? parsedCode.formatted : typedCode;
+  var go = document.getElementById('ghOwner'); if (go) cfg.github.owner = (go.value || '').trim();
+  var gr = document.getElementById('ghRepo'); if (gr) cfg.github.repo = (gr.value || '').trim();
+  var gp = document.getElementById('ghPath'); if (gp) cfg.github.path = (gp.value || '').trim() || SYNC_DEFAULT_PATH;
+  var gb = document.getElementById('ghBranch'); if (gb) cfg.github.branch = (gb.value || '').trim() || SYNC_DEFAULT_BRANCH;
+  var tokEl = document.getElementById('ghToken');
+  var tok = tokEl ? (tokEl.value || '') : '';
   if (tok.trim()) cfg.github.token = tok.trim();
-  cfg.firebase.apiKey = (document.getElementById('fbApiKey').value || '').trim();
-  cfg.firebase.projectId = (document.getElementById('fbProjectId').value || '').trim();
-  cfg.supabase.url = (document.getElementById('sbUrl').value || '').trim();
-  cfg.supabase.anonKey = (document.getElementById('sbAnonKey').value || '').trim();
   saveSyncConfig(cfg);
-  var tokInput = document.getElementById('ghToken'); if (tokInput) tokInput.value = '';
+  if (tokEl) tokEl.value = '';
+  if (cfg.backend.code !== oldCode) {
+    var matchedRole = '';
+    ['admin','member','readonly'].forEach(function (r) { if (cfg.backend.codes[r] && cfg.backend.codes[r] === cfg.backend.code) matchedRole = r; });
+    if (matchedRole) cfg.backend.role = matchedRole;
+    else { cfg.backend.role = ''; cfg.backend.codes = { admin: '', member: '', readonly: '' }; }
+    saveSyncConfig(cfg);
+    var meta = loadSyncMeta();
+    meta.backendVersion = null;
+    meta.backendPendingCreate = false;
+    saveSyncMeta(meta);
+  }
+  return cfg;
+}
+function saveSyncSettings() {
+  var cfg = collectSyncSettingsFromForm();
   renderSyncUI();
-  if (cfg.provider !== 'github') {
-    showToast('已儲存設定，但此方式尚未接通，請先用 GitHub');
-    setSyncStatus('目前只支援 GitHub 同步，請先用 GitHub', 'warn');
+  var problem = syncConfigProblem(cfg);
+  if (cfg.enabled && problem) {
+    showToast(problem);
+    setSyncStatus(problem, 'warn');
     return;
   }
-  if (cfg.enabled && (!cfg.github.owner || !cfg.github.repo || !cfg.github.token)) {
-    showToast('已儲存，但 repo 或 token 還沒填完整');
-    setSyncStatus('同步未設定：請填寫 repo 與 token', 'warn');
-    return;
-  }
-  showToast('同步設定已儲存（token 只存本機）');
+  showToast(cfg.provider === 'backend' ? '同步設定已儲存（同步碼只存本機）' : '同步設定已儲存（token 只存本機）');
   if (cfg.enabled) initSyncOnOpen();
   else setSyncStatus('未開啟同步（資料只存本機）', 'muted');
+}
+/* 第一支手機：產生同步碼 → 填入 → 開啟同步 → 儲存 → create 上傳本機帳本。 */
+async function createBackendSyncCode() {
+  var codes = generateRoleCodes();
+  var code = codes.admin;
+  var bc = document.getElementById('backendCode'); if (bc) bc.value = code;
+  var pv = document.getElementById('syncProvider'); if (pv) pv.value = 'backend';
+  var en = document.getElementById('syncEnabled'); if (en) en.checked = true;
+  updateSyncProviderBoxes();
+  var cfg = loadSyncConfig();
+  cfg.enabled = true;
+  cfg.provider = 'backend';
+  cfg.backend.code = code;
+  cfg.backend.codes = codes;
+  cfg.backend.role = 'admin';
+  saveSyncConfig(cfg);
+  var meta = loadSyncMeta();
+  meta.backendVersion = null;
+  meta.backendPendingCreate = true; /* 離線或失敗時，上線用同一組碼補建立 */
+  meta.pendingSync = true;
+  saveSyncMeta(meta);
+  renderSyncUI();
+  if (!navigator.onLine) {
+    setSyncStatus('離線：同步碼已存本機，上線後會自動建立，請先不要分享這組碼', 'warn');
+    showToast('離線，同步碼已存本機');
+    return;
+  }
+  setSyncStatus('建立家族同步中…', 'busy');
+  try {
+    await backendCreateLedger(cfg);
+    setSyncStatus('家族同步已建立，你是管理人。請按「傳邀請連結給團員」用 LINE 私訊傳給家人。', 'ok');
+    showToast('家族同步已建立');
+  } catch (err) {
+    if (err && err.status === 409) {
+      var m = loadSyncMeta(); m.backendPendingCreate = false; saveSyncMeta(m);
+      setSyncStatus('這個同步碼的帳本已經建立了，請改用「立即同步」加入，不要重複建立', 'warn');
+      showToast('帳本已存在，請改用立即同步');
+    } else {
+      markSyncFailure(err, '建立失敗：');
+      showToast('建立失敗：' + ((err && err.message) || err));
+    }
+  }
+  renderSyncUI();
 }
 
 function bindSyncEvents() {
@@ -2217,31 +2818,59 @@ function bindSyncEvents() {
   if (testBtn) testBtn.addEventListener('click', function () { testSyncConnection(); });
   var nowBtn = document.getElementById('syncNowBtn');
   if (nowBtn) nowBtn.addEventListener('click', function () { manualSyncNow(); });
+  var createBtn = document.getElementById('createBackendCodeBtn');
+  if (createBtn) createBtn.addEventListener('click', function () { createBackendSyncCode(); });
+  var inviteMemberBtn = document.getElementById('inviteMemberBtn');
+  if (inviteMemberBtn) inviteMemberBtn.addEventListener('click', function () { shareInviteLink('member'); });
+  var inviteReadonlyBtn = document.getElementById('inviteReadonlyBtn');
+  if (inviteReadonlyBtn) inviteReadonlyBtn.addEventListener('click', function () { shareInviteLink('readonly'); });
+  var rotateBtn = document.getElementById('rotateCodesBtn');
+  if (rotateBtn) rotateBtn.addEventListener('click', function () { rotateBackendCodes(); });
   var clearBtn = document.getElementById('syncClearTokenBtn');
   if (clearBtn) clearBtn.addEventListener('click', function () {
-    showConfirm('清除本機 Token？', '只清除這支手機存的 token，雲端檔案與記帳資料不受影響。\n清除後同步會停止，直到重新填寫 token。', '清除 Token', function () {
-      var cfg = loadSyncConfig();
-      cfg.github.token = '';
-      saveSyncConfig(cfg);
-      renderSyncUI();
-      setSyncStatus('Token 已清除，同步已停止', 'warn');
-      showToast('已清除本機 Token');
-    });
+    var cfg0 = loadSyncConfig();
+    var isBackend = cfg0.provider === 'backend';
+    showConfirm(
+      isBackend ? '清除本機同步碼？' : '清除本機 Token？',
+      isBackend
+        ? '只清除這支手機存的同步碼，雲端帳本與記帳資料不受影響。\n清除後同步會停止；要再加入，請重新貼上同一組同步碼。'
+        : '只清除這支手機存的 token，雲端檔案與記帳資料不受影響。\n清除後同步會停止，直到重新填寫 token。',
+      isBackend ? '清除同步碼' : '清除 Token',
+      function () {
+        var cfg = loadSyncConfig();
+        if (cfg.provider === 'backend') {
+          cfg.backend.code = '';
+          cfg.backend.role = '';
+          cfg.backend.codes = { admin: '', member: '', readonly: '' };
+          cfg.enabled = false;
+          var meta = loadSyncMeta();
+          meta.backendVersion = null;
+          meta.backendPendingCreate = false;
+          saveSyncMeta(meta);
+        } else {
+          cfg.github.token = '';
+        }
+        saveSyncConfig(cfg);
+        renderSyncUI();
+        setSyncStatus(isBackend ? '同步碼已清除，同步已停止（資料只存本機）' : 'Token 已清除，同步已停止', 'warn');
+        showToast(isBackend ? '已清除本機同步碼' : '已清除本機 Token');
+      });
   });
   window.addEventListener('online', function () {
     var m = loadSyncMeta();
     if (m.pendingSync && syncIsEnabled()) {
       setSyncStatus('已恢復連線，正在補傳…', 'busy');
       pushToCloud();
+    } else if (syncIsEnabled()) {
+      initSyncOnOpen();
     } else {
       renderSyncUI();
     }
   });
   window.addEventListener('offline', function () {
-    setSyncStatus('離線，已存本機，將於上線後補傳', 'warn');
+    if (syncIsEnabled()) setSyncStatus('離線，已存本機，將於上線後補傳', 'warn');
   });
 }
-
 </script>
 <script>
 'use strict';
@@ -2311,10 +2940,11 @@ function submitExpenseForm(forcePool) {
   if (!d || !validateExpenseData(d)) return;
   if (d.payer === 'pool' && !forcePool) {
     var pb = poolBalance(activeTrip());
-    if (d.amount > pb.balance) {
+    var effBal = effectivePoolBalance(activeTrip()); /* POOL-FIX v4.1：編輯舊公款消費時不重複扣舊金額 */
+    if (d.amount > effBal) {
       pendingPoolExpense = d;
       showConfirm('公款餘額不足',
-        '公款餘額 ' + fmtThb(pb.balance) + '，這筆消費 ' + fmtThb(d.amount) + ' 會讓公款變成負數。\n要仍用公款付款嗎？\n（按取消會保留表單，不會儲存）',
+        '公款餘額 ' + fmtThb(effBal) + '，這筆消費 ' + fmtThb(d.amount) + ' 會讓公款變成負數。\n要仍用公款付款嗎？\n（按取消會保留表單，不會儲存）',
         '仍用公款付款',
         function () { var pd = pendingPoolExpense; pendingPoolExpense = null; if (pd) doSaveExpense(pd); });
       return;
@@ -2815,7 +3445,7 @@ function bindEvents() {
     if (!name) { showToast('請填幣種名稱，例如 歐元'); return; }
     if (effectiveCurrencies().indexOf(code) !== -1) { showToast('「' + code + '」已經在幣種清單裡了'); return; }
     if (!Array.isArray(state.customCurrencies)) state.customCurrencies = [];
-    state.customCurrencies.push({ code: code, name: name, symbol: symbol });
+    state.customCurrencies.push({ code: code, name: name, symbol: symbol, updatedAt: Date.now() });
     $('newCurrencyCode').value = ''; $('newCurrencyName').value = ''; $('newCurrencySymbol').value = '';
     save(); renderAll();
     showToast('已新增自訂幣種「' + name + '（' + code + '）」，若匯率 API 不支援此幣種，自動抓取會提示並請改用手動匯率');
@@ -2839,6 +3469,7 @@ function bindEvents() {
       ensureCustomCurrency(from);
       trip.fx.from = from; trip.fx.to = to; trip.fx.rate = 1; trip.fx.autoRate = 1;
       trip.fx.mode = 'auto'; trip.fx.source = '相同幣種'; trip.fx.updatedAt = new Date().toISOString(); trip.fx.error = null;
+      trip.updatedAt = Date.now();
       save(); renderAll();
       showToast('幣種已改為 ' + from + ' ⇄ ' + to + '（相同幣種，匯率 1）');
       return;
@@ -2847,6 +3478,7 @@ function bindEvents() {
     ensureCustomCurrency(from); ensureCustomCurrency(to);
     trip.fx.from = from; trip.fx.to = to;
     if (changed) { trip.fx.mode = 'auto'; trip.fx.source = '自動抓取中…'; trip.fx.error = null; }
+    trip.updatedAt = Date.now();
     save(); renderAll();
     showToast('幣種已儲存，正在自動抓取匯率…');
     fetchFxRate(trip);
@@ -2855,6 +3487,7 @@ function bindEvents() {
     var trip = activeTrip();
     var tmp = trip.fx.from; trip.fx.from = trip.fx.to; trip.fx.to = tmp;
     trip.fx.mode = 'auto'; trip.fx.source = '自動抓取中…'; trip.fx.error = null;
+    trip.updatedAt = Date.now();
     save(); renderAll();
     showToast('已互換幣種，正在自動抓取匯率…');
     fetchFxRate(trip);
@@ -2869,12 +3502,14 @@ function bindEvents() {
     trip.fx.updatedAt = new Date().toISOString();
     trip.fx.error = null;
     if (trip.fx.from === 'THB' && trip.fx.to === 'TWD') state.rate = round2(r);
+    trip.updatedAt = Date.now();
     save(); renderAll();
     showToast('已設為手動匯率：1 ' + trip.fx.from + ' = ' + r + ' ' + trip.fx.to + '，全站已同步');
   });
   $('restoreAutoRateBtn').addEventListener('click', function () {
     var trip = activeTrip();
     trip.fx.mode = 'auto'; trip.fx.source = '自動抓取中…'; trip.fx.error = null;
+    trip.updatedAt = Date.now();
     save(); renderAll();
     showToast('已恢復自動抓取，正在更新匯率…');
     fetchFxRate(trip);
@@ -2954,7 +3589,7 @@ if (ensureTokyoDisneyTrip()) { /* CNX-FIX2-B7：首次打開 v2 且沒有東京�
   showToast('已新增東京迪士尼行程，請在上方行程選單切換');
 }
 fetchFxRate(activeTrip()); /* 打開 App 就自動抓最新匯率；抓不到保留上次匯率並提示 */
-initSyncOnOpen();
+if (!handleInviteLink()) initSyncOnOpen(); /* 邀請連結：確認加入後才同步，避免未確認就拉雲端 */
 </script>
 <script id="line">
 'use strict';
@@ -3003,11 +3638,19 @@ var lines = [];
 lines.push('結算');
 lines.push('總支出 ' + fmtLocal(s.total) + '（≈ ' + fmtHome(convertToHome(s.total)) + '）');
 lines.push('公款餘額 ' + fmtLocal(pb.balance) + '（儲值 ' + fmtLocal(pb.topup) + ' − 支出 ' + fmtLocal(pb.spent) + '）');
-lines.push('— 每人 —');
+lines.push('— 每人（個人代墊）—');
 trip.members.forEach(function (m) {
 var net = s.net[m.id] || 0;
 var label = net > 0.009? '應收回 ' + fmtLocal(net): (net < -0.009? '應補出 ' + fmtLocal(-net): '已打平');
 lines.push(m.name + '：已付 ' + fmtLocal(s.paid[m.id] || 0) + '／應付 ' + fmtLocal(s.owed[m.id] || 0) + '／' + label);
+});
+lines.push('— 公款（分攤 − 儲值）—');
+trip.members.forEach(function (m) {
+var share = (s.poolShare && s.poolShare[m.id]) || 0, top = (s.poolTopup && s.poolTopup[m.id]) || 0;
+var debt = (s.poolDebt && s.poolDebt[m.id]) || 0, credit = (s.poolCredit && s.poolCredit[m.id]) || 0;
+if (debt > 0.004) lines.push(m.name + '：應補公款 ' + fmtLocal(debt) + '（分攤 ' + fmtLocal(share) + ' − 儲值 ' + fmtLocal(top) + '）');
+else if (credit > 0.004) lines.push(m.name + '：公款內剩餘 ' + fmtLocal(credit) + '（不用再補）');
+else if (share > 0.004 || top > 0.004) lines.push(m.name + '：公款已由儲值付清');
 });
 lines.push('— 最少轉帳 —');
 if (!s.transfers.length) {
@@ -3017,6 +3660,9 @@ s.transfers.forEach(function (t) {
 var fromName = t.from === '__pool__'? '公款': memberName(trip, t.from);
 var toName = t.to === '__pool__'? '公款': memberName(trip, t.to);
 lines.push(fromName + ' → ' + toName + '：' + fmtLocal(t.amount) + '（≈ ' + fmtHome(convertToHome(t.amount)) + '）');
+});
+(s.poolTransfers || []).forEach(function (t) {
+lines.push(memberName(trip, t.from) + ' → 公款：' + fmtLocal(t.amount) + '（補公款）');
 });
 }
 lines.push('匯率 1 ' + from + ' = ' + getRate() + ' ' + to + ' · 家族旅遊記帳');
@@ -3029,7 +3675,7 @@ return '家族旅遊記帳\n' +
 '成員 ' + trip.members.map(function (m) { return m.name;}).join('、') + '（共 ' + trip.members.length + ' 人）\n' +
 '目前總支出 ' + fmtLocal(s.total) + '（≈ ' + fmtHome(convertToHome(s.total)) + '），' + trip.expenses.length + ' 筆消費。\n' +
 '點開連結一起記帳：' + location.href.split('#')[0] + '\n' +
-'（資料存在各人手機，完整帳本請用雲端同步或 JSON 備份轉移）';
+'（開啟家族同步的家人會自動看到完整帳本；未開啟同步時資料只存各人手機，也可用 JSON 備份轉移）';
 }
 function renderSharePreview() {
 var el = document.getElementById('shareTextPreview');

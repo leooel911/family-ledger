@@ -1,0 +1,15 @@
+{
+    "dependencies": {
+        "@neondatabase/serverless": "^1.0.0"
+    },
+    "description": "\u5bb6\u65cf\u65c5\u904a\u8a18\u5e33\uff1a\u524d\u7aef index.html + Vercel Function api/ledger.js\uff08Neon Postgres \u540c\u6b65\u5f8c\u53f0\uff09",
+    "engines": {
+        "node": ">=20"
+    },
+    "name": "family-ledger",
+    "private": true,
+    "scripts": {
+        "test": "node test/backend.test.js && node test/pool-harness.js"
+    },
+    "version": "5.2.0"
+}
