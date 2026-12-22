@@ -639,10 +639,10 @@ table.settle td,table.settle th{word-break:break-word;}
   <!-- ============ 設定 ============ -->
   <section class="tab-panel" id="tab-settings">
     <p class="settings-lead">常用設定在這裡，進階功能收在最下方。</p>
-    <p class="sub" id="appVersionNote" style="text-align:right;margin:0 4px 8px;">旅遊分帳 v6.1</p>
+    <p class="sub" id="appVersionNote" style="text-align:right;margin:0 4px 8px;">旅遊分帳 v6.2</p>
     <div class="card">
       <h2>行程</h2>
-      <p class="sub">下方欄位是目前行程，改好按「儲存行程」。要開新行程，請展開「更多行程選項」。</p>
+      <p class="sub" id="tripModeHint">目前行程，改好按「儲存行程」。</p>
       <label for="tripNameInput">行程名稱</label>
       <input type="text" id="tripNameInput" maxlength="40" placeholder="例如：清邁之旅">
       <div class="field-hint" id="tripNameHint" role="status" aria-live="polite"></div>
@@ -670,6 +670,7 @@ table.settle td,table.settle th{word-break:break-word;}
       <p class="sub">新行程沿用目前成員，幣種依目的地自動建議。</p>
       <div style="height:12px;"></div>
       <button type="button" class="btn btn-teak" id="addTripBtn">新增行程</button>
+      <button type="button" class="btn btn-ghost" id="cancelNewTripBtn" style="display:none;margin-top:8px;">取消新增，回到目前行程</button>
       <div style="height:8px;"></div>
       <button type="button" class="btn btn-danger" id="deleteTripBtn">刪除目前行程</button>
       </details>
@@ -838,7 +839,7 @@ table.settle td,table.settle th{word-break:break-word;}
 </details>
   </section>
   <footer class="app-footer">
-    <a href="https://kavida-studio.vercel.app/" target="_blank" rel="noopener noreferrer">旅遊分帳 · Developed by KAVIDA</a> <span>v6.1</span>
+    <a href="https://kavida-studio.vercel.app/" target="_blank" rel="noopener noreferrer">旅遊分帳 · Developed by KAVIDA</a> <span>v6.2</span>
   </footer>
 </div>
 
@@ -1816,7 +1817,7 @@ function validateInstant() {
     var addTripB = $('addTripBtn');
     if (addTripB) addTripB.disabled = !!((tripDate && tripDate.level === 'hard') || (tripName && tripName.level === 'hard'));
     var destText = (($('tripNameInput') && $('tripNameInput').value) || '') + ' ' + (($('tripDestinationInput') && $('tripDestinationInput').value) || '');
-    var curSel = $('localCurrencySelect');
+    var curSel = newTripMode ? $('newTripLocalSelect') : $('localCurrencySelect'); /* v6.2 新增模式用新行程幣種即時偵錯 */
     setFieldHint('tripDestHint', instantCurrencyCheck(destText, curSel && curSel.value), []);
     var expDate = setFieldHint('expDateHint',
       (trip ? instantEmptyDateCheck($('expDate') && $('expDate').value, '消費') : null) ||
@@ -2712,6 +2713,18 @@ function renderCurrencySettings() {
    否則新行程目的地留空，絕不自動沿用舊行程的目的地。 */
 var tripDestinationDirty = false;
 var newTripCurrencyDirty = false;
+/* v6.2 新增模式旗標：按「＋行程」後欄位是新行程，重繪/同步不得回填目前行程，
+   「儲存行程」不得覆寫目前行程；新增完成、取消或切換行程才離開此模式。 */
+var newTripMode = false;
+function setNewTripMode(on) {
+  newTripMode = !!on;
+  var hint = $('tripModeHint');
+  if (hint) hint.textContent = newTripMode ? '新增行程：填好按下方「新增行程」，目前行程不會被改掉。' : '目前行程，改好按「儲存行程」。';
+  var saveB = $('saveDestinationBtn'); if (saveB) saveB.style.display = newTripMode ? 'none' : '';
+  var cancelB = $('cancelNewTripBtn'); if (cancelB) cancelB.style.display = newTripMode ? '' : 'none';
+  var delB = $('deleteTripBtn'); if (delB) delB.style.display = newTripMode ? 'none' : '';
+  if (newTripMode) { var more = $('tripMoreDetails'); if (more) more.open = true; }
+}
 /* CNX-FIX2-B4：目的地→幣種建議（純函式，可單元驗證）。只有使用者沒自己改過新行程幣種時才套用。 */
 function suggestFxForDestination(dest, from, to) {
   if (!dest) return { from: from, to: to };
@@ -2736,13 +2749,15 @@ function renderNewTripCurrencySelects() {
 function renderDestinationSettings() {
   var trip = activeTrip();
   if (!trip) return;
-  var input = $('tripDestinationInput');
-  if (input && document.activeElement !== input) { input.value = trip.destination || ''; tripDestinationDirty = false; }
-  var nameIn = $('tripNameInput');
-  if (nameIn && document.activeElement !== nameIn && !nameIn.value) nameIn.value = trip.name || '';
-  var stIn = $('tripStartInput'), enIn = $('tripEndInput');
-  if (stIn && document.activeElement !== stIn && !stIn.value) stIn.value = trip.startDate || '';
-  if (enIn && document.activeElement !== enIn && !enIn.value) enIn.value = trip.endDate || '';
+  if (!newTripMode) { /* v6.2 新增模式：欄位留給新行程，同步重繪不回填目前行程 */
+    var input = $('tripDestinationInput');
+    if (input && document.activeElement !== input) { input.value = trip.destination || ''; tripDestinationDirty = false; }
+    var nameIn = $('tripNameInput');
+    if (nameIn && document.activeElement !== nameIn && !nameIn.value) nameIn.value = trip.name || '';
+    var stIn = $('tripStartInput'), enIn = $('tripEndInput');
+    if (stIn && document.activeElement !== stIn && !stIn.value) stIn.value = trip.startDate || '';
+    if (enIn && document.activeElement !== enIn && !enIn.value) enIn.value = trip.endDate || '';
+  }
   var dl = $('destinationList');
   if (dl) dl.innerHTML = favoriteDestinations().map(function (d) { return '<option value="' + escHtml(d.name) + '">'; }).join('');
   var box = $('destinationFavBox');
@@ -2763,6 +2778,7 @@ function renderDestinationSettings() {
   });
 }
 function saveDestination() {
+  if (newTripMode) { showToast('現在是新增行程模式，請按下方「新增行程」；要改目前行程先按「取消新增」'); return; }
   var trip = activeTrip();
   var name = ($('tripNameInput').value || '').trim();
   var start = $('tripStartInput').value || '';
@@ -2791,6 +2807,7 @@ function applyFavoriteDestination(id) {
   var d = null;
   favoriteDestinations().forEach(function (x) { if (x.id === id) d = x; });
   if (!d) return;
+  if (newTripMode) { $('tripDestinationInput').value = d.name; tripDestinationDirty = true; validateInstant(); showToast('新行程目的地已填「' + d.name + '」'); return; }
   trip.destination = d.name;
   trip.updatedAt = Date.now();
   save(); renderAll();
@@ -3363,7 +3380,7 @@ function isReadonlyRole() {
   catch (e) { return false; }
 }
 var READONLY_DISABLE_IDS = ['saveExpenseBtn','cancelEditBtn','topupSubmitBtn','cancelTopupEditBtn',
-  'saveBudgetBtn','saveBudgetBtn2','addMemberBtn','memberNameInput','saveDestinationBtn','addTripBtn',
+  'saveBudgetBtn','saveBudgetBtn2','addMemberBtn','memberNameInput','saveDestinationBtn','addTripBtn', /* v6.2 取消新增不鎖，唯讀也能離開新增模式 */
   'deleteTripBtn','addDestinationFavBtn','saveCurrencyBtn','swapCurrencyBtn','saveRateBtn',
   'restoreAutoRateBtn','refreshRateBtn','refreshRateBtnTop','addCustomCurrencyBtn','importJsonBtn',
   'loadSampleBtn','clearLocalBtn','clearDataBtn','goSettingsBtn','lineJoinBtn','createBackendCodeBtn',
@@ -4613,9 +4630,9 @@ function bindEvents() {
     var l = $('newTripLocalSelect'), h = $('newTripHomeSelect');
     if (l) l.value = 'THB';
     if (h) h.value = 'TWD';
-    var more = $('tripMoreDetails'); if (more) more.open = true;
+    setNewTripMode(true);
     switchTab('settings');
-    showToast('填新行程名稱後，按下方「新增行程」（不要按「儲存行程」，那是改目前行程）');
+    showToast('新增行程模式：填好按下方「新增行程」，目前行程不會被改掉');
     try { $('tripNameInput').focus(); } catch (e) {}
   });
   $('tripSelect').addEventListener('change', function () {
@@ -4623,6 +4640,7 @@ function bindEvents() {
     cancelEditMode();
     if (typeof cancelEditTopup === 'function') cancelEditTopup();
     renamingMemberId = null; renamingCurrencyCode = null;
+    setNewTripMode(false);
     $('addTripBtn').textContent = '新增行程';
     $('tripNameInput').value = ''; $('tripStartInput').value = ''; $('tripEndInput').value = '';
     /* v6.1 切換行程清表單與篩選，避免半填消費存進另一趟、舊搜尋字讓明細看起來空白 */
@@ -4850,11 +4868,19 @@ function bindEvents() {
     $('tripDestinationInput').value = '';
     tripDestinationDirty = false;
     newTripCurrencyDirty = false;
+    setNewTripMode(false);
     save(); renderAll();
     showToast('已新增行程「' + name + '」' + (t.destination ? '（' + t.destination + '）' : '') + '，幣種 ' + nFrom + '→' + nTo);
     fetchFxRate(t);
   });
   $('deleteTripBtn').addEventListener('click', deleteTrip);
+  $('cancelNewTripBtn').addEventListener('click', function () {
+    setNewTripMode(false);
+    $('tripNameInput').value = ''; $('tripStartInput').value = ''; $('tripEndInput').value = ''; $('tripDestinationInput').value = '';
+    tripDestinationDirty = false; newTripCurrencyDirty = false;
+    renderAll(); validateInstant();
+    showToast('已取消新增，回到目前行程');
+  });
 
   /* CNX-FIX2-B4：目的地欄位被使用者打過字才算數；新行程幣種選單被改過才算使用者自選。 */
   $('tripDestinationInput').addEventListener('input', function () { tripDestinationDirty = true; });
