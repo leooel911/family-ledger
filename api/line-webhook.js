@@ -68,14 +68,23 @@ async function handleEvent(ev, ctx) {
     return;
   }
   if (ev.type !== 'message' || !ev.message || ev.message.type !== 'text') return;
-  const parsed = bot.parseCommand(ev.message.text);
+  let parsed = bot.parseCommand(ev.message.text);
+  const __rawText = String((ev.message && ev.message.text) || '');
+  const __linkCode = __rawText.match(/#join=([^\s&<>()\[\]{}「」『』，。、；：！？,.!?;:'"`]+)/); /* v8.8 直接貼邀請連結(#join=)也能綁定,不被help早退擋下 */
+  if (parsed.cmd !== 'bind' && __linkCode) parsed = { cmd: 'bind', code: __linkCode[1] };
   if (parsed.cmd === 'help' || parsed.cmd === 'unknown') {
     await reply(ev.replyToken, accessToken, bot.HELP_TEXT);
     return;
   }
   if (parsed.cmd === 'bind') {
-    const codeText = String(parsed.code || '').replace(/.*#invite=/, '').trim();
-    const code = parseSyncCode(codeText.split(/\s/)[0]);
+    let codeText = String(parsed.code || '');
+    const __jm = codeText.match(/#(?:join|invite)=([^\s&<>()\[\]{}「」『』，。、；：！？,.!?;:'"`]+)/);
+    if (__jm) codeText = __jm[1];
+    try { codeText = decodeURIComponent(codeText); } catch (e) {}
+    codeText = codeText.replace(/[<>()\[\]{}「」『』，。、；：！？,.!?;:'"`]+$/g, '').trim();
+    const __allCodes = codeText.toUpperCase().match(/[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{2}/g) || [];
+    if (new Set(__allCodes).size > 1) { await reply(ev.replyToken, accessToken, '訊息裡有多組邀請碼，請只傳最新一組邀請連結或邀請碼。'); return; } /* v8.8 多組不默默選第一組 */
+    const code = parseSyncCode((__allCodes[0] || codeText.split(/\s/)[0] || ''));
     if (!code) { await reply(ev.replyToken, accessToken, '邀請碼格式不正確，請貼管理人傳的團員邀請碼（例如 XXXX-XXXX-XXXX-XXXX-XX）。'); return; }
     const rows = await sql.query('SELECT record FROM family_ledger_rooms WHERE room_key=$1', [roomKey(code.roomId)]);
     const record = rows.length ? (typeof rows[0].record === 'string' ? JSON.parse(rows[0].record) : rows[0].record) : null;
