@@ -695,7 +695,7 @@ header.app-head .btn-ghost{color:#FBF4E8;background:rgba(255,255,255,.14);border
   <!-- ============ 設定 ============ -->
   <section class="tab-panel" id="tab-settings">
     <p class="settings-lead">常用設定在這裡，進階功能收在最下方。</p>
-    <p class="sub" id="appVersionNote" style="text-align:right;margin:0 4px 8px;">旅遊分帳 v7.4</p>
+    <p class="sub" id="appVersionNote" style="text-align:right;margin:0 4px 8px;">旅遊分帳 v7.5</p>
     <div class="card">
       <h2>行程</h2>
       <p class="sub" id="tripModeHint">目前行程，改好按「儲存行程」。</p>
@@ -925,7 +925,7 @@ header.app-head .btn-ghost{color:#FBF4E8;background:rgba(255,255,255,.14);border
 </details>
   </section>
   <footer class="app-footer">
-    <a href="https://kavida-studio.vercel.app/" target="_blank" rel="noopener noreferrer">旅遊分帳 · Developed by KAVIDA</a> <span>v7.4</span>
+    <a href="https://kavida-studio.vercel.app/" target="_blank" rel="noopener noreferrer">旅遊分帳 · Developed by KAVIDA</a> <span>v7.5</span>
   </footer>
 </div>
 
@@ -1011,6 +1011,18 @@ var confirmCallback = null;
 var toastTimer = null;
 
 function uid() { return 'id' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
+var __intentInFlight = {}; /* v7.5 進行中鎖 */
+function loadPendingIntent(action) {
+  try { var o = JSON.parse(localStorage.getItem(STORAGE_KEY + '-pending-intent') || 'null');
+    if (o && o.action === action && o.key && Date.now() - Number(o.createdAt || 0) < 86400000) return o; } catch (e) {}
+  return null;
+}
+function savePendingIntent(o) { try { localStorage.setItem(STORAGE_KEY + '-pending-intent', JSON.stringify(o)); } catch (e) {} }
+function clearPendingIntent(action) { var o = loadPendingIntent(action); if (o) { try { localStorage.removeItem(STORAGE_KEY + '-pending-intent'); } catch (e) {} } }
+function newIdempotencyKey() { /* v7.5 每次使用者意圖一鍵，重試同鍵不重複執行 */
+  try { var b = new Uint8Array(16); crypto.getRandomValues(b); return Array.from(b).map(function (x) { return x.toString(16).padStart(2, '0'); }).join(''); }
+  catch (e) { return 'idem' + Date.now().toString(36) + Math.random().toString(36).slice(2, 14); }
+}
 function todayStr() {
   var d = new Date();
   var m = String(d.getMonth() + 1).padStart(2, '0');
@@ -2803,7 +2815,7 @@ document.addEventListener('toggle', function (e) {
     var act = el.querySelector('.collapse-action');
     if (act) act.textContent = el.open ? '▾ 收合' : (el.getAttribute('data-detail-expand-label') || ('▸ 展開全部 ' + (el.getAttribute('data-detail-total') || '') + ' 筆')); /* v7.2 真實總數文案不被 toggle 洗掉 */
     /* v7.2 標頭筆數文案跟著開關走：展開說已顯示 X/Y，收合說已顯示前 N 筆 */
-    var __head = document.querySelector('[data-detail-head-for="' + el.getAttribute('data-detail-key') + '"] .day-meta');
+    var __dk = el.getAttribute('data-detail-key') || ''; var __head = document.querySelector('[data-detail-head-for="' + ((window.CSS && CSS.escape) ? CSS.escape(__dk) : __dk.replace(/"/g, '\\"')) + '"] .day-meta'); /* v7.5 id含特殊字元不拋錯 */
     if (__head) {
       var __total = Number(el.getAttribute('data-detail-total')) || 0;
       var __loaded = Number(el.getAttribute('data-detail-loaded')) || __total;
@@ -4079,18 +4091,24 @@ async function rotateBackendCodes() {
   var parsed = parseSyncCode(cfg.backend.code);
   if (!parsed) { showToast('請先建立或貼上管理人同步碼'); return; }
   if (!navigator.onLine) { showToast('離線不能換碼，請連線後再試'); return; }
+  if (__intentInFlight.rotate) { showToast('換碼進行中，請稍候'); return; }
   showConfirm('換同步碼？', '舊邀請連結與舊同步碼會立即失效，團員要用新邀請重新加入。\n雲端帳本資料不會遺失。', '換碼撤銷舊邀請', async function () {
-    var codes = generateRoleCodesForRoom(parsed.roomId);
+    __intentInFlight.rotate = true;
+    var __pend = loadPendingIntent('rotate'); /* v7.5 回應遺失重試重用同組碼+同鍵，禁止覆寫 */
+    var codes = (__pend && __pend.codes) ? __pend.codes : generateRoleCodesForRoom(parsed.roomId);
+    var __idemKey = __pend ? __pend.key : newIdempotencyKey();
+    savePendingIntent({ action: 'rotate', key: __idemKey, codes: codes, createdAt: __pend ? __pend.createdAt : Date.now() });
     try { localStorage.setItem(STORAGE_KEY + '-pending-rotate', JSON.stringify(codes)); } catch (e) {} /* v6.8 回應遺失也不鎖死：新碼先存本機 */
     setSyncStatus('換碼中…', 'busy');
     try {
-      var r = await backendLedgerRequest('rotate', cfg, { newCodes: codes });
+      var r = await backendLedgerRequest('rotate', cfg, { newCodes: codes, idempotencyKey: __idemKey }); /* v7.5 */
       cfg.backend.code = codes.admin;
       cfg.backend.codes = codes;
       cfg.backend.role = 'admin';
       cfg.enabled = true; cfg.provider = 'backend';
       bumpSyncGeneration(); saveSyncConfig(cfg);
       try { localStorage.removeItem(STORAGE_KEY + '-pending-rotate'); } catch (e) {}
+      clearPendingIntent('rotate'); __intentInFlight.rotate = false;
       applyRemoteState(r.state, r.version, r.role);
       renderSyncUI();
       setSyncStatus('已換碼，舊邀請已失效。請傳新邀請連結給團員重新加入。', 'ok');
@@ -4105,6 +4123,7 @@ async function rotateBackendCodes() {
         var rr = await backendLedgerRequest('pull', cfg2, null);
         bumpSyncGeneration(); saveSyncConfig(cfg2);
         try { localStorage.removeItem(STORAGE_KEY + '-pending-rotate'); } catch (e2) {}
+        clearPendingIntent('rotate'); __intentInFlight.rotate = false;
         applyRemoteState(rr.state, rr.version, rr.role);
         renderSyncUI();
         setSyncStatus('已換碼（回應曾中斷，已用預存新碼確認）。請傳新邀請給團員。', 'ok');
@@ -4112,7 +4131,8 @@ async function rotateBackendCodes() {
         return;
       } catch (e3) { /* 新碼也不通：保留預存碼，舊碼可能仍有效 */ }
       markSyncFailure(err, '換碼失敗：');
-      showToast('換碼失敗：' + ((err && err.message) || err) + '（新碼已預存在本機，不會鎖死）');
+      __intentInFlight.rotate = false;
+      showToast('換碼失敗：' + ((err && err.message) || err) + '（新碼已預存在本機，再按一次會用同一組碼重試，不會鎖死）');
     }
   });
 }
@@ -5032,13 +5052,21 @@ function bindSyncEvents() {
     var __pendWarn = loadSyncMeta().pendingSync ? '\n\n⚠ 你有還沒同步完成的本機變更。回復前會先自動下載一份目前帳本 JSON 備份；回復後雲端以快照為準，未同步變更可能被快照取代，請確認備份已下載。' : '';
     showConfirm('回復上一代雲端快照？', '會把雲端帳本換回上一代快照（保留最近 3 代＋7 天內最早一代）。目前這版會保留在快照列，再按一次可逐代往回，也能換回目前版。快照之後新增的紀錄會被墓碑擋下不復活。團員同步後會看到回復後的帳本。' + __pendWarn, '回復上一代', async function () {
       try {
+        if (__intentInFlight.restore) { showToast('回復進行中，請稍候'); return; }
+        __intentInFlight.restore = true;
         if (loadSyncMeta().pendingSync && typeof exportJson === 'function') exportJson(); /* v7.1 回復前備份 */
-        var rr = await backendLedgerRequest('restore', cfgR);
+        var __pendR = loadPendingIntent('restore'); /* v7.5 同意圖重試同鍵 */
+        var __idemR = __pendR ? __pendR.key : newIdempotencyKey();
+        var __expV = __pendR ? __pendR.expectedVersion : (loadSyncMeta().version || '');
+        savePendingIntent({ action: 'restore', key: __idemR, expectedVersion: __expV, createdAt: __pendR ? __pendR.createdAt : Date.now() });
+        var rr = await backendLedgerRequest('restore', cfgR, { idempotencyKey: __idemR, expectedVersion: __expV }); /* v7.5 */
+        clearPendingIntent('restore');
         applyRemoteState(rr.state, rr.version, rr.role, { forceReplace: true }); /* v6.8 */
         setSyncStatus('已回復上一代雲端快照', 'ok');
         showToast('已回復上一代雲端快照');
         renderSyncUI();
-      } catch (err) { showToast('回復失敗：' + ((err && err.message) || err)); }
+      } catch (err) { showToast('回復失敗：' + ((err && err.message) || err) + '（再按一次會用同一意圖重試，不會多回復一代）'); }
+      __intentInFlight.restore = false;
     });
   });
   var rotateBtn = document.getElementById('rotateCodesBtn');
