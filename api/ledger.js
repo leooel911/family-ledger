@@ -236,6 +236,8 @@ function createMemoryStore(options) {
       data.set(key, value);
       return true;
     },
+    async deleteLineBindings(roomKeyValue) { this._deletedLineBindings = (this._deletedLineBindings||[]).concat(roomKeyValue); }, /* v8.5 測試用記錄 */
+    async ensureVapidConfig() { if (!this._vapid) { const wp=require('web-push'); const k=wp.generateVAPIDKeys(); this._vapid={publicKey:k.publicKey,privateKey:k.privateKey,subject:'https://family-ledger-six-black.vercel.app/'}; } return this._vapid; },
     async incrExpire(key, windowSec, amount, cap) { /* v8.1 amount 以量計；v8.2 cap 封頂防溢位 */
       const amt = Number.isInteger(amount) && amount > 0 ? amount : 1;
       const capVal = Number.isInteger(cap) && cap > 0 ? Math.min(cap, RATE_COUNTER_CAP) : RATE_COUNTER_CAP;
@@ -268,6 +270,8 @@ const NEON_SCHEMA_SQL = [
     'version bigint NOT NULL, ' +
     'record jsonb NOT NULL, ' +
     'updated_at timestamptz NOT NULL DEFAULT now())',
+  'CREATE TABLE IF NOT EXISTS family_ledger_push_config (' +
+    'id integer PRIMARY KEY, public_key text NOT NULL, private_key text NOT NULL, subject text NOT NULL)',
   'CREATE TABLE IF NOT EXISTS family_ledger_rate_limits (' +
     'rate_key text PRIMARY KEY, ' +
     'window_start timestamptz NOT NULL, ' +
@@ -361,6 +365,22 @@ function createNeonStore(env, sqlImpl) {
         [key, version, value, expectedVersion]
       );
       return rows.length === 1;
+    },
+    async deleteLineBindings(roomKeyValue) { /* v8.5 換碼撤銷LINE綁定 */
+      await ensureSchema();
+      try { await query('DELETE FROM family_ledger_line_bindings WHERE room_key = $1', [roomKeyValue]); } catch (e) { if (!/does not exist|relation/.test(String(e&&e.message||e))) throw e; }
+    },
+    async ensureVapidConfig() { /* v8.5 後台自動產生VAPID,私鑰只存Neon不進聊天/檔案/前端 */
+      await ensureSchema();
+      let rows = await query('SELECT public_key, private_key, subject FROM family_ledger_push_config WHERE id = 1', []);
+      if (!rows.length) {
+        const wp = require('web-push'); const k = wp.generateVAPIDKeys();
+        await query('INSERT INTO family_ledger_push_config (id, public_key, private_key, subject) VALUES (1,$1,$2,$3) ON CONFLICT (id) DO NOTHING',
+          [k.publicKey, k.privateKey, 'https://family-ledger-six-black.vercel.app/']);
+        rows = await query('SELECT public_key, private_key, subject FROM family_ledger_push_config WHERE id = 1', []);
+      }
+      if (!rows.length) return null;
+      return { publicKey: rows[0].public_key, privateKey: rows[0].private_key, subject: rows[0].subject };
     },
     async incrExpire(key, windowSec, amount, cap) { /* v8.1 amount 走參數 $3；v8.2 cap 走 $4，LEAST 封頂 */
       const amt = Number.isInteger(amount) && amount > 0 ? amount : 1;
@@ -457,7 +477,15 @@ function validateState(state) {
       if (d.label !== undefined && (typeof d.label !== 'string' || d.label.length > 200 || /[\r\n\u0000-\u001F]/.test(d.label))) return '帳本格式錯誤：刪除標籤異常';
       if (d.amount !== undefined && (typeof d.amount !== 'number' || !isFinite(d.amount) || d.amount < 0)) return '帳本格式錯誤：刪除金額異常';
       if (d.tripId !== undefined && (typeof d.tripId !== 'string' || d.tripId.length > MAX_ID_LENGTH)) return '帳本格式錯誤：刪除行程異常';
-      if (d.snapshot !== undefined && (!d.snapshot || typeof d.snapshot !== 'object' || Array.isArray(d.snapshot) || d.snapshot.id !== d.id || JSON.stringify(d.snapshot).length > 20000)) return '帳本格式錯誤：刪除還原快照異常'; /* v8.4 */
+      if (d.snapshot !== undefined) { const sn=d.snapshot;
+        if (!sn || typeof sn !== 'object' || Array.isArray(sn) || sn.id !== d.id || JSON.stringify(sn).length > 20000) return '帳本格式錯誤：刪除還原快照異常';
+        if (typeof sn.amount !== 'number' || !isFinite(sn.amount) || sn.amount < 0 || sn.amount > 1e12) return '帳本格式錯誤：刪除還原快照金額異常'; /* v8.5 快照同正式紀錄驗證 */
+        if (sn.date !== undefined && sn.date !== '' && !isValidDateStr(sn.date)) return '帳本格式錯誤：刪除還原快照日期異常';
+        for (const sk of ['note','category','payer','memberId','createdBy','updatedBy']) if (sn[sk] !== undefined && (typeof sn[sk] !== 'string' || sn[sk].length > 200 || /[\r\n\u0000-\u001F\u202A-\u202E\u2066-\u2069]/.test(sn[sk]))) return '帳本格式錯誤：刪除還原快照欄位異常';
+        if (sn.participants !== undefined && (!Array.isArray(sn.participants) || sn.participants.length > MAX_MEMBERS_PER_TRIP || sn.participants.some(function(x){return typeof x!=='string'||x.length>MAX_ID_LENGTH;}))) return '帳本格式錯誤：刪除還原快照分攤異常';
+        if (sn.custom !== undefined && sn.custom !== null) { if (typeof sn.custom !== 'object' || Array.isArray(sn.custom)) return '帳本格式錯誤：刪除還原快照自訂分攤異常';
+          const cv=sn.custom.values||{}; if (typeof cv!=='object'||Array.isArray(cv)||Object.keys(cv).length>MAX_MEMBERS_PER_TRIP||Object.values(cv).some(function(v){return typeof v!=='number'||!isFinite(v)||v<0;})) return '帳本格式錯誤：刪除還原快照自訂分攤異常'; }
+      }
     }
   }
   if (state.updatedAt !== undefined && typeof state.updatedAt !== 'number') return '帳本格式錯誤：更新時間異常';
@@ -709,7 +737,7 @@ async function handleLedgerRequest(input, deps) {
     return fail(400, '請求格式錯誤：內容必須是物件');
   }
   const action = body.action;
-  if (!['create','pull','push','rotate','restore','pushConfig','pushSubscribe','pushNotify'].includes(action)) { /* v8.4 推播 */
+  if (!['create','pull','push','rotate','restore','pushConfig','pushSubscribe','pushUnsubscribe','pushNotify'].includes(action)) { /* v8.4 推播 */
     return fail(400, '請求格式錯誤：不支援的動作');
   }
   const parsed = parseSyncCode(body.code);
@@ -759,7 +787,7 @@ async function handleLedgerRequest(input, deps) {
     if (action === 'pull') return await pullRoom(store, key, parsed, body.sinceVersion);
     if (action === 'rotate') return await rotateRoom(store, key, parsed, body.newCodes, idempotencyKey);
     if (action === 'restore') return await restoreRoom(store, key, parsed, idempotencyKey, body);
-    if (action === 'pushConfig' || action === 'pushSubscribe' || action === 'pushNotify') return await pushAction(store, key, parsed, action, body);
+    if (action === 'pushConfig' || action === 'pushSubscribe' || action === 'pushUnsubscribe' || action === 'pushNotify') return await pushAction(store, key, parsed, action, body);
     return await pushRoom(store, key, parsed, body.state, ackOnlyOk);
   } catch (e) {
     return fail(502, '儲存服務暫時無法連線，請稍後再試');
@@ -941,22 +969,34 @@ async function createRoom(store, key, parsed, state, codes, options) { options =
 function vapidConfig() {
   const pub = process.env.VAPID_PUBLIC_KEY || '';
   const priv = process.env.VAPID_PRIVATE_KEY || '';
-  const subject = process.env.VAPID_SUBJECT || 'mailto:admin@example.com';
+  const subject = process.env.VAPID_SUBJECT || 'https://family-ledger-six-black.vercel.app/';
   return (pub && priv) ? { publicKey: pub, privateKey: priv, subject } : null;
 }
+async function resolveVapidConfig(store) { /* v8.5 環境變數優先,沒有就後台自動產生存Neon,不跳後台未設定 */
+  const envCfg = vapidConfig(); if (envCfg) return envCfg;
+  if (store && typeof store.ensureVapidConfig === 'function') {
+    try { return await store.ensureVapidConfig(); } catch (e) { return null; }
+  }
+  return null;
+}
+function validPushEndpoint(endpoint){ /* v8.5 SSRF:只允許主流推播服務 */
+  try{const u=new URL(endpoint); if(u.protocol!=='https:')return false; const h=u.hostname.toLowerCase();
+    return h==='fcm.googleapis.com'||h==='updates.push.services.mozilla.com'||h==='web.push.apple.com'||h.endsWith('.notify.windows.com');}catch(e){return false;}
+}
+function validPushKeys(keys){ return keys&&/^[A-Za-z0-9_-]{80,120}$/.test(String(keys.p256dh||''))&&/^[A-Za-z0-9_-]{16,40}$/.test(String(keys.auth||'')); } /* v8.5 金鑰格式,不截斷接受 */
 async function pushAction(store, key, parsed, action, body) {
   const loaded = await loadRoom(store, key, parsed.secret);
   if (loaded.error) return loaded.error;
   const record = loaded.record, role = loaded.role;
-  const cfg = vapidConfig();
+  const cfg = await resolveVapidConfig(store); /* v8.5 自動設定 */
   if (action === 'pushConfig') {
     return { status: 200, body: { ok: true, configured: !!cfg, publicKey: cfg ? cfg.publicKey : null, role } };
   }
   if (role === 'readonly') return fail(403, '唯讀權限不能設定推播', { role });
   if (action === 'pushSubscribe') {
+    if (!cfg) return { status: 200, body: { ok: true, configured: false, subscribed: false, note: '推播後台尚未設定，未存訂閱', role } }; /* v8.5 */
     const sub = body && body.subscription;
-    if (!sub || typeof sub.endpoint !== 'string' || !/^https:\/\//.test(sub.endpoint) || sub.endpoint.length > 2000 ||
-        !sub.keys || typeof sub.keys.p256dh !== 'string' || typeof sub.keys.auth !== 'string') {
+    if (!sub || typeof sub.endpoint !== 'string' || sub.endpoint.length > 2000 || !validPushEndpoint(sub.endpoint) || !validPushKeys(sub.keys)) {
       return fail(400, '推播訂閱格式異常，請重新開啟推播');
     }
     for (let attempt = 0; attempt < CAS_MAX_ATTEMPTS; attempt++) {
@@ -965,10 +1005,10 @@ async function pushAction(store, key, parsed, action, body) {
       const rec = cur.record;
       const subs = Array.isArray(rec.pushSubs) ? rec.pushSubs.slice() : [];
       const hash = sha256Hex(sub.endpoint);
-      const clean = { endpoint: sub.endpoint, keys: { p256dh: String(sub.keys.p256dh).slice(0, 500), auth: String(sub.keys.auth).slice(0, 200) }, hash, at: Date.now() };
+      const clean = { endpoint: sub.endpoint, keys: { p256dh: String(sub.keys.p256dh), auth: String(sub.keys.auth) }, hash, at: Date.now() };
       const idx = subs.findIndex(function (x) { return x && x.hash === hash; });
-      if (idx >= 0) subs[idx] = clean; else subs.push(clean);
-      const next = Object.assign({}, rec, { version: (Number(rec.version) || 0) + 1, updatedAt: Date.now(), pushSubs: subs.slice(-20) });
+      if (idx >= 0) subs[idx] = clean; else { if (subs.length >= 20) return fail(429, '推播裝置已達上限，請先在舊裝置關閉推播'); subs.push(clean); } /* v8.5 不擠掉他人 */
+      const next = Object.assign({}, rec, { version: (Number(rec.version) || 0) + 1, updatedAt: Date.now(), pushSubs: subs });
       fitRecordBytes(next);
       if (await store.cas(key, rec.version, JSON.stringify(next))) {
         return { status: 200, body: { ok: true, configured: !!cfg, subscribed: true, count: next.pushSubs.length, role } };
@@ -976,18 +1016,56 @@ async function pushAction(store, key, parsed, action, body) {
     }
     return fail(409, '同步衝突，請再試一次開啟推播');
   }
-  /* pushNotify */
+  if (action === 'pushUnsubscribe') { /* v8.5 退訂 */
+    const ep = body && body.endpoint;
+    if (typeof ep !== 'string' || !ep) return fail(400, '退訂格式異常');
+    for (let attempt = 0; attempt < CAS_MAX_ATTEMPTS; attempt++) {
+      const cur = attempt === 0 ? { record, role } : await loadRoom(store, key, parsed.secret);
+      if (cur.error) return cur.error;
+      const rec = cur.record; const hash = sha256Hex(ep);
+      const subs = (Array.isArray(rec.pushSubs) ? rec.pushSubs : []).filter(function(x){return x&&x.hash!==hash;});
+      const next = Object.assign({}, rec, { version: (Number(rec.version)||0)+1, updatedAt: Date.now(), pushSubs: subs });
+      fitRecordBytes(next);
+      if (await store.cas(key, rec.version, JSON.stringify(next))) return { status: 200, body: { ok: true, unsubscribed: true, count: subs.length, role } };
+    }
+    return fail(409, '同步衝突，請再試一次關閉推播');
+  }
+  /* pushNotify v8.5 每房每日30則+10秒冷卻,平行送出,失效訂閱清除 */
   if (!cfg) return { status: 200, body: { ok: true, configured: false, sent: 0, note: '推播後台尚未設定，未送出' } };
-  const subs = Array.isArray(record.pushSubs) ? record.pushSubs : [];
-  if (!subs.length) return { status: 200, body: { ok: true, configured: true, sent: 0 } };
+  const subs0 = Array.isArray(record.pushSubs) ? record.pushSubs : [];
+  if (!subs0.length) return { status: 200, body: { ok: true, configured: true, sent: 0 } };
+  const today = new Date().toISOString().slice(0,10); const nowMs = Date.now();
+  const quota = (record.pushQuota && record.pushQuota.day === today) ? record.pushQuota : { day: today, count: 0, lastAt: 0 };
+  if (quota.count >= 30) return { status: 200, body: { ok: true, configured: true, sent: 0, quotaExceeded: true, note: '今日推播已達上限30則' } };
+  if (nowMs - (Number(quota.lastAt)||0) < 10000) return { status: 200, body: { ok: true, configured: true, sent: 0, cooldown: true, note: '推播冷卻中，合併不洗版' } };
   let webpush;
   try { webpush = require('web-push'); } catch (e) { return { status: 200, body: { ok: true, configured: false, sent: 0, note: '推播元件未安裝' } }; }
+  let claimed = null;
+  for (let attempt = 0; attempt < CAS_MAX_ATTEMPTS && !claimed; attempt++) {
+    const cur = attempt === 0 ? { record, role } : await loadRoom(store, key, parsed.secret);
+    if (cur.error) return cur.error;
+    const rec = cur.record;
+    const q = (rec.pushQuota && rec.pushQuota.day === today) ? rec.pushQuota : { day: today, count: 0, lastAt: 0 };
+    if (q.count >= 30 || nowMs - (Number(q.lastAt)||0) < 10000) return { status: 200, body: { ok: true, configured: true, sent: 0, cooldown: true } };
+    const next = Object.assign({}, rec, { version: (Number(rec.version)||0)+1, updatedAt: nowMs, pushQuota: { day: today, count: q.count+1, lastAt: nowMs } });
+    fitRecordBytes(next);
+    if (await store.cas(key, rec.version, JSON.stringify(next))) claimed = next;
+  }
+  if (!claimed) return fail(409, '同步衝突，推播未送出');
   webpush.setVapidDetails(cfg.subject, cfg.publicKey, cfg.privateKey);
   const payload = JSON.stringify({ title: '旅遊分帳', body: '團員新增了一筆消費，點開查看', url: '/', tag: 'ledger-new' });
-  let sent = 0;
-  for (const sub of subs) {
-    try { await webpush.sendNotification({ endpoint: sub.endpoint, keys: sub.keys }, payload, { TTL: 3600 }); sent++; }
-    catch (e) { /* 失效訂閱下次訂閱時淘汰,不擋記帳 */ }
+  const subs = Array.isArray(claimed.pushSubs) ? claimed.pushSubs : [];
+  const results = await Promise.all(subs.map(async function(sub){
+    try { await webpush.sendNotification({ endpoint: sub.endpoint, keys: sub.keys }, payload, { TTL: 3600, timeout: 5000 }); return { sub, ok: true }; }
+    catch (e) { return { sub, ok: false, status: e && e.statusCode }; }
+  }));
+  const sent = results.filter(function(r){return r.ok;}).length;
+  const dead = results.filter(function(r){return r.status===404||r.status===410;}).map(function(r){return r.sub.hash;});
+  if (dead.length) {
+    try { const cur = await loadRoom(store, key, parsed.secret);
+      if (!cur.error) { const rec=cur.record; const next=Object.assign({},rec,{version:(Number(rec.version)||0)+1,updatedAt:Date.now(),pushSubs:(rec.pushSubs||[]).filter(function(x){return dead.indexOf(x.hash)===-1;})});
+        fitRecordBytes(next); await store.cas(key, rec.version, JSON.stringify(next)); }
+    } catch(e){}
   }
   return { status: 200, body: { ok: true, configured: true, sent } };
 }
@@ -1020,7 +1098,9 @@ async function pullRoom(store, key, parsed, sinceVersion) {
   if (Number.isInteger(sinceVersion) && sinceVersion === record.version) {
     return { status: 200, body: Object.assign({ ok: true, unchanged: true, version: record.version, role }, tombstoneWarningFields(record.state)) };
   }
-  const body = Object.assign({ ok: true, state: record.state, version: record.version, role }, tombstoneWarningFields(record.state));
+  let __pullState = record.state;
+  if (role === 'readonly' && __pullState && Array.isArray(__pullState.deletedIds)) { __pullState = JSON.parse(JSON.stringify(__pullState)); __pullState.deletedIds.forEach(function(d){ delete d.snapshot; }); } /* v8.5 唯讀不看刪除快照內容 */
+  const body = Object.assign({ ok: true, state: __pullState, version: record.version, role }, tombstoneWarningFields(record.state));
   if (role === 'admin') Object.assign(body, prevInfoFields(record)); /* v7.9 含快照指紋 */
   return { status: 200, body };
 }
@@ -1303,7 +1383,7 @@ async function rotateRoom(store, key, parsed, newCodes, idempotencyKey) {
       idempotency: idempotencyKey ? withIdempotency(record, 'rotate', idempotencyKey, __fp, (Number(record.version) || 0) + 1) : record.idempotency,
     };
     fitRecordBytes(next); const written = await store.cas(key, record.version, JSON.stringify(next)); /* v7.3 */
-    if (written) return { status: 200, body: { ok: true, state: next.state, version: next.version, role: 'admin', rotated: true } };
+    if (written) { if (store && typeof store.deleteLineBindings === 'function') { try { await store.deleteLineBindings(key); } catch(e){} } /* v8.5 換碼同步撤銷LINE綁定 */ return { status: 200, body: { ok: true, state: next.state, version: next.version, role: 'admin', rotated: true } }; }
   }
   return fail(409, '剛好有人同時在同步，請再試一次換碼');
 }

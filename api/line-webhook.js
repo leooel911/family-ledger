@@ -14,19 +14,23 @@ function roomKey(roomId) { return 'ledger:v1:' + sha256Hex(roomId); /* 與api/le
 function lineIdHash(secret, lineId) {
   return crypto.createHmac('sha256', secret).update('line:' + String(lineId)).digest('hex');
 }
-function verifyRole(record, secret) {
-  if (!record || !record.roles) return null;
+function verifyRole(record, secret) { /* v8.5 固定三次驗證不洩漏存在/角色,algo判斷修正 */
+  let found = null;
   for (const role of ['admin', 'member', 'readonly']) {
-    const v = record.roles[role];
-    if (!v) continue;
+    const v = record && record.roles ? record.roles[role] : null;
     try {
-      if (v.algo === 'scrypt' || v.salt) {
+      if (v && v.algo === 'scrypt' && v.salt && v.verifier) {
         const hash = crypto.scryptSync(secret, v.salt, 32, { N: 16384, r: 8, p: 1 });
-        if (crypto.timingSafeEqual(hash, Buffer.from(v.verifier, 'hex'))) return role;
-      } else if (v.verifier && sha256Hex((v.salt || '') + secret) === v.verifier) return role;
+        if (crypto.timingSafeEqual(hash, Buffer.from(v.verifier, 'hex'))) found = role;
+      } else if (v && v.verifier && !v.algo) {
+        if (sha256Hex((v.salt || '') + secret) === v.verifier) found = role;
+        crypto.scryptSync(secret, 'dummy-salt-v85', 32, { N: 16384, r: 8, p: 1 });
+      } else {
+        crypto.scryptSync(secret, 'dummy-salt-v85', 32, { N: 16384, r: 8, p: 1 });
+      }
     } catch (e) {}
   }
-  return null;
+  return found;
 }
 async function getSql() {
   const cs = process.env.DATABASE_URL || process.env.POSTGRES_URL || '';
@@ -34,22 +38,29 @@ async function getSql() {
   const { neon } = require('@neondatabase/serverless');
   return neon(cs);
 }
-async function ensureTables(sql) {
-  await sql.query('CREATE TABLE IF NOT EXISTS family_ledger_line_bindings (line_hash text PRIMARY KEY, room_key text NOT NULL, role text NOT NULL, push_enabled boolean NOT NULL DEFAULT true, updated_at timestamptz NOT NULL DEFAULT now())', []);
-  await sql.query('CREATE TABLE IF NOT EXISTS family_ledger_line_push_quota (day text PRIMARY KEY, count bigint NOT NULL DEFAULT 0)', []);
+let __tablesReady = null;
+async function ensureTables(sql) { /* v8.5 快取,不每次DDL;push預設關 */
+  if (!__tablesReady) __tablesReady = (async function(){
+    await sql.query('CREATE TABLE IF NOT EXISTS family_ledger_line_bindings (line_hash text PRIMARY KEY, room_key text NOT NULL, role text NOT NULL, push_enabled boolean NOT NULL DEFAULT false, updated_at timestamptz NOT NULL DEFAULT now())', []);
+    await sql.query('CREATE TABLE IF NOT EXISTS family_ledger_line_push_quota (day text PRIMARY KEY, count bigint NOT NULL DEFAULT 0)', []);
+  })().catch(function(e){ __tablesReady = null; throw e; });
+  return __tablesReady;
 }
 async function reply(token, accessToken, text) {
-  await fetch('https://api.line.me/v2/bot/message/reply', {
+  const ctrl = new AbortController(); const timer = setTimeout(function(){ctrl.abort();}, 5000); /* v8.5 逾時 */
+  try { await fetch('https://api.line.me/v2/bot/message/reply', { signal: ctrl.signal,
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + accessToken },
     body: JSON.stringify({ replyToken: token, messages: [{ type: 'text', text: String(text).slice(0, 4900) }] }),
-  });
+  }); } finally { clearTimeout(timer); }
 }
 async function handleEvent(ev, ctx) {
   const { sql, secret, accessToken } = ctx;
-  const lineId = ev.source && (ev.source.userId || ev.source.groupId || ev.source.roomId);
+  const lineId = ev.source && ev.source.userId; /* v8.5 只接受一對一,群組不綁定不查結算 */
+  if (!lineId && ev.replyToken && ev.type === 'message') { await reply(ev.replyToken, accessToken, '請私訊機器人綁定與查結算，群組裡不顯示帳本。'); return; }
   if (!lineId || !ev.replyToken) return;
   const hash = lineIdHash(secret, lineId);
+  if (ev.type === 'unfollow') { await sql.query('DELETE FROM family_ledger_line_bindings WHERE line_hash=$1', [hash]); return; } /* v8.5 封鎖即解綁 */
   if (ev.type === 'follow' || ev.type === 'join') {
     await reply(ev.replyToken, accessToken, '歡迎使用旅遊分帳機器人。\n' + bot.HELP_TEXT);
     return;
@@ -69,7 +80,7 @@ async function handleEvent(ev, ctx) {
     const role = record ? verifyRole(record, code.secret) : null;
     if (!role) { await reply(ev.replyToken, accessToken, '邀請碼錯誤，無法綁定這本帳。請確認是管理人傳的最新邀請碼。'); return; }
     await sql.query(
-      'INSERT INTO family_ledger_line_bindings(line_hash,room_key,role,push_enabled,updated_at) VALUES($1,$2,$3,true,now()) ON CONFLICT(line_hash) DO UPDATE SET room_key=$2,role=$3,updated_at=now()',
+      'INSERT INTO family_ledger_line_bindings(line_hash,room_key,role,push_enabled,updated_at) VALUES($1,$2,$3,false,now()) ON CONFLICT(line_hash) DO UPDATE SET room_key=$2,role=$3,updated_at=now()',
       [hash, roomKey(code.roomId), role]);
     await reply(ev.replyToken, accessToken, '綁定成功（' + (role === 'admin' ? '管理人' : role === 'member' ? '團員' : '唯讀') + '）。傳「結算」可查總支出與每人淨額。');
     return;
@@ -109,8 +120,8 @@ async function handler(req, res) {
     return;
   }
   if (!req || req.method !== 'POST') { res.setHeader('Allow', 'POST'); send(405, { error: '只接受 POST' }); return; }
-  const chunks = [];
-  for await (const c of req) chunks.push(c);
+  const chunks = []; let total = 0;
+  for await (const c of req) { total += c.length; if (total > 262144) { send(413, { error: '請求太大' }); return; } chunks.push(c); } /* v8.5 256KB上限驗簽前擋 */
   const raw = Buffer.concat(chunks);
   if (!bot.verifyLineSignature(secret, raw, req.headers['x-line-signature'])) {
     send(401, { error: '簽章驗證失敗' });
@@ -121,7 +132,7 @@ async function handler(req, res) {
   const sql = await getSql();
   if (!sql) { send(503, { ok: false, configured: false, error: '資料庫尚未設定' }); return; }
   await ensureTables(sql);
-  for (const ev of (body.events || [])) {
+  for (const ev of (Array.isArray(body.events) ? body.events.slice(0, 20) : [])) { /* v8.5 events上限20 */
     try { await handleEvent(ev, { sql, secret, accessToken }); } catch (e) { /* 單一事件失敗不擋其他事件 */ }
   }
   send(200, { ok: true });
