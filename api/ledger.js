@@ -21,6 +21,7 @@ const MAX_RECORDS = 20000; // 全部行程的消費 + 儲值總數上限
 const MAX_MEMBERS_PER_TRIP = 200;
 const MAX_DELETED_IDS = 20000;
 const RATE_LIMIT_MAX = 120; // 每分鐘、每 IP + room
+const CREATE_RATE_LIMIT_MAX = 10; // v6.3 每分鐘每 IP 建立房間上限，防換 roomId 灌爆免費額度
 const RATE_LIMIT_WINDOW_SEC = 60;
 const CAS_MAX_ATTEMPTS = 3;
 
@@ -249,6 +250,14 @@ function validateState(state) {
   if (Array.isArray(state.deletedIds) && state.deletedIds.length > MAX_DELETED_IDS) {
     return '帳本太大了：刪除紀錄超過上限';
   }
+  if (state.customCurrencies !== undefined) {
+    if (!Array.isArray(state.customCurrencies) || state.customCurrencies.length > 100) return '帳本格式錯誤：自訂幣種異常';
+    for (const c of state.customCurrencies) {
+      if (!c || typeof c !== 'object' || !/^[A-Z]{3}$/.test(String(c.code || ''))) return '帳本格式錯誤：自訂幣種代碼異常';
+      if (/[<>&"']/.test(String(c.symbol || '')) || String(c.symbol || '').length > 8) return '帳本格式錯誤：幣種符號異常';
+      if (/[<>]/.test(String(c.name || '')) || String(c.name || '').length > 30) return '帳本格式錯誤：幣種名稱異常';
+    }
+  }
   let records = 0;
   for (let i = 0; i < state.trips.length; i++) {
     const trip = state.trips[i];
@@ -264,6 +273,20 @@ function validateState(state) {
     }
     if (Array.isArray(trip.members) && trip.members.length > MAX_MEMBERS_PER_TRIP) {
       return '帳本太大了：單一行程成員數超過上限';
+    }
+    // v6.3 schema：金額/日期/分攤/幣種符號，防惡意團員污染與 XSS
+    for (const listName of ['expenses', 'topups']) {
+      for (const r of (Array.isArray(trip[listName]) ? trip[listName] : [])) {
+        if (!r || typeof r !== 'object' || Array.isArray(r)) return '帳本格式錯誤：紀錄必須是物件';
+        const amt = Number(r.amount);
+        if (!isFinite(amt) || amt < 0 || amt > 1e12) return '帳本格式錯誤：金額異常';
+        if (r.date !== undefined && r.date !== '' && !/^\d{4}-\d{2}-\d{2}$/.test(String(r.date))) return '帳本格式錯誤：日期格式異常';
+        if (r.participants !== undefined) {
+          if (!Array.isArray(r.participants) || r.participants.length > MAX_MEMBERS_PER_TRIP) return '帳本格式錯誤：分攤成員異常';
+          const seen = new Set();
+          for (const pid of r.participants) { if (typeof pid !== 'string' || seen.has(pid)) return '帳本格式錯誤：分攤成員重複或異常'; seen.add(pid); }
+        }
+      }
     }
     records += (Array.isArray(trip.expenses) ? trip.expenses.length : 0);
     records += (Array.isArray(trip.topups) ? trip.topups.length : 0);
@@ -328,6 +351,14 @@ async function handleLedgerRequest(input, deps) {
   if (rateCount > rateMax) {
     return fail(429, '同步太頻繁了，請等一分鐘再試');
   }
+  if (action === 'create') {
+    let createCount;
+    try {
+      createCount = await store.incrExpire('ratelimit:create:v1:' + sha256Hex(ip), RATE_LIMIT_WINDOW_SEC);
+    } catch (e) { return fail(502, '儲存服務暫時無法連線，請稍後再試'); }
+    const createMax = Number(options.createRateLimitMax) > 0 ? Number(options.createRateLimitMax) : CREATE_RATE_LIMIT_MAX;
+    if (createCount > createMax) return fail(429, '建立帳本太頻繁了，請等一分鐘再試');
+  }
 
   try {
     if (action === 'create') return await createRoom(store, key, parsed, body.state, body.codes);
@@ -350,6 +381,20 @@ async function readRecord(store, key) {
   }
 }
 
+function clampFutureTimestamps(state) {
+  const limit = Date.now() + 5 * 60 * 1000; // v6.3 未來時間戳夾限，時鐘錯誤不永久勝出
+  const now = Date.now();
+  function clampObj(o) { if (o && Number(o.updatedAt) > limit) o.updatedAt = now; if (o && Number(o.deletedAt) > limit) o.deletedAt = now; }
+  if (!state || typeof state !== 'object') return state;
+  clampObj(state);
+  (state.deletedIds || []).forEach(clampObj);
+  (state.customCurrencies || []).forEach(clampObj);
+  (state.trips || []).forEach(function (t) {
+    clampObj(t);
+    ['members','deletedMembers','expenses','topups'].forEach(function (k) { (t[k] || []).forEach(clampObj); });
+  });
+  return state;
+}
 async function createRoom(store, key, parsed, state, codes) {
   const existing = await readRecord(store, key);
   if (existing) {
@@ -362,7 +407,7 @@ async function createRoom(store, key, parsed, state, codes) {
     member: makeRoleVerifier(parsedCodes.member.secret),
     readonly: makeRoleVerifier(parsedCodes.readonly.secret),
   } : { admin: makeRoleVerifier(parsed.secret) };
-  const cleanState = normalizeState(JSON.parse(JSON.stringify(state)));
+  const cleanState = normalizeState(clampFutureTimestamps(JSON.parse(JSON.stringify(state))));
   const now = Date.now();
   const record = { v: 2, roles, version: 1, state: cleanState, createdAt: now, updatedAt: now };
   const written = await store.cas(key, null, JSON.stringify(record));
@@ -399,7 +444,7 @@ async function pushRoom(store, key, parsed, incomingState) {
     if (role === 'readonly') {
       return fail(403, '唯讀權限：你只能看這本帳，不能修改或上傳。需要記帳請向管理人要團員邀請。', { role });
     }
-    const merged = mergeLedger(record.state, incomingState);
+    const merged = mergeLedger(record.state, clampFutureTimestamps(JSON.parse(JSON.stringify(incomingState))));
     const next = Object.assign({}, record, {
       v: record.roles ? 2 : 1,
       version: (Number(record.version) || 0) + 1,
@@ -527,4 +572,6 @@ module.exports.parseRoleCodes = parseRoleCodes;
 module.exports.roomKey = roomKey;
 module.exports.MAX_BODY_BYTES = MAX_BODY_BYTES;
 module.exports.RATE_LIMIT_MAX = RATE_LIMIT_MAX;
+module.exports.CREATE_RATE_LIMIT_MAX = CREATE_RATE_LIMIT_MAX;
+module.exports.clampFutureTimestamps = clampFutureTimestamps;
 module.exports.CAS_MAX_ATTEMPTS = CAS_MAX_ATTEMPTS;
