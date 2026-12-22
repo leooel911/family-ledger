@@ -9,7 +9,7 @@
   "name": "family-ledger",
   "private": true,
   "scripts": {
-    "test": "node test/backend.test.js && node test/pool-harness.js && node test/full-audit.test.js && node test/onboarding.test.js && node test/legacy-preset.test.js && node test/realtime-list.test.js && node test/ux.test.js && node test/ux55.test.js && node test/v56.test.js && node test/v57.test.js && node test/v58.test.js && node test/v59.test.js && node test/v60.test.js && node test/v61.test.js && node test/v62.test.js && node test/v63.test.js && node test/v64.test.js && node test/v65.test.js && node test/v66.test.js"
+    "test": "node test/backend.test.js && node test/pool-harness.js && node test/full-audit.test.js && node test/onboarding.test.js && node test/legacy-preset.test.js && node test/realtime-list.test.js && node test/ux.test.js && node test/ux55.test.js && node test/v56.test.js && node test/v57.test.js && node test/v58.test.js && node test/v59.test.js && node test/v60.test.js && node test/v61.test.js && node test/v62.test.js && node test/v63.test.js && node test/v64.test.js && node test/v65.test.js && node test/v66.test.js && node test/v67.test.js && node test/v68.test.js"
   },
-  "version": "6.6.0"
+  "version": "6.8.0"
 }
