@@ -722,7 +722,7 @@ header.app-head .btn-ghost{color:#FBF4E8;background:rgba(255,255,255,.14);border
   <!-- ============ 設定 ============ -->
   <section class="tab-panel" id="tab-settings">
     <p class="settings-lead">常用設定在這裡，進階功能收在最下方。</p>
-    <p class="sub" id="appVersionNote" style="text-align:right;margin:0 4px 8px;">旅遊分帳 v8.6</p>
+    <p class="sub" id="appVersionNote" style="text-align:right;margin:0 4px 8px;">旅遊分帳 v8.7</p>
     <div class="card">
       <h2>這趟行程</h2>
       <p class="sub" id="tripModeHint">目前行程，改好按「儲存行程」。</p>
@@ -979,7 +979,7 @@ header.app-head .btn-ghost{color:#FBF4E8;background:rgba(255,255,255,.14);border
 </details>
   </section>
   <footer class="app-footer">
-    <a href="https://kavida-studio.vercel.app/" target="_blank" rel="noopener noreferrer">旅遊分帳 · Developed by KAVIDA</a> <span>v8.6</span>
+    <a href="https://kavida-studio.vercel.app/" target="_blank" rel="noopener noreferrer">旅遊分帳 · Developed by KAVIDA</a> <span>v8.7</span>
   </footer>
 </div>
 
@@ -2751,7 +2751,8 @@ async function enableWebPush(){
       showToast('推播後台設定中，尚未開啟');return;
     }
     var sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:urlB64ToUint8Array(conf.publicKey)});
-    await backendLedgerRequest('pushSubscribe',cfg,{subscription:sub.toJSON()});
+    var subRes=await backendLedgerRequest('pushSubscribe',cfg,{subscription:sub.toJSON()});
+    if(!subRes||!subRes.subscribed){ try{await sub.unsubscribe();}catch(e){} renderPushStatus('推播尚未開啟：後台未存入這台裝置訂閱，已取消本機訂閱不假裝開啟。'); showToast('推播尚未開啟'); return; } /* v8.7 開關誠實 */
     renderPushStatus('推播已開啟：團員新增消費時會通知你，只推重要新增。');
     showToast('推播已開啟');
   }catch(e){renderPushStatus('推播開啟失敗：'+(e&&e.message?e.message:e));}
@@ -2759,7 +2760,9 @@ async function enableWebPush(){
 async function disableWebPush(){ /* v8.5 關閉推播:本機退訂+後台移除 */
   try{var reg=await navigator.serviceWorker.ready; var sub=await reg.pushManager.getSubscription();
     var cfg=loadSyncConfig();
-    if(sub){ if(cfg.enabled&&cfg.backend&&isValidSyncCode(cfg.backend.code)){try{await backendLedgerRequest('pushUnsubscribe',cfg,{endpoint:sub.endpoint});}catch(e){}} await sub.unsubscribe(); }
+    if(!sub){ renderPushStatus('這台裝置目前沒有推播訂閱，不用關閉。其他裝置的訂閱要在那台裝置關。'); return; } /* v8.7 誠實 */
+    if(cfg.enabled&&cfg.backend&&isValidSyncCode(cfg.backend.code)){ var unRes=await backendLedgerRequest('pushUnsubscribe',cfg,{endpoint:sub.endpoint}); if(!unRes||!unRes.unsubscribed) throw new Error('後台未移除訂閱，推播尚未關閉'); }
+    await sub.unsubscribe();
     __pushStatusMsg=''; renderPushStatus('推播已關閉，不會再收到新增消費通知。'); showToast('推播已關閉');
   }catch(e){renderPushStatus('關閉推播失敗：'+(e&&e.message?e.message:e));}
 }
@@ -4977,7 +4980,7 @@ function markSyncFailure(err, prefix) {
   meta.lastError = (err && err.message) ? err.message : String(err);
   meta.pendingSync = true;
   /* v6.8 400/403/413 重推同一份不會成功：停自動重推，避免 pending 迴圈與誤判紀錄消失；手動同步或改資料後再試 */
-  if (err && [400, 403, 413].indexOf(err.status) >= 0) { meta.syncBlocked = true; meta.syncBlockedVersion = 'v8.6'; meta.syncBlockedAt = Date.now(); } /* v8.5 新版自動重試 */
+  if (err && [400, 403, 413].indexOf(err.status) >= 0) { meta.syncBlocked = true; meta.syncBlockedVersion = 'v8.7'; meta.syncBlockedAt = Date.now(); } /* v8.5 新版自動重試 */
   var __retryMs = 0;
   if (err && (err.status === 401 || err.status === 429)) __retryMs = notePollFailure(err.status, err.retryAfterSec); /* v7.7/v7.8 */
   saveSyncMeta(meta);
@@ -5547,7 +5550,7 @@ async function autoRefreshSync(reason) {
   __syncRefreshing = true;
   try {
     var meta = loadSyncMeta();
-    if (meta.syncBlocked && meta.syncBlockedVersion !== 'v8.6') { meta.syncBlocked = false; saveSyncMeta(meta); } /* v8.5 舊版被擋、新版開啟自動重試，不用手動刪紀錄 */
+    if (meta.syncBlocked && meta.syncBlockedVersion !== 'v8.7') { meta.syncBlocked = false; saveSyncMeta(meta); } /* v8.5 舊版被擋、新版開啟自動重試，不用手動刪紀錄 */
     if (meta.pendingSync && !meta.syncBlocked && loadSyncConfig().backend.role !== 'readonly') { /* v6.8 被拒不自動重推，改拉雲端 */
       await pushToCloud(); /* 有待傳先上傳，伺服器合併回傳含團員新紀錄 */
     } else {
