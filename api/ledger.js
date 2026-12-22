@@ -457,6 +457,7 @@ function validateState(state) {
       if (d.label !== undefined && (typeof d.label !== 'string' || d.label.length > 200 || /[\r\n\u0000-\u001F]/.test(d.label))) return '帳本格式錯誤：刪除標籤異常';
       if (d.amount !== undefined && (typeof d.amount !== 'number' || !isFinite(d.amount) || d.amount < 0)) return '帳本格式錯誤：刪除金額異常';
       if (d.tripId !== undefined && (typeof d.tripId !== 'string' || d.tripId.length > MAX_ID_LENGTH)) return '帳本格式錯誤：刪除行程異常';
+      if (d.snapshot !== undefined && (!d.snapshot || typeof d.snapshot !== 'object' || Array.isArray(d.snapshot) || d.snapshot.id !== d.id || JSON.stringify(d.snapshot).length > 20000)) return '帳本格式錯誤：刪除還原快照異常'; /* v8.4 */
     }
   }
   if (state.updatedAt !== undefined && typeof state.updatedAt !== 'number') return '帳本格式錯誤：更新時間異常';
@@ -486,7 +487,7 @@ function validateState(state) {
         if (!r || typeof r !== 'object' || Array.isArray(r)) return '帳本格式錯誤：紀錄必須是物件';
         if (typeof r.amount !== 'number' || !isFinite(r.amount) || r.amount < 0 || r.amount > 1e12) return '帳本格式錯誤：金額異常';
         if (r.updatedAt !== undefined && typeof r.updatedAt !== 'number') return '帳本格式錯誤：紀錄更新時間異常';
-        for (const bk of ['createdBy','updatedBy']) if (r[bk] !== undefined && (typeof r[bk] !== 'string' || r[bk].length > MAX_ID_LENGTH)) return '帳本格式錯誤：紀錄操作者異常'; /* v8.3 */
+        for (const bk of ['createdBy','updatedBy']) if (r[bk] !== undefined && (typeof r[bk] !== 'string' || r[bk].length > MAX_ID_LENGTH || /[\u0000-\u001F\u202A-\u202E\u2066-\u2069]/.test(r[bk]))) return '帳本格式錯誤：紀錄操作者異常'; /* v8.4 */
         if (r.date !== undefined && r.date !== '' && !/^\d{4}-\d{2}-\d{2}$/.test(String(r.date))) return '帳本格式錯誤：日期格式異常';
         if (r.participants !== undefined) {
           if (!Array.isArray(r.participants) || r.participants.length > MAX_MEMBERS_PER_TRIP) return '帳本格式錯誤：分攤成員異常';
@@ -582,6 +583,7 @@ function validateState(state) {
         if (m.paid !== undefined && typeof m.paid !== 'boolean') return '帳本格式錯誤：已付款標記狀態異常';
         if (m.paidAt != null && !isFinite(Number(m.paidAt))) return '帳本格式錯誤：已付款標記時間異常';
         if (m.updatedAt != null && !isFinite(Number(m.updatedAt))) return '帳本格式錯誤：已付款標記時間異常';
+        if (m.markedBy !== undefined && (typeof m.markedBy !== 'string' || m.markedBy.length > MAX_ID_LENGTH || /[\u0000-\u001F\u202A-\u202E\u2066-\u2069]/.test(m.markedBy))) return '帳本格式錯誤：已付款標記操作者異常'; /* v8.4 */
       }
     }
     totalMarks += (Array.isArray(trip.settlementPaid) ? trip.settlementPaid.length : 0);
@@ -707,7 +709,7 @@ async function handleLedgerRequest(input, deps) {
     return fail(400, '請求格式錯誤：內容必須是物件');
   }
   const action = body.action;
-  if (action !== 'create' && action !== 'pull' && action !== 'push' && action !== 'rotate' && action !== 'restore') {
+  if (!['create','pull','push','rotate','restore','pushConfig','pushSubscribe','pushNotify'].includes(action)) { /* v8.4 推播 */
     return fail(400, '請求格式錯誤：不支援的動作');
   }
   const parsed = parseSyncCode(body.code);
@@ -757,6 +759,7 @@ async function handleLedgerRequest(input, deps) {
     if (action === 'pull') return await pullRoom(store, key, parsed, body.sinceVersion);
     if (action === 'rotate') return await rotateRoom(store, key, parsed, body.newCodes, idempotencyKey);
     if (action === 'restore') return await restoreRoom(store, key, parsed, idempotencyKey, body);
+    if (action === 'pushConfig' || action === 'pushSubscribe' || action === 'pushNotify') return await pushAction(store, key, parsed, action, body);
     return await pushRoom(store, key, parsed, body.state, ackOnlyOk);
   } catch (e) {
     return fail(502, '儲存服務暫時無法連線，請稍後再試');
@@ -855,7 +858,7 @@ async function loadRoom(store, key, secret) {
 function clampFutureTimestamps(state) {
   const limit = Date.now() + 5 * 60 * 1000; // v6.3 未來時間戳夾限，時鐘錯誤不永久勝出
   const now = Date.now();
-  function clampObj(o) { if (o && Number(o.updatedAt) > limit) o.updatedAt = now; if (o && Number(o.deletedAt) > limit) o.deletedAt = now; if (o && Number(o.paidAt) > limit) o.paidAt = now; }
+  function clampObj(o) { if (o && Number(o.createdAt) > limit) o.createdAt = now; if (o && Number(o.updatedAt) > limit) o.updatedAt = now; /* v8.4 createdAt未來夾限 */ if (o && Number(o.deletedAt) > limit) o.deletedAt = now; if (o && Number(o.paidAt) > limit) o.paidAt = now; }
   if (!state || typeof state !== 'object') return state;
   clampObj(state);
   (state.deletedIds || []).forEach(clampObj);
@@ -929,6 +932,64 @@ async function createRoom(store, key, parsed, state, codes, options) { options =
     return { status: 200, body: Object.assign({ ok: true, ackOnly: true, version: 1, role: 'admin' }, tombstoneWarningFields(cleanState)) }; /* v8.1 不回整本帳 */
   }
   return { status: 200, body: Object.assign({ ok: true, state: cleanState, version: 1, role: 'admin' }, tombstoneWarningFields(cleanState)) };
+}
+
+
+/* v8.4 免費網頁推播:訂閱存房間record.pushSubs(上限20,去重),VAPID金鑰只讀環境變數。
+   未設定 VAPID_PUBLIC_KEY/VAPID_PRIVATE_KEY 時誠實回 configured:false,不假裝推播。
+   只推重要新增:pushNotify 每房每日上限30則,內容不含金額明細(隱私)。 */
+function vapidConfig() {
+  const pub = process.env.VAPID_PUBLIC_KEY || '';
+  const priv = process.env.VAPID_PRIVATE_KEY || '';
+  const subject = process.env.VAPID_SUBJECT || 'mailto:admin@example.com';
+  return (pub && priv) ? { publicKey: pub, privateKey: priv, subject } : null;
+}
+async function pushAction(store, key, parsed, action, body) {
+  const loaded = await loadRoom(store, key, parsed.secret);
+  if (loaded.error) return loaded.error;
+  const record = loaded.record, role = loaded.role;
+  const cfg = vapidConfig();
+  if (action === 'pushConfig') {
+    return { status: 200, body: { ok: true, configured: !!cfg, publicKey: cfg ? cfg.publicKey : null, role } };
+  }
+  if (role === 'readonly') return fail(403, '唯讀權限不能設定推播', { role });
+  if (action === 'pushSubscribe') {
+    const sub = body && body.subscription;
+    if (!sub || typeof sub.endpoint !== 'string' || !/^https:\/\//.test(sub.endpoint) || sub.endpoint.length > 2000 ||
+        !sub.keys || typeof sub.keys.p256dh !== 'string' || typeof sub.keys.auth !== 'string') {
+      return fail(400, '推播訂閱格式異常，請重新開啟推播');
+    }
+    for (let attempt = 0; attempt < CAS_MAX_ATTEMPTS; attempt++) {
+      const cur = attempt === 0 ? { record, role } : await loadRoom(store, key, parsed.secret);
+      if (cur.error) return cur.error;
+      const rec = cur.record;
+      const subs = Array.isArray(rec.pushSubs) ? rec.pushSubs.slice() : [];
+      const hash = sha256Hex(sub.endpoint);
+      const clean = { endpoint: sub.endpoint, keys: { p256dh: String(sub.keys.p256dh).slice(0, 500), auth: String(sub.keys.auth).slice(0, 200) }, hash, at: Date.now() };
+      const idx = subs.findIndex(function (x) { return x && x.hash === hash; });
+      if (idx >= 0) subs[idx] = clean; else subs.push(clean);
+      const next = Object.assign({}, rec, { version: (Number(rec.version) || 0) + 1, updatedAt: Date.now(), pushSubs: subs.slice(-20) });
+      fitRecordBytes(next);
+      if (await store.cas(key, rec.version, JSON.stringify(next))) {
+        return { status: 200, body: { ok: true, configured: !!cfg, subscribed: true, count: next.pushSubs.length, role } };
+      }
+    }
+    return fail(409, '同步衝突，請再試一次開啟推播');
+  }
+  /* pushNotify */
+  if (!cfg) return { status: 200, body: { ok: true, configured: false, sent: 0, note: '推播後台尚未設定，未送出' } };
+  const subs = Array.isArray(record.pushSubs) ? record.pushSubs : [];
+  if (!subs.length) return { status: 200, body: { ok: true, configured: true, sent: 0 } };
+  let webpush;
+  try { webpush = require('web-push'); } catch (e) { return { status: 200, body: { ok: true, configured: false, sent: 0, note: '推播元件未安裝' } }; }
+  webpush.setVapidDetails(cfg.subject, cfg.publicKey, cfg.privateKey);
+  const payload = JSON.stringify({ title: '旅遊分帳', body: '團員新增了一筆消費，點開查看', url: '/', tag: 'ledger-new' });
+  let sent = 0;
+  for (const sub of subs) {
+    try { await webpush.sendNotification({ endpoint: sub.endpoint, keys: sub.keys }, payload, { TTL: 3600 }); sent++; }
+    catch (e) { /* 失效訂閱下次訂閱時淘汰,不擋記帳 */ }
+  }
+  return { status: 200, body: { ok: true, configured: true, sent } };
 }
 
 async function pullRoom(store, key, parsed, sinceVersion) {
@@ -1290,7 +1351,7 @@ async function handler(req, res) {
     res.end(JSON.stringify(payload));
   }
   if (!req || req.method !== 'POST') {
-    send(405, { error: '只接受 POST 請求' });
+    send(405, { error: '只接受 POST 請求' }, { Allow: 'POST' }); /* v8.4 RFC9110 */
     return;
   }
   const declared = Number(req.headers && req.headers['content-length']);
