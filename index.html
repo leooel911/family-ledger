@@ -3,6 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="description" content="旅遊分帳：多人記帳、公款、結算與邀請同步，簡單好用。">
+<meta name="theme-color" content="#4A3226">
 <title>旅遊分帳</title>
 <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
 <style>
@@ -249,6 +251,13 @@ table.settle td:nth-child(4){font-size:1.05rem;}
 .bar{height:12px;}
 .empty{border:1.5px dashed var(--line);border-radius:12px;background:var(--card);}
 select:focus,input:focus,textarea:focus{box-shadow:0 0 0 3px rgba(199,154,91,.25);}
+/* v5.7 專業體驗：觸控、焦點、動態、安全區 */
+.btn-sm,.edit-btn,.del-btn,.btn-line-sm,body.line-mode .line-bar .btn-line-sm{min-height:44px;}
+button:focus-visible,a:focus-visible,summary:focus-visible,[tabindex]:focus-visible{outline:3px solid var(--gold);outline-offset:2px;}
+select,input,textarea{min-height:48px;}
+.app{padding-bottom:calc(96px + env(safe-area-inset-bottom));}
+#toast{bottom:calc(24px + env(safe-area-inset-bottom));max-width:calc(100vw - 24px);text-align:center;}
+@media (prefers-reduced-motion: reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important;}}
 </style>
 </head>
 <body>
@@ -263,7 +272,7 @@ select:focus,input:focus,textarea:focus{box-shadow:0 0 0 3px rgba(199,154,91,.25
     </div>
     <div class="status-row">
       <span class="rate-badge" id="rateBadge">1 THB ≈ 0.93 TWD</span>
-      <span class="sync-line" id="syncStatusLine">未開啟同步</span>
+      <span class="sync-line" id="syncStatusLine" role="status" aria-live="polite">未開啟同步</span>
       <button type="button" class="rate-badge-btn" id="refreshRateBtnTop" title="更新匯率">↻ 更新匯率</button>
     </div>
     <div class="line-bar">
@@ -352,7 +361,7 @@ select:focus,input:focus,textarea:focus{box-shadow:0 0 0 3px rgba(199,154,91,.25
       <form id="expForm" autocomplete="off">
         <div class="row stack-sm">
           <div><label for="expDate">日期</label><input type="date" id="expDate" required></div>
-          <div><label for="expAmount" id="expAmountLabel">金額（泰銖 ฿）</label><input type="number" id="expAmount" min="0" step="0.01" inputmode="decimal" placeholder="例如 300" required></div>
+          <div><label for="expAmount" id="expAmountLabel">金額（泰銖 ฿）</label><input type="number" id="expAmount" min="0" step="0.01" inputmode="decimal" enterkeyhint="done" placeholder="例如 300" required></div>
         </div>
         <div class="small" id="expTwdHint" style="margin-top:6px;">≈ NT$0</div>
         <div class="quick-amt-row" aria-label="快速金額">
@@ -394,7 +403,7 @@ select:focus,input:focus,textarea:focus{box-shadow:0 0 0 3px rgba(199,154,91,.25
     <div class="card">
       <h2>搜尋明細</h2>
       <label for="searchInput">搜尋說明或分類</label>
-      <input type="search" id="searchInput" placeholder="輸入關鍵字，例如：晚餐、住宿">
+      <input type="search" id="searchInput" enterkeyhint="search" placeholder="輸入關鍵字，例如：晚餐、住宿">
       <details class="adv-details" id="filterDetails" style="margin-top:10px;"><summary>更多篩選</summary>
       <div class="row stack-sm">
         <div><label for="filterMember">成員</label><select id="filterMember"><option value="">全部成員</option></select></div>
@@ -477,7 +486,7 @@ select:focus,input:focus,textarea:focus{box-shadow:0 0 0 3px rgba(199,154,91,.25
           <div><label for="topupMember">儲值成員</label><select id="topupMember"></select></div>
         </div>
         <label for="topupAmount" id="topupAmountLabel">儲值金額（泰銖 ฿）</label>
-        <input type="number" id="topupAmount" min="0" step="0.01" inputmode="decimal" placeholder="例如 1000" required>
+        <input type="number" id="topupAmount" min="0" step="0.01" inputmode="decimal" enterkeyhint="done" placeholder="例如 1000" required>
         <label for="topupNote">備註 <span class="hint">可不填</span></label>
         <input type="text" id="topupNote" maxlength="60" placeholder="例如：出發前先收公款">
         <div style="height:14px;"></div>
@@ -516,7 +525,7 @@ select:focus,input:focus,textarea:focus{box-shadow:0 0 0 3px rgba(199,154,91,.25
   <!-- ============ 設定 ============ -->
   <section class="tab-panel" id="tab-settings">
     <p class="settings-lead">常用設定在這裡，進階功能收在最下方。</p>
-    <p class="sub" id="appVersionNote" style="text-align:right;margin:0 4px 8px;">旅遊分帳 v5.6</p>
+    <p class="sub" id="appVersionNote" style="text-align:right;margin:0 4px 8px;">旅遊分帳 v5.7</p>
     <div class="card">
       <h2>行程</h2>
       <label for="tripNameInput">行程名稱</label>
@@ -712,7 +721,7 @@ select:focus,input:focus,textarea:focus{box-shadow:0 0 0 3px rgba(199,154,91,.25
 </details>
   </section>
   <footer class="app-footer">
-    <a href="https://kavida-studio.vercel.app/" target="_blank" rel="noopener noreferrer">旅遊分帳 · Developed by KAVIDA</a> <span>v5.6</span>
+    <a href="https://kavida-studio.vercel.app/" target="_blank" rel="noopener noreferrer">旅遊分帳 · Developed by KAVIDA</a> <span>v5.7</span>
   </footer>
 </div>
 
@@ -3614,8 +3623,11 @@ function validateExpenseData(d) {
   if (!d.payer) { showToast('付款人不能空白，請重新選擇付款人'); return false; }
   return true;
 }
+var lastExpenseSaveAt = 0;
 function doSaveExpense(d) {
   var trip = activeTrip();
+  if (!editingExpenseId && Date.now() - lastExpenseSaveAt < 800) return;
+  lastExpenseSaveAt = Date.now();
   if (editingExpenseId) {
     var found = null;
     trip.expenses.forEach(function (e) { if (e.id === editingExpenseId) found = e; });
