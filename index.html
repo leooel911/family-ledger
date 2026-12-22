@@ -695,7 +695,7 @@ header.app-head .btn-ghost{color:#FBF4E8;background:rgba(255,255,255,.14);border
   <!-- ============ 設定 ============ -->
   <section class="tab-panel" id="tab-settings">
     <p class="settings-lead">常用設定在這裡，進階功能收在最下方。</p>
-    <p class="sub" id="appVersionNote" style="text-align:right;margin:0 4px 8px;">旅遊分帳 v8.0</p>
+    <p class="sub" id="appVersionNote" style="text-align:right;margin:0 4px 8px;">旅遊分帳 v8.1</p>
     <div class="card">
       <h2>行程</h2>
       <p class="sub" id="tripModeHint">目前行程，改好按「儲存行程」。</p>
@@ -925,7 +925,7 @@ header.app-head .btn-ghost{color:#FBF4E8;background:rgba(255,255,255,.14);border
 </details>
   </section>
   <footer class="app-footer">
-    <a href="https://kavida-studio.vercel.app/" target="_blank" rel="noopener noreferrer">旅遊分帳 · Developed by KAVIDA</a> <span>v8.0</span>
+    <a href="https://kavida-studio.vercel.app/" target="_blank" rel="noopener noreferrer">旅遊分帳 · Developed by KAVIDA</a> <span>v8.1</span>
   </footer>
 </div>
 
@@ -4627,7 +4627,17 @@ async function tryPendingRotateRescue() { /* v7.1 舊碼401且有pending-rotate�
 }
 async function backendCreateLedger(cfg) {
   normalizeState(state);
-  var r = await backendLedgerRequest('create', cfg, { state: cloneJson(state), codes: cfg.backend.codes && cfg.backend.codes.admin ? cfg.backend.codes : undefined });
+  /* v8.1 ackOnlyOk：伺服器存下的與本機送出的相同時只回確認，不回整本帳省流量 */
+  var r = await backendLedgerRequest('create', cfg, { state: cloneJson(state), ackOnlyOk: true, codes: cfg.backend.codes && cfg.backend.codes.admin ? cfg.backend.codes : undefined });
+  if (r.ackOnly) { /* 本機這本就是雲端那本，只推進版本，不重套用 */
+    var __cm = loadSyncMeta();
+    __cm.backendVersion = r.version; __cm.lastSyncAt = Date.now(); __cm.lastError = '';
+    __cm.pendingSync = false; __cm.backendPendingCreate = false;
+    saveSyncMeta(__cm);
+    if (r.role) { var __cc = loadSyncConfig(); __cc.backend.role = r.role; saveSyncConfig(__cc); }
+    renderAll();
+    return r;
+  }
   var __createdSaved = applyRemoteState(r.state, r.version, r.role);
   if (__createdSaved) { /* v7.2b 落盤失敗不清 pendingSync／backendPendingCreate */
     var meta = loadSyncMeta();
@@ -4646,10 +4656,20 @@ async function backendPush(cfg) {
       var __gen2 = __syncGeneration, __code2 = cfg.backend.code;
       var r = await backendLedgerRequest('push', cfg, {
         state: cloneJson(state),
-        baseVersion: meta.backendVersion
+        baseVersion: meta.backendVersion,
+        ackOnlyOk: true /* v8.1 合併結果與送出的相同只回確認，省流量；有差異伺服器照回全量 */
       });
       if (__gen2 !== __syncGeneration || loadSyncConfig().backend.code !== __code2) return; /* v6.5 舊房間回應不寫回 */
       rememberPrevInfo(r); /* v7.9 推播後快照可能更新，指紋跟著更新 */
+      if (r.ackOnly) { /* v8.1 雲端合併結果就是本機送出的這本，只推進版本 */
+        var __am = loadSyncMeta();
+        __am.backendVersion = r.version; __am.lastSyncAt = Date.now(); __am.lastError = '';
+        __am.pendingSync = false;
+        saveSyncMeta(__am);
+        if (r.role) { var __ac = loadSyncConfig(); __ac.backend.role = r.role; saveSyncConfig(__ac); }
+        setSyncStatus('已更新到 ' + fmtSyncHM(__am.lastSyncAt), 'ok');
+        return;
+      }
       var __pushedSaved = applyRemoteState(r.state, r.version, r.role); /* 以伺服器回傳的合併結果為準，再合併本機 */
       if (!__pushedSaved) return; /* v7.2b 落盤失敗：保留 pendingSync 與舊 version，applyRemoteState 已警示 */
       var done = loadSyncMeta();
