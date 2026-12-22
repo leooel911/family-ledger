@@ -89,9 +89,18 @@ function normalizePrevEntry(entry, now) {
   const at = Number(entry.at) > 0 ? Number(entry.at) : now;
   return Object.assign({}, entry, { at });
 }
+function slimSnapshotState(state) { /* v8.7 瘦身快照:剝巢狀刪除還原快照,回復帳本不需它,防快照放大 */
+  if (!state || typeof state !== 'object') return state;
+  const c = JSON.parse(JSON.stringify(state));
+  if (Array.isArray(c.deletedIds)) c.deletedIds.forEach(function(d){ if (d) delete d.snapshot; });
+  return c;
+}
 function retainPrevList(entries, now) {
   const ts = Number(now) > 0 ? Number(now) : Date.now();
-  const list = (Array.isArray(entries) ? entries : []).map(function (e) { return normalizePrevEntry(e, ts); }).filter(Boolean);
+  const seenSnap = new Set();
+  const list = (Array.isArray(entries) ? entries : []).map(function (e) { return normalizePrevEntry(e, ts); }).filter(Boolean)
+    .map(function(e){ return Object.assign({}, e, { state: slimSnapshotState(e.state) }); })
+    .filter(function(e){ const h = sha256Hex(JSON.stringify(e.state)); if (seenSnap.has(h) && e.reason !== 'restore-swap') return false; seenSnap.add(h); return true; }); /* v8.7 快照去重 */
   const kept = list.slice(0, SNAPSHOT_KEEP_RECENT);
   let earliest = null;
   list.forEach(function (e) {
