@@ -230,6 +230,10 @@ html{scroll-padding-bottom:140px;}
 .onboard-steps{display:flex;gap:8px;margin:10px 0 16px;}
 .onboard-step-dot{flex:1;text-align:center;padding:8px 4px;border-radius:999px;background:var(--soft);color:var(--muted);font-weight:700;font-size:.88rem;}
 .onboard-step-dot.on{background:var(--terra);color:#fff;}
+.tab-panel>.card,.tab-panel>details.adv-details{width:100%;margin-left:0;margin-right:0;box-sizing:border-box;}
+.warn-banner{display:none;margin:0 0 12px;padding:12px 14px;border-radius:14px;background:#FFF3E8;color:#7A3E12;border:1.5px solid #F0D9BE;font-weight:700;font-size:.92rem;}
+.warn-banner.show{display:block;}
+.warn-banner .btn{margin-top:10px;}
 .settings-lead{margin:0 4px 10px;color:var(--muted);font-size:.92rem;}
 .app-footer{text-align:center;padding:18px 12px 28px;color:var(--muted);font-size:.85rem;}
 .app-footer a{color:inherit;text-decoration:none;font-weight:700;padding:10px 6px;display:inline-block;min-height:44px;}
@@ -320,6 +324,8 @@ select:focus,input:focus,textarea:focus{box-shadow:0 0 0 3px rgba(199,154,91,.25
     </div>
   </section>
 
+  <div class="warn-banner" id="legacyCandidateBanner" role="status"></div>
+  <div class="warn-banner" id="tripWarnBanner" role="status"></div>
   <nav class="tabs" aria-label="功能分頁">
     <button type="button" class="tab-btn active" data-tab="ledger">記帳</button>
     <button type="button" class="tab-btn" data-tab="settle">結算</button>
@@ -510,7 +516,7 @@ select:focus,input:focus,textarea:focus{box-shadow:0 0 0 3px rgba(199,154,91,.25
   <!-- ============ 設定 ============ -->
   <section class="tab-panel" id="tab-settings">
     <p class="settings-lead">常用設定在這裡，進階功能收在最下方。</p>
-    <p class="sub" id="appVersionNote" style="text-align:right;margin:0 4px 8px;">旅遊分帳 v5.5 · <a href="https://kavida-studio.vercel.app/" target="_blank" rel="noopener noreferrer">Developed by KAVIDA</a></p>
+    <p class="sub" id="appVersionNote" style="text-align:right;margin:0 4px 8px;">旅遊分帳 v5.6</p>
     <div class="card">
       <h2>行程</h2>
       <label for="tripNameInput">行程名稱</label>
@@ -542,9 +548,8 @@ select:focus,input:focus,textarea:focus{box-shadow:0 0 0 3px rgba(199,154,91,.25
       <div class="row" style="margin-top:8px;">
         <button type="button" class="btn btn-ghost" id="renameTripBtn">編輯名稱（進階流程）</button>
         <button type="button" class="btn btn-danger" id="deleteTripBtn">刪除目前行程</button>
-
-      </details>
       </div>
+      </details>
     </div>
 
     <div class="card">
@@ -707,7 +712,7 @@ select:focus,input:focus,textarea:focus{box-shadow:0 0 0 3px rgba(199,154,91,.25
 </details>
   </section>
   <footer class="app-footer">
-    <a href="https://kavida-studio.vercel.app/" target="_blank" rel="noopener noreferrer">旅遊分帳 · Developed by KAVIDA</a>
+    <a href="https://kavida-studio.vercel.app/" target="_blank" rel="noopener noreferrer">旅遊分帳 · Developed by KAVIDA</a> <span>v5.6</span>
   </footer>
 </div>
 
@@ -1095,6 +1100,43 @@ function isUntouchedLegacyPresetTrip(t) {
   if (name.indexOf('\u8fea\u58eb\u5c3c') !== -1 || dest.indexOf('\u8fea\u58eb\u5c3c') !== -1) return true;
   return false;
 }
+/* v5.6：舊預設候選（0 筆才可一鍵刪）與行程資訊不一致警示。
+   候選不自動刪：成員/日期被改過可能是使用者自己的行程，提示確認才刪。 */
+function isLegacyPresetCandidate(t) {
+  if (!t || typeof t !== 'object') return false;
+  if ((t.expenses || []).length || (t.topups || []).length) return false;
+  var name = (t.name || '').trim(), dest = (t.destination || '').trim();
+  var presetNames = ['\u6771\u4eac\u8fea\u58eb\u5c3c', '\u6211\u7684\u65c5\u7a0b', '\u5bb6\u65cf\u65c5\u904a\u884c'];
+  return presetNames.indexOf(name) !== -1 ||
+    name.indexOf('\u8fea\u58eb\u5c3c') !== -1 || dest.indexOf('\u8fea\u58eb\u5c3c') !== -1;
+}
+function legacyPresetCandidates(s) {
+  if (!s || !Array.isArray(s.trips)) return [];
+  return s.trips.filter(isLegacyPresetCandidate);
+}
+function legacyCleanMessage(cleaned, remaining) {
+  if (!cleaned) return '';
+  return remaining > 0
+    ? '已清除舊版範例預設；你的其他行程與真實紀錄不受影響。'
+    : '已清除舊版範例預設，回到空白開始；你的真實紀錄不受影響。';
+}
+function tripConsistencyWarnings(t) {
+  var warns = [];
+  if (!t || typeof t !== 'object') return warns;
+  var name = (t.name || '').trim(), dest = (t.destination || '').trim();
+  var place = name.match(/迪士尼|東京|日本|大阪|京都|北海道|沖繩|清邁|泰國|曼谷|首爾|韓國|釜山|香港|台北|台灣/);
+  if (place && !dest) warns.push('行程名稱提到「' + place[0] + '」，但目的地空白，請到設定檢查。');
+  var suggested = (typeof suggestCurrencyForDestination === 'function')
+    ? suggestCurrencyForDestination(name + ' ' + dest) : '';
+  var current = t.fx && t.fx.from ? t.fx.from : '';
+  if (suggested && current && suggested !== current) {
+    var names = { JPY: '日圓', THB: '泰銖', KRW: '韓元', HKD: '港幣', TWD: '台幣', USD: '美元', EUR: '歐元' };
+    warns.push('名稱／目的地看起來是' + (names[suggested] || suggested) + '地區，幣種目前是' +
+      (names[current] || current) + '（' + current + '），請檢查是否要改' +
+      (names[suggested] || suggested) + '（' + suggested + '）。不會自動改你的資料。');
+  }
+  return warns;
+}
 function removeLegacyPresetTrips(s) {
   var before = s.trips.length;
   s.trips = s.trips.filter(function (t) { return !isUntouchedLegacyPresetTrip(t); });
@@ -1447,6 +1489,52 @@ function validateOnboardStep(n) {
   }
   return true;
 }
+function renderLegacyAndTripWarnings(onboardingEmpty) {
+  var cand = $('legacyCandidateBanner'), warn = $('tripWarnBanner');
+  if (cand) { cand.className = 'warn-banner'; cand.innerHTML = ''; }
+  if (warn) { warn.className = 'warn-banner'; warn.innerHTML = ''; }
+  if (onboardingEmpty || !state.trips.length) return;
+  var cands = legacyPresetCandidates(state);
+  if (cand && cands.length) {
+    var c = cands[0];
+    cand.innerHTML = '發現舊預設行程「' + escHtml(c.name || '迪士尼') + '」（0 筆消費、0 筆儲值）。' +
+      '這不是回到空白，你的其他行程不受影響。' +
+      '<button type="button" class="btn btn-primary" id="deleteLegacyCandidateBtn">一鍵刪除舊預設行程</button>';
+    cand.className = 'warn-banner show';
+    var btn = $('deleteLegacyCandidateBtn');
+    if (btn) btn.addEventListener('click', function () { confirmDeleteLegacyCandidate(c.id); });
+  }
+  var warns = tripConsistencyWarnings(activeTrip());
+  if (warn && warns.length) {
+    warn.innerHTML = '⚠ 行程資訊不一致：' + warns.map(escHtml).join(' ');
+    warn.className = 'warn-banner show';
+  }
+}
+function confirmDeleteLegacyCandidate(tripId) {
+  var t = getTrip(tripId);
+  if (!t || !isLegacyPresetCandidate(t)) { showToast('這趟行程已有紀錄，不可一鍵刪除'); return; }
+  var syncOn = false;
+  try { syncOn = typeof syncIsEnabled === 'function' && syncIsEnabled(); } catch (e) {}
+  showConfirm('刪除舊預設行程？',
+    '只刪除「' + (t.name || '迪士尼') + '」這一趟（0 筆消費、0 筆儲值）。' +
+    (syncOn ? '同步開啟中：只清這支手機並移除本機同步碼，雲端帳本不受影響，之後可用邀請連結重新加入。'
+            : '其他行程與真實紀錄不受影響。'),
+    '確定刪除舊預設', function () {
+      var cur = getTrip(tripId);
+      if (!cur || !isLegacyPresetCandidate(cur)) { showToast('這趟行程已有紀錄，不可一鍵刪除'); return; }
+      state.trips = state.trips.filter(function (x) { return x.id !== tripId; });
+      if (!state.trips.some(function (x) { return x.id === state.activeTripId; })) {
+        state.activeTripId = state.trips.length ? state.trips[0].id : null;
+      }
+      if (syncOn) {
+        legacyPresetSyncPending = false;
+        try { localStorage.removeItem(SYNC_CONFIG_KEY); localStorage.removeItem(SYNC_META_KEY); } catch (e) {}
+      }
+      save(); renderAll();
+      if (typeof renderSyncUI === 'function') renderSyncUI();
+      showToast(state.trips.length ? '已刪除舊預設行程，其他行程不受影響' : '已刪除舊預設行程，回到空白開始');
+    });
+}
 function renderOnboarding() {
   var empty = !state.trips.length || legacyPresetSyncPending;
   var card = $('onboardingCard');
@@ -1456,6 +1544,7 @@ function renderOnboarding() {
   if (tripRow) tripRow.style.display = empty ? 'none' : '';
   var prompt = $('legacySyncPrompt');
   if (prompt) prompt.style.display = legacyPresetSyncPending ? 'block' : 'none';
+  renderLegacyAndTripWarnings(empty);
   if (!empty) return;
   ['onboardLocalCurrency', 'onboardHomeCurrency'].forEach(function (id) {
     var sel = $(id); if (!sel) return;
@@ -4335,12 +4424,13 @@ bindSyncEvents();
 renderAll();
 renderSyncUI();
 if (legacyPresetCleanedCount) {
+  var __cleanMsg = legacyCleanMessage(legacyPresetCleanedCount, state.trips.length);
   var __cleanNote = $('legacyCleanNote');
-  if (__cleanNote) {
-    __cleanNote.textContent = '已清除舊版範例預設，回到空白開始；你的真實紀錄不受影響。';
+  if (__cleanNote && !state.trips.length) {
+    __cleanNote.textContent = __cleanMsg;
     __cleanNote.style.display = '';
   }
-  showToast('已清除舊版範例預設，回到空白開始');
+  showToast(__cleanMsg);
 }
 if (legacyPresetSyncPending) showToast('偵測到舊版迪士尼預設，請按一鍵清除回到空白開始');
 fetchFxRate(activeTrip()); /* 打開 App 就自動抓最新匯率；抓不到保留上次匯率並提示 */
