@@ -1017,7 +1017,7 @@ async function pushAction(store, key, parsed, action, body) {
       const clean = { endpoint: sub.endpoint, keys: { p256dh: String(sub.keys.p256dh), auth: String(sub.keys.auth) }, hash, at: Date.now() };
       const idx = subs.findIndex(function (x) { return x && x.hash === hash; });
       const __oldSub = idx >= 0 ? subs[idx] : null;
-      if (__oldSub && __oldSub.keys && __oldSub.keys.p256dh === clean.keys.p256dh && __oldSub.keys.auth === clean.keys.auth) return { status: 200, body: { ok: true, configured: !!cfg, subscribed: true, count: subs.length, role } }; /* v9.1 同裝置同金鑰重訂閱無操作,不 bump 版本;金鑰變了照常更新 */
+      if (__oldSub && __oldSub.keys && __oldSub.keys.p256dh === clean.keys.p256dh && __oldSub.keys.auth === clean.keys.auth) return { status: 200, body: { ok: true, configured: !!cfg, subscribed: true, count: subs.length, role } }; /* v9.2 同裝置同金鑰重訂閱無操作,不 bump 版本;金鑰變了照常更新 */
       if (idx >= 0) subs[idx] = clean; else { if (subs.length >= 20) return fail(429, '推播裝置已達上限，請先在舊裝置關閉推播'); subs.push(clean); } /* v8.5 不擠掉他人 */
       const next = Object.assign({}, rec, { version: (Number(rec.version) || 0) + 1, updatedAt: Date.now(), pushSubs: subs });
       fitRecordBytes(next);
@@ -1037,7 +1037,7 @@ async function pushAction(store, key, parsed, action, body) {
       const __beforeSubs = Array.isArray(rec.pushSubs) ? rec.pushSubs : [];
       const subs = __beforeSubs.filter(function(x){return x&&x.hash!==hash;});
       const __removed = subs.length !== __beforeSubs.length; /* v8.8 後台原本有無訂閱誠實回報 */
-      if (!__removed) return { status: 200, body: { ok: true, unsubscribed: true, removed: false, count: subs.length, role } }; /* v9.1 無此訂閱的退訂是無操作,不 bump 版本害全團重拉帳本 */
+      if (!__removed) return { status: 200, body: { ok: true, unsubscribed: true, removed: false, count: subs.length, role } }; /* v9.2 無此訂閱的退訂是無操作,不 bump 版本害全團重拉帳本 */
       const next = Object.assign({}, rec, { version: (Number(rec.version)||0)+1, updatedAt: Date.now(), pushSubs: subs });
       fitRecordBytes(next);
       if (await store.cas(key, rec.version, JSON.stringify(next))) return { status: 200, body: { ok: true, unsubscribed: true, removed: __removed, count: subs.length, role } }; /* v8.8 */
@@ -1045,15 +1045,15 @@ async function pushAction(store, key, parsed, action, body) {
     return fail(409, '同步衝突，請再試一次關閉推播');
   }
   /* pushNotify v8.5 每房每日30則+10秒冷卻,平行送出,失效訂閱清除 */
-  if (!cfg) return { status: 200, body: { ok: true, configured: false, sent: 0, note: '推播後台尚未設定，未送出' } };
+  if (!cfg) return { status: 200, body: { ok: true, configured: false, sent: 0, retryAfterSec: 3600, note: '推播後台尚未設定，未送出' } }; /* v9.2 未設定一小時後再試,不燒待辦上限 */
   const subsAll = Array.isArray(record.pushSubs) ? record.pushSubs : [];
   const __excl = (body && typeof body.excludeEndpoint === 'string' && body.excludeEndpoint.length <= 2000 && validPushEndpoint(body.excludeEndpoint)) ? sha256Hex(body.excludeEndpoint) : null; /* v8.9 記帳者自己裝置不收自己推播,endpoint有界且只認推播服務網域 */
   const subs0 = __excl ? subsAll.filter(function (x) { return x && x.hash !== __excl; }) : subsAll;
-  if (!subs0.length) return { status: 200, body: { ok: true, configured: true, sent: 0, excludedSelf: !!(__excl && subsAll.length) } }; /* v8.9 只剩自己時不耗配額/冷卻 */
+  if (!subs0.length) return { status: 200, body: { ok: true, configured: true, sent: 0, excludedSelf: !!(__excl && subsAll.length), noRecipients: !subsAll.length } }; /* v9.2 無任何訂閱是終局,前端待辦不空轉;只剩自己不耗配額/冷卻 */
   const today = new Date().toISOString().slice(0,10); const nowMs = Date.now();
   const quota = (record.pushQuota && record.pushQuota.day === today) ? record.pushQuota : { day: today, count: 0, lastAt: 0 };
-  if (quota.count >= 30) return { status: 200, body: { ok: true, configured: true, sent: 0, quotaExceeded: true, note: '今日推播已達上限30則' } };
-  if (nowMs - (Number(quota.lastAt)||0) < 10000) return { status: 200, body: { ok: true, configured: true, sent: 0, cooldown: true, note: '推播冷卻中，合併不洗版' } };
+  if (quota.count >= 30) return { status: 200, body: { ok: true, configured: true, sent: 0, quotaExceeded: true, retryAfterSec: Math.max(60, Math.ceil((Date.parse(today + 'T00:00:00Z') + 86400000 - nowMs) / 1000)), note: '今日推播已達上限30則' } }; /* v9.2 告訴前端等跨日補推,不燒重試上限 */
+  if (nowMs - (Number(quota.lastAt)||0) < 10000) return { status: 200, body: { ok: true, configured: true, sent: 0, cooldown: true, retryAfterSec: Math.max(1, Math.ceil((10000 - (nowMs - (Number(quota.lastAt)||0))) / 1000)), note: '推播冷卻中，合併不洗版' } }; /* v9.2 冷卻等待秒數誠實給前端 */
   let webpush;
   try { webpush = require('web-push'); } catch (e) { return { status: 200, body: { ok: true, configured: false, sent: 0, note: '推播元件未安裝' } }; }
   let claimed = null;
@@ -1062,7 +1062,7 @@ async function pushAction(store, key, parsed, action, body) {
     if (cur.error) return cur.error;
     const rec = cur.record;
     const q = (rec.pushQuota && rec.pushQuota.day === today) ? rec.pushQuota : { day: today, count: 0, lastAt: 0 };
-    if (q.count >= 30 || nowMs - (Number(q.lastAt)||0) < 10000) return { status: 200, body: { ok: true, configured: true, sent: 0, cooldown: true } };
+    if (q.count >= 30) return { status: 200, body: { ok: true, configured: true, sent: 0, quotaExceeded: true, retryAfterSec: Math.max(60, Math.ceil((Date.parse(today + 'T00:00:00Z') + 86400000 - nowMs) / 1000)) } }; if (nowMs - (Number(q.lastAt)||0) < 10000) return { status: 200, body: { ok: true, configured: true, sent: 0, cooldown: true, retryAfterSec: Math.max(1, Math.ceil((10000 - (nowMs - (Number(q.lastAt)||0))) / 1000)) } }; /* v9.2 併發下配額/冷卻也給等待秒數 */
     const next = Object.assign({}, rec, { version: (Number(rec.version)||0)+1, updatedAt: nowMs, pushQuota: { day: today, count: q.count+1, lastAt: nowMs } });
     fitRecordBytes(next);
     if (await store.cas(key, rec.version, JSON.stringify(next))) claimed = next;
@@ -1077,17 +1077,13 @@ async function pushAction(store, key, parsed, action, body) {
   }));
   const sent = results.filter(function(r){return r.ok;}).length;
   const dead = results.filter(function(r){return r.status===404||r.status===410;}).map(function(r){return r.sub.hash;});
-  if (dead.length) {
-    try { const cur = await loadRoom(store, key, parsed.secret);
-      if (!cur.error) { const rec=cur.record; const next=Object.assign({},rec,{version:(Number(rec.version)||0)+1,updatedAt:Date.now(),pushSubs:(rec.pushSubs||[]).filter(function(x){return dead.indexOf(x.hash)===-1;})});
-        fitRecordBytes(next); await store.cas(key, rec.version, JSON.stringify(next)); }
-    } catch(e){}
-  }
-  if (sent === 0 && results.length > 0) { /* v9.1 全數送失敗不耗每日配額與冷卻,前端待辦可補推;只退自己 claim 的那一格 */
+  if (dead.length || (sent === 0 && results.length > 0)) { /* v9.2 失效清理+全失敗退配額合併一次寫入,只 bump 一次版本不害全團重拉兩次;只退自己 claim 的那一格 */
     try { const cur = await loadRoom(store, key, parsed.secret);
       if (!cur.error) { const rec = cur.record; const q = rec.pushQuota;
-        if (q && q.day === today && q.lastAt === nowMs && q.count > 0) { const next = Object.assign({}, rec, { version: (Number(rec.version)||0)+1, updatedAt: Date.now(), pushQuota: { day: today, count: q.count-1, lastAt: 0 } });
-          fitRecordBytes(next); await store.cas(key, rec.version, JSON.stringify(next)); } }
+        const next = Object.assign({}, rec, { version: (Number(rec.version)||0)+1, updatedAt: Date.now() });
+        if (dead.length) next.pushSubs = (rec.pushSubs||[]).filter(function(x){return dead.indexOf(x.hash)===-1;});
+        if (sent === 0 && results.length > 0 && q && q.day === today && q.lastAt === nowMs && q.count > 0) next.pushQuota = { day: today, count: q.count-1, lastAt: 0 };
+        fitRecordBytes(next); await store.cas(key, rec.version, JSON.stringify(next)); }
     } catch(e){}
   }
   return { status: 200, body: { ok: true, configured: true, sent, failed: results.length - sent } }; /* v9.0 推播成敗誠實回報 */
