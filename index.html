@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="description" content="旅遊分帳：多人記帳、公款、結算與邀請同步，簡單好用。">
-<meta name="theme-color" content="#4A3226">
+<meta name="theme-color" content="#2E3B34">
 <title>旅遊分帳</title>
 <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
 <style>
@@ -258,6 +258,72 @@ select,input,textarea{min-height:48px;}
 .app{padding-bottom:calc(96px + env(safe-area-inset-bottom));}
 #toast{bottom:calc(24px + env(safe-area-inset-bottom));max-width:calc(100vw - 24px);text-align:center;}
 @media (prefers-reduced-motion: reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important;}}
+
+/* v5.8 設計系統：KAVIDA 安靜灰綠、暖色只准一處、小字雜誌感、大量留白 */
+:root{--cream:#F2F3EF;--teak:#2E3B34;--terra:#B45A32;--gold:#8A9B8E;--card:#FCFCF9;--line:#DDE1D8;--muted:#6E7A70;--ink:#232B26;--green:#3E6B4F;--red:#A63A32;--soft:#E9ECE5;--radius:18px;--radius-sm:12px;--shadow:0 1px 2px rgba(35,43,38,.05),0 8px 24px rgba(35,43,38,.04);}
+html[data-theme="japan"]{--cream:#F3F1F0;--teak:#3A3F4A;--terra:#A85D6B;--gold:#9AA3AD;--card:#FCFBFA;--line:#E0DDDA;--muted:#767B82;--ink:#2B2E33;--soft:#ECE9E7;}
+html[data-theme="thailand"]{--cream:#F4F2EC;--teak:#3D3A2E;--terra:#A8663A;--gold:#9C9A86;--card:#FCFBF7;--line:#E2DED2;--muted:#7A7666;--ink:#2E2C24;--soft:#EDEAE0;}
+html[data-theme="korea"]{--cream:#EFF2F3;--teak:#33424D;--terra:#5F7E94;--gold:#93A5AE;--card:#FBFCFC;--line:#D9E1E4;--muted:#6E7E88;--ink:#26323A;--soft:#E6ECEE;}
+html[data-theme="taiwan"]{--cream:#F0F3EF;--teak:#2E4236;--terra:#4E7A5C;--gold:#8FA396;--card:#FCFCFA;--line:#DAE2DA;--muted:#6C7D70;--ink:#243028;--soft:#E7EEE8;}
+html[data-theme="europe"]{--cream:#EFF0F2;--teak:#31363F;--terra:#66738C;--gold:#9AA1AD;--card:#FCFCFD;--line:#DBDEE4;--muted:#707684;--ink:#272C34;--soft:#E8EAEE;}
+body{font-size:15px;letter-spacing:.01em;-webkit-font-smoothing:antialiased;}
+.app{max-width:600px;padding-left:16px;padding-right:16px;}
+header.app-head{margin:0 -16px 16px;padding:26px 20px 18px;border-radius:0 0 24px 24px;background:var(--teak);}
+.head-top h1{font-size:1.32rem;font-weight:800;letter-spacing:.08em;}
+header.app-head p{font-size:.8rem;opacity:.78;}
+.card{border-radius:var(--radius);box-shadow:var(--shadow);padding:20px;margin-bottom:14px;}
+.card h2{font-size:1.02rem;letter-spacing:.04em;margin-bottom:4px;}
+.card .sub{font-size:.82rem;line-height:1.6;}
+.btn{border-radius:var(--radius-sm);font-weight:700;letter-spacing:.02em;transition:filter .15s ease,background-color .15s ease,border-color .15s ease;}
+.btn-primary{background:var(--terra);}
+.btn-teak{background:var(--teak);}
+.btn-gold{background:var(--teak);}
+.btn-ghost{background:transparent;}
+.tab-btn{border-radius:999px;background:transparent;font-size:.9rem;transition:background-color .18s ease,color .18s ease;}
+.tab-btn.active{background:var(--teak);}
+.tabs{background:var(--cream);}
+select,input,textarea{border-radius:var(--radius-sm);border-width:1px;background:var(--card);scroll-margin-bottom:180px;scroll-margin-top:90px;}
+label{font-size:.82rem;letter-spacing:.03em;}
+.kpi{background:var(--soft);border-radius:14px;padding:14px;}
+.kpi .k-value,.exp-amt .thb,table.settle td,.transfer b,.day-head .sub-total{font-variant-numeric:tabular-nums lining-nums;}
+.exp-card{border-radius:14px;box-shadow:none;content-visibility:auto;contain-intrinsic-size:auto 92px;}
+.tag{background:var(--soft);font-weight:600;}
+.tag.pool{background:var(--soft);color:var(--terra);}
+.onboard-step-dot.on{background:var(--teak);}
+.radio-pill.on{border-color:var(--teak);background:var(--soft);color:var(--teak);}
+.chip.on{background:var(--teak);}
+.quick-amt{background:transparent;font-weight:700;}
+.legacy-home-card{border-color:var(--gold);}
+.legacy-kicker{margin:0 0 6px;font-size:.75rem;font-weight:800;letter-spacing:.14em;color:var(--muted);}
+.legacy-actions{margin-top:14px;}
+@media (max-width:480px){.legacy-actions{flex-direction:column;}.card{padding:18px;}.app{padding-left:12px;padding-right:12px;}header.app-head{margin:0 -12px 14px;}}
+/* 順暢：切頁/收合過渡、捲動、鍵盤不擋、儲存回饋 */
+html{scroll-behavior:smooth;}
+.tab-panel.active{animation:panelIn .18s ease;}
+@keyframes panelIn{from{opacity:0;transform:translateY(4px);}to{opacity:1;transform:none;}}
+details.adv-details>summary{transition:background-color .15s ease;}
+.day-head{transition:color .15s ease;}
+#toast{transition:opacity .2s ease,transform .2s ease;}
+@media (prefers-color-scheme: dark){
+  :root{--cream:#171B18;--teak:#C9D4CB;--terra:#D08A63;--gold:#8FA396;--card:#20261F;--line:#39423B;--muted:#A7B3A9;--ink:#E8ECE8;--soft:#2A322B;--shadow:none;}
+  html[data-theme]{--cream:#171B18;--card:#20261F;--line:#39423B;--muted:#A7B3A9;--ink:#E8ECE8;--soft:#2A322B;}
+  header.app-head{background:#232B26;color:#E8ECE8;}
+  .tab-btn.active,.btn-teak,.btn-gold,.chip.on,.onboard-step-dot.on{background:#3E5648;color:#F2F5F2;border-color:#3E5648;}
+  select,input,textarea,.exp-card,.modal{background:#252C26;color:var(--ink);}
+  .btn-ghost,.edit-btn,.del-btn,.chip,.radio-pill{background:transparent;color:var(--ink);}
+  .warn-banner{background:#33291F;color:#E8C9A8;border-color:#5A4632;}
+  #inAppNotice{background:#22352A;color:#BFE3CC;border-color:#3E6B4F;}
+  .tabs{background:var(--cream);}
+}
+@media (prefers-reduced-motion: reduce){html{scroll-behavior:auto;}.tab-panel.active{animation:none;}}
+
+/* v5.8 即時偵錯：欄位下方白話警示，正確自動消失 */
+.field-hint{display:none;margin-top:8px;padding:9px 12px;border-radius:10px;background:#FBF1E4;color:#7A4A12;border:1px solid #EAD9BE;font-size:.85rem;font-weight:700;line-height:1.5;}
+.field-hint.show{display:block;}
+.field-hint.hard{background:#F9E9E7;color:#8C2F28;border-color:#E4C0BC;}
+input.field-error,select.field-error{border-color:var(--red)!important;}
+button:disabled{opacity:.45;}
+@media (prefers-color-scheme: dark){.field-hint{background:#33291F;color:#E8C9A8;border-color:#5A4632;}.field-hint.hard{background:#3A2422;color:#F0B8B2;border-color:#6B3A36;}}
 </style>
 </head>
 <body>
@@ -291,6 +357,15 @@ select,input,textarea{min-height:48px;}
   </header>
 
   <div id="inAppNotice" role="status" aria-live="polite"></div>
+  <section class="card legacy-home-card" id="legacyHomeCard" style="display:none;" aria-live="polite">
+    <p class="legacy-kicker">舊資料提醒</p>
+    <h2>這是這台裝置以前留下的舊資料，不是新預設</h2>
+    <p class="sub" id="legacyHomeText"></p>
+    <div class="row legacy-actions">
+      <button type="button" class="btn btn-primary" id="legacyHomeClearBtn">一鍵清除，回到空白</button>
+      <button type="button" class="btn btn-ghost" id="legacyHomeKeepBtn">保留，繼續使用</button>
+    </div>
+  </section>
   <section class="card" id="onboardingCard" style="display:none;">
     <h2>建立第一趟旅程</h2>
     <p class="sub">三步完成，之後都能修改。</p>
@@ -307,11 +382,11 @@ select,input,textarea{min-height:48px;}
       <div><label for="onboardEnd">結束日期</label><input type="date" id="onboardEnd"></div>
     </div>
     </div>
-    <div data-onboard-step="2" style="display:none;">
+    <div class="field-hint" id="onboardDateHint" role="status" aria-live="polite"></div><div data-onboard-step="2" style="display:none;">
     <label for="onboardMembers">成員 <span class="hint">用逗號分開，例如：阿明, 小華</span></label>
     <input type="text" id="onboardMembers" maxlength="200" placeholder="輸入同行成員姓名">
     </div>
-    <div data-onboard-step="3" style="display:none;">
+    <div class="field-hint" id="onboardMemberHint" role="status" aria-live="polite"></div><div data-onboard-step="3" style="display:none;">
     <div class="row stack-sm">
       <div><label for="onboardLocalCurrency">當地幣種</label><select id="onboardLocalCurrency"></select></div>
       <div><label for="onboardHomeCurrency">回家幣種</label><select id="onboardHomeCurrency"></select></div>
@@ -328,12 +403,11 @@ select,input,textarea{min-height:48px;}
     <p class="sub" style="margin-top:10px;">有邀請連結？點連結加入即可，不用建立。</p>
     <p class="sub" id="legacyCleanNote" style="display:none;margin-top:10px;"></p>
     <div id="legacySyncPrompt" style="display:none;margin-top:12px;">
-      <p class="sub">這支手機還留著舊版內建的迪士尼預設行程（0 筆消費、0 筆儲值）。同步開啟中，不會默默刪除雲端；按下面只清這支手機的預設並移除本機同步碼，雲端帳本不受影響，之後可用邀請連結重新加入。</p>
-      <button type="button" class="btn btn-primary" id="clearLegacyPresetBtn">一鍵清除舊預設，空白開始</button>
+      <p class="sub">同步開啟中，不會默默刪除雲端。請用上方卡片選擇清除或保留；清除只清這台裝置並移除本機同步碼，雲端帳本不受影響，之後可用邀請連結重新加入。</p>
+      <button type="button" class="btn btn-ghost" id="clearLegacyPresetBtn">一鍵清除舊預設，空白開始</button>
     </div>
   </section>
 
-  <div class="warn-banner" id="legacyCandidateBanner" role="status"></div>
   <div class="warn-banner" id="tripWarnBanner" role="status"></div>
   <nav class="tabs" aria-label="功能分頁">
     <button type="button" class="tab-btn active" data-tab="ledger">記帳</button>
@@ -363,7 +437,7 @@ select,input,textarea{min-height:48px;}
           <div><label for="expDate">日期</label><input type="date" id="expDate" required></div>
           <div><label for="expAmount" id="expAmountLabel">金額（泰銖 ฿）</label><input type="number" id="expAmount" min="0" step="0.01" inputmode="decimal" enterkeyhint="done" placeholder="例如 300" required></div>
         </div>
-        <div class="small" id="expTwdHint" style="margin-top:6px;">≈ NT$0</div>
+        <div class="field-hint" id="expDateHint" role="status" aria-live="polite"></div><div class="field-hint" id="expAmountHint" role="status" aria-live="polite"></div><div class="small" id="expTwdHint" style="margin-top:6px;">≈ NT$0</div>
         <div class="quick-amt-row" aria-label="快速金額">
           <button type="button" class="quick-amt" data-quick-amt="100">+100</button>
           <button type="button" class="quick-amt" data-quick-amt="500">+500</button>
@@ -487,7 +561,7 @@ select,input,textarea{min-height:48px;}
         </div>
         <label for="topupAmount" id="topupAmountLabel">儲值金額（泰銖 ฿）</label>
         <input type="number" id="topupAmount" min="0" step="0.01" inputmode="decimal" enterkeyhint="done" placeholder="例如 1000" required>
-        <label for="topupNote">備註 <span class="hint">可不填</span></label>
+        <div class="field-hint" id="topupDateHint" role="status" aria-live="polite"></div><div class="field-hint" id="topupAmountHint" role="status" aria-live="polite"></div><label for="topupNote">備註 <span class="hint">可不填</span></label>
         <input type="text" id="topupNote" maxlength="60" placeholder="例如：出發前先收公款">
         <div style="height:14px;"></div>
         <button type="submit" class="btn btn-primary" id="topupSubmitBtn">加入公款</button>
@@ -510,7 +584,7 @@ select,input,textarea{min-height:48px;}
       <label for="budgetTotalInput" id="budgetTotalLabel">總預算（泰銖 ฿）<span class="hint">留空或 0 表示不設</span></label>
       <input type="number" id="budgetTotalInput" min="0" step="1" inputmode="decimal" placeholder="例如 30000">
       <div style="height:12px;"></div>
-      <button type="button" class="btn btn-primary" id="saveBudgetBtn">儲存預算</button>
+      <div class="field-hint" id="budgetHint" role="status" aria-live="polite"></div><button type="button" class="btn btn-primary" id="saveBudgetBtn">儲存預算</button>
       <div id="budgetTotalSummary" style="margin-top:12px;"></div>
     </div>
     <div class="card">
@@ -525,7 +599,7 @@ select,input,textarea{min-height:48px;}
   <!-- ============ 設定 ============ -->
   <section class="tab-panel" id="tab-settings">
     <p class="settings-lead">常用設定在這裡，進階功能收在最下方。</p>
-    <p class="sub" id="appVersionNote" style="text-align:right;margin:0 4px 8px;">旅遊分帳 v5.7</p>
+    <p class="sub" id="appVersionNote" style="text-align:right;margin:0 4px 8px;">旅遊分帳 v5.8</p>
     <div class="card">
       <h2>行程</h2>
       <label for="tripNameInput">行程名稱</label>
@@ -534,9 +608,9 @@ select,input,textarea{min-height:48px;}
         <div><label for="tripStartInput">開始日期</label><input type="date" id="tripStartInput"></div>
         <div><label for="tripEndInput">結束日期</label><input type="date" id="tripEndInput"></div>
       </div>
-      <label for="tripDestinationInput">目的地</label>
+      <div class="field-hint" id="tripDateHint" role="status" aria-live="polite"></div><label for="tripDestinationInput">目的地</label>
       <input type="text" id="tripDestinationInput" maxlength="40" placeholder="例如：首爾、清邁、沖繩" list="destinationList">
-      <datalist id="destinationList"></datalist>
+      <datalist id="destinationList"></datalist><div class="field-hint" id="tripDestHint" role="status" aria-live="polite"></div>
       <div class="row" style="margin-top:10px;">
         <button type="button" class="btn btn-primary" id="saveDestinationBtn">儲存行程</button>
       </div>
@@ -570,6 +644,7 @@ select,input,textarea{min-height:48px;}
         <input type="text" id="memberNameInput" maxlength="20" placeholder="例如：阿明">
         <button type="button" class="btn btn-teak" id="addMemberBtn" style="flex:0 0 110px;">新增成員</button>
       </div>
+      <div class="field-hint" id="memberHint" role="status" aria-live="polite"></div>
     </div>
 
     <details class="adv-details fx-details" id="fxDetails"><summary>幣種與匯率 <span class="adv-hint">點一下展開</span><span class="adv-state" id="fxSummaryState"></span></summary>
@@ -721,7 +796,7 @@ select,input,textarea{min-height:48px;}
 </details>
   </section>
   <footer class="app-footer">
-    <a href="https://kavida-studio.vercel.app/" target="_blank" rel="noopener noreferrer">旅遊分帳 · Developed by KAVIDA</a> <span>v5.7</span>
+    <a href="https://kavida-studio.vercel.app/" target="_blank" rel="noopener noreferrer">旅遊分帳 · Developed by KAVIDA</a> <span>v5.8</span>
   </footer>
 </div>
 
@@ -1123,6 +1198,29 @@ function legacyPresetCandidates(s) {
   if (!s || !Array.isArray(s.trips)) return [];
   return s.trips.filter(isLegacyPresetCandidate);
 }
+/* v5.8：舊資料二選一。保留選擇記在本機，不再每次打開都問；有真實紀錄永不提示清除。 */
+var LEGACY_KEEP_KEY = 'family-ledger-legacy-keep-v1';
+function legacyKeepIds() {
+  try { var v = JSON.parse(localStorage.getItem(LEGACY_KEEP_KEY) || '[]'); return Array.isArray(v) ? v : []; }
+  catch (e) { return []; }
+}
+function legacyHomeCandidates(s) {
+  var keep = legacyKeepIds();
+  return legacyPresetCandidates(s).filter(function (t) { return keep.indexOf(t.id) === -1; });
+}
+function markLegacyKept(tripId) {
+  try {
+    var keep = legacyKeepIds();
+    if (keep.indexOf(tripId) === -1) keep.push(tripId);
+    localStorage.setItem(LEGACY_KEEP_KEY, JSON.stringify(keep.slice(-20)));
+  } catch (e) {}
+}
+function legacyHomeMessage(t, syncOn, otherTrips) {
+  return '「' + (t.name || '迪士尼') + '」是以前版本留在這台裝置的行程（0 筆消費、0 筆儲值）。' +
+    '新使用者第一次打開是空白三步引導，不會自動出現行程。' +
+    (otherTrips > 0 ? '你的其他行程與真實紀錄不受影響。' : '') +
+    (syncOn ? '同步開啟中，清除只清這台裝置，雲端帳本不受影響。' : '清除後回到空白，重新建立你的旅程。');
+}
 function legacyCleanMessage(cleaned, remaining) {
   if (!cleaned) return '';
   return remaining > 0
@@ -1498,26 +1596,151 @@ function validateOnboardStep(n) {
   }
   return true;
 }
-function renderLegacyAndTripWarnings(onboardingEmpty) {
-  var cand = $('legacyCandidateBanner'), warn = $('tripWarnBanner');
-  if (cand) { cand.className = 'warn-banner'; cand.innerHTML = ''; }
-  if (warn) { warn.className = 'warn-banner'; warn.innerHTML = ''; }
-  if (onboardingEmpty || !state.trips.length) return;
-  var cands = legacyPresetCandidates(state);
-  if (cand && cands.length) {
-    var c = cands[0];
-    cand.innerHTML = '發現舊預設行程「' + escHtml(c.name || '迪士尼') + '」（0 筆消費、0 筆儲值）。' +
-      '這不是回到空白，你的其他行程不受影響。' +
-      '<button type="button" class="btn btn-primary" id="deleteLegacyCandidateBtn">一鍵刪除舊預設行程</button>';
-    cand.className = 'warn-banner show';
-    var btn = $('deleteLegacyCandidateBtn');
-    if (btn) btn.addEventListener('click', function () { confirmDeleteLegacyCandidate(c.id); });
+
+/* v5.8 即時偵錯：選定/輸入當下檢查，不等儲存。hard=擋儲存，warn=提醒但可確認儲存。 */
+function instantDateRangeCheck(start, end) {
+  if (start && end && end < start) return { level: 'hard', msg: '結束日 ' + end + ' 早於開始日 ' + start + '，日期前後矛盾，請改好再儲存。' };
+  return null;
+}
+function instantOutsideCheck(dateStr, trip, label) {
+  if (dateStr && trip && trip.startDate && trip.endDate && (dateStr < trip.startDate || dateStr > trip.endDate)) {
+    return { level: 'warn', msg: label + '日期 ' + dateStr + ' 不在行程期間 ' + trip.startDate + ' ～ ' + trip.endDate + ' 內。提前訂票訂房是正常的；打錯日期請現在改。' };
   }
+  return null;
+}
+function instantAmountCheck(raw, label, homeValue) {
+  if (raw === '' || raw === null || raw === undefined) return null;
+  var v = Number(raw);
+  if (isNaN(v) || v <= 0) return { level: 'hard', msg: label + '金額要大於 0，現在是 ' + raw + '，請改好再儲存。' };
+  if (homeValue !== undefined && Math.abs(homeValue) >= 200000) return { level: 'warn', msg: label + '金額特別大，請確認沒有多打一個 0。' };
+  return null;
+}
+function instantMemberCheck(name, members) {
+  var n = (name || '').trim();
+  if (!n) return null;
+  if (n === '公款' || n === '公款錢包') return { level: 'hard', msg: '「' + n + '」會跟公款錢包混淆，請換一個名字。' };
+  if ((members || []).some(function (m) { return m.name === n; })) return { level: 'hard', msg: '已經有成員「' + n + '」了，重名會讓結算混淆，請換一個名字。' };
+  return null;
+}
+function instantBudgetCheck(totalRaw, catValues) {
+  var total = Number(totalRaw) || 0;
+  if (total < 0 || (catValues || []).some(function (v) { return Number(v) < 0; })) {
+    return { level: 'hard', msg: '預算不能是負數，請改好再儲存。' };
+  }
+  var sum = 0; (catValues || []).forEach(function (v) { sum += Math.round(Number(v) || 0); });
+  total = Math.round(total);
+  if (total > 0 && sum > 0 && sum !== total) {
+    return { level: 'warn', msg: '分類預算合計 ' + sum + '，總預算 ' + total + '，差額 ' + Math.abs(sum - total) + '（分類比總預算' + (sum > total ? '多' : '少') + '）。改好兩邊才一致。' };
+  }
+  return null;
+}
+function instantCurrencyCheck(destText, currentCode) {
+  var suggested = (typeof suggestCurrencyForDestination === 'function') ? suggestCurrencyForDestination(destText || '') : '';
+  if (suggested && currentCode && suggested !== currentCode) {
+    return { level: 'warn', msg: '目的地看起來是 ' + suggested + ' 地區，幣種目前是 ' + currentCode + '，請檢查是否要改。不會自動改你的資料。' };
+  }
+  return null;
+}
+function setFieldHint(id, check, fieldIds) {
+  var el = $(id);
+  if (el) {
+    el.textContent = check ? ('⚠ ' + check.msg) : '';
+    el.className = 'field-hint' + (check ? ' show' + (check.level === 'hard' ? ' hard' : '') : '');
+  }
+  (fieldIds || []).forEach(function (fid) {
+    var f = $(fid);
+    if (f) f.classList.toggle('field-error', !!(check && check.level === 'hard'));
+  });
+  return check;
+}
+function validateInstant() {
+  try {
+    var trip = state.trips.length ? activeTrip() : null;
+    var tripDate = setFieldHint('tripDateHint',
+      instantDateRangeCheck($('tripStartInput') && $('tripStartInput').value, $('tripEndInput') && $('tripEndInput').value),
+      ['tripStartInput', 'tripEndInput']);
+    var saveTrip = $('saveDestinationBtn');
+    if (saveTrip) saveTrip.disabled = !!(tripDate && tripDate.level === 'hard');
+    var destText = (($('tripNameInput') && $('tripNameInput').value) || '') + ' ' + (($('tripDestinationInput') && $('tripDestinationInput').value) || '');
+    var curSel = $('localCurrencySelect');
+    setFieldHint('tripDestHint', instantCurrencyCheck(destText, curSel && curSel.value), []);
+    var expDate = setFieldHint('expDateHint',
+      instantOutsideCheck($('expDate') && $('expDate').value, trip, '消費'), ['expDate']);
+    var expAmtRaw = $('expAmount') ? $('expAmount').value : '';
+    var expAmt = setFieldHint('expAmountHint',
+      instantAmountCheck(expAmtRaw, '消費', expAmtRaw === '' ? 0 : thbToTwd(Number(expAmtRaw) || 0)), ['expAmount']);
+    var saveExp = $('saveExpenseBtn');
+    if (saveExp) saveExp.disabled = !!(expAmt && expAmt.level === 'hard');
+    if (typeof updatePoolWarn === 'function' && trip) updatePoolWarn();
+    var topDate = setFieldHint('topupDateHint',
+      instantOutsideCheck($('topupDate') && $('topupDate').value, trip, '儲值'), ['topupDate']);
+    var topAmtRaw = $('topupAmount') ? $('topupAmount').value : '';
+    var topAmt = setFieldHint('topupAmountHint',
+      instantAmountCheck(topAmtRaw, '儲值', topAmtRaw === '' ? 0 : thbToTwd(Number(topAmtRaw) || 0)), ['topupAmount']);
+    var topBtn = $('topupSubmitBtn');
+    if (topBtn) topBtn.disabled = !!(topAmt && topAmt.level === 'hard');
+    var mem = setFieldHint('memberHint',
+      instantMemberCheck($('memberNameInput') && $('memberNameInput').value, trip ? trip.members : []), ['memberNameInput']);
+    var addMem = $('addMemberBtn');
+    if (addMem) addMem.disabled = !!(mem && mem.level === 'hard');
+    var catVals = [];
+    document.querySelectorAll('#budgetCategoryBox input[data-cat]').forEach(function (inp) { catVals.push(inp.value); });
+    var bud = setFieldHint('budgetHint',
+      instantBudgetCheck($('budgetTotalInput') && $('budgetTotalInput').value, catVals), ['budgetTotalInput']);
+    ['saveBudgetBtn', 'saveBudgetBtn2'].forEach(function (id) {
+      var b = $(id); if (b) b.disabled = !!(bud && bud.level === 'hard');
+    });
+    var obDate = setFieldHint('onboardDateHint',
+      instantDateRangeCheck($('onboardStart') && $('onboardStart').value, $('onboardEnd') && $('onboardEnd').value),
+      ['onboardStart', 'onboardEnd']);
+    var obNames = (($('onboardMembers') && $('onboardMembers').value) || '').split(/[,，、\n]/).map(function (x) { return x.trim(); }).filter(Boolean);
+    var dup = obNames.filter(function (n, i) { return obNames.indexOf(n) !== i; })[0];
+    setFieldHint('onboardMemberHint',
+      dup ? { level: 'hard', msg: '成員「' + dup + '」重複了，請刪掉一個。' } : null, ['onboardMembers']);
+    return { tripDate: tripDate, expDate: expDate, expAmt: expAmt, topAmt: topAmt, mem: mem, bud: bud, obDate: obDate };
+  } catch (e) { return null; }
+}
+function renderLegacyAndTripWarnings(onboardingEmpty) {
+  var warn = $('tripWarnBanner');
+  if (warn) { warn.className = 'warn-banner'; warn.innerHTML = ''; }
+  var card = $('legacyHomeCard');
+  var cands = state.trips.length ? legacyHomeCandidates(state) : [];
+  /* 同步待確認時即使曾按保留也要再選一次，避免默默拉雲端 */
+  if (legacyPresetSyncPending && state.trips.length && !cands.length) cands = legacyPresetCandidates(state);
+  if (card) {
+    if (cands.length) {
+      var c = cands[0];
+      var syncOn = false;
+      try { syncOn = typeof syncIsEnabled === 'function' && syncIsEnabled(); } catch (e) {}
+      var txt = $('legacyHomeText');
+      if (txt) txt.textContent = legacyHomeMessage(c, syncOn, state.trips.length - 1);
+      card.style.display = 'block';
+      card.dataset.tripId = c.id;
+    } else {
+      card.style.display = 'none';
+      delete card.dataset.tripId;
+    }
+  }
+  if (onboardingEmpty || !state.trips.length) return;
   var warns = tripConsistencyWarnings(activeTrip());
   if (warn && warns.length) {
     warn.innerHTML = '⚠ 行程資訊不一致：' + warns.map(escHtml).join(' ');
     warn.className = 'warn-banner show';
   }
+}
+function keepLegacyCandidate() {
+  var card = $('legacyHomeCard');
+  var tripId = card && card.dataset.tripId;
+  if (tripId) markLegacyKept(tripId);
+  if (legacyPresetSyncPending) {
+    legacyPresetSyncPending = false;
+    renderAll();
+    if (typeof handleInviteLink === 'function' && !handleInviteLink() &&
+        typeof initSyncOnOpen === 'function') initSyncOnOpen();
+  } else {
+    renderAll();
+  }
+  showToast('已保留這趟行程，繼續使用；之後不再提醒');
 }
 function confirmDeleteLegacyCandidate(tripId) {
   var t = getTrip(tripId);
@@ -4029,7 +4252,9 @@ function bindEvents() {
   });
   document.addEventListener('input', function (e) {
     if (e.target && e.target.classList && e.target.classList.contains('custom-split-input')) updateCustomHint();
+    validateInstant();
   });
+  document.addEventListener('change', function () { validateInstant(); });
   /* CNX-FIX2-B6：點開任何下拉選單時立即清掉 toast，toast 絕不遮住選單。 */
   document.addEventListener('mousedown', function (e) {
     if (e.target && e.target.tagName === 'SELECT') hideToast();
@@ -4374,6 +4599,7 @@ function bindEvents() {
           localStorage.removeItem(STORAGE_KEY);
           localStorage.removeItem(SYNC_CONFIG_KEY);
           localStorage.removeItem(SYNC_META_KEY);
+          localStorage.removeItem(LEGACY_KEEP_KEY);
         } catch (e) {}
         state = emptyState();
         save(); renderAll();
@@ -4382,6 +4608,14 @@ function bindEvents() {
       });
     });
   });
+  var __legacyClear = $('legacyHomeClearBtn');
+  if (__legacyClear) __legacyClear.addEventListener('click', function () {
+    var card = $('legacyHomeCard');
+    var tripId = card && card.dataset.tripId;
+    if (tripId) confirmDeleteLegacyCandidate(tripId);
+  });
+  var __legacyKeep = $('legacyHomeKeepBtn');
+  if (__legacyKeep) __legacyKeep.addEventListener('click', keepLegacyCandidate);
   var __legacyBtn = $('clearLegacyPresetBtn');
   if (__legacyBtn) __legacyBtn.addEventListener('click', function () {
     showConfirm('清除舊預設，空白開始？', '只清除這支手機的舊版迪士尼預設行程（0 筆消費、0 筆儲值），並移除本機同步碼。雲端帳本不受影響，不會同步刪除團員資料；之後可用邀請連結重新加入。', '一鍵清除舊預設', function () {
@@ -4444,7 +4678,7 @@ if (legacyPresetCleanedCount) {
   }
   showToast(__cleanMsg);
 }
-if (legacyPresetSyncPending) showToast('偵測到舊版迪士尼預設，請按一鍵清除回到空白開始');
+if (legacyPresetSyncPending) showToast('這台裝置留有舊資料，請在上方卡片選擇清除或保留');
 fetchFxRate(activeTrip()); /* 打開 App 就自動抓最新匯率；抓不到保留上次匯率並提示 */
 if (!legacyPresetSyncPending && !handleInviteLink()) initSyncOnOpen(); /* 邀請連結確認後才同步；舊預設待清除時先不拉雲端，避免預設被拉回 */
 </script>
