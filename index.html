@@ -97,7 +97,7 @@ button.day-head{display:block; width:100%; text-align:left; background:none; bor
 .quick-amt{flex:1;min-height:44px;border-radius:999px;border:1.5px solid var(--line);background:var(--soft);font-weight:800;cursor:pointer;font-family:inherit;}
 #inAppNotice{display:none;margin:0 0 12px;padding:12px 14px;border-radius:14px;background:#E6F4EA;color:#1B5E20;font-weight:700;border:1.5px solid #A3D9A5;}
 #inAppNotice.show{display:block;}
-.kpi-grid{display:grid; grid-template-columns:1fr 1fr; gap:8px; margin:10px 0;}
+.kpi-grid{display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:8px; margin:10px 0;}
 .kpi{background:var(--soft); border-radius:12px; padding:10px 12px;}
 .kpi .k-label{font-size:.78rem; color:var(--muted);}
 .kpi .k-value{font-size:1.15rem; font-weight:800; color:var(--teak);}
@@ -146,7 +146,7 @@ table.settle th{color:var(--muted); font-size:.8rem;}
   display:none; align-items:flex-end; justify-content:center; padding:16px;}
 .modal-mask.show{display:flex;}
 .modal{background:#fff; border-radius:20px 20px 16px 16px; padding:20px; width:100%; max-width:520px; max-height:calc(100dvh - 32px); overflow-y:auto; padding-bottom:calc(20px + env(safe-area-inset-bottom));} /* v6.8 小螢幕可捲，按鈕不被推出 */
-.modal .row{position:sticky; bottom:0; background:#fff; padding-top:10px;}
+.modal .row{position:sticky; bottom:0; background:var(--card); padding-top:10px;} /* v6.9 深色取消按鈕可見 */
 .modal h3{margin:0 0 8px; color:var(--teak); font-size:1.1rem;}
 .modal p{margin:0 0 16px; font-size:.95rem; white-space:pre-line;}
 .modal .row{margin-top:4px;}
@@ -177,7 +177,7 @@ table.settle th{color:var(--muted); font-size:.8rem;}
 .btn-line{background:#06C755; color:#fff;}
 .btn-line-sm{min-height:40px; padding:8px 12px; font-size:.88rem; width:auto;}
 #shareTextPreview{white-space:pre-line; background:var(--soft); border-radius:12px; padding:12px 14px; font-size:.88rem; color:var(--teak); max-height:220px; overflow:auto;}
-@media (max-width:380px){ .kpi-grid{grid-template-columns:1fr 1fr;} .exp-amt .thb{font-size:.95rem;} }
+@media (max-width:380px){ .kpi-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr);} .exp-amt .thb{font-size:.95rem;} }
 
 /* ---- V3 主題色：全自動，依目的地切換；不加任何選色 UI、不加按鈕 ---- */
 html[data-theme="japan"]{--cream:#FFF4F6;--teak:#33315E;--terra:#D94F70;--gold:#E8A0B4;--card:#FFFBFC;--line:#F0D6DE;--muted:#8A7A85;--ink:#2E2430;--soft:#FDE8EE;}
@@ -544,7 +544,7 @@ table.settle td,table.settle th{word-break:break-word;}
       <h2>搜尋明細</h2>
       <label for="searchInput">搜尋說明、分類或付款人</label>
       <input type="search" id="searchInput" enterkeyhint="search" placeholder="輸入關鍵字，例如：晚餐、住宿">
-      <details class="adv-details" id="filterDetails" style="margin-top:10px;"><summary>更多篩選</summary>
+      <details class="adv-details" id="filterDetails" style="margin-top:10px;"><summary id="filterSummary">更多篩選</summary>
       <div class="row stack-sm">
         <div><label for="filterMember">成員</label><select id="filterMember"><option value="">全部成員</option></select></div>
         <div><label for="filterCategory">分類</label><select id="filterCategory"><option value="">全部分類</option></select></div>
@@ -667,7 +667,7 @@ table.settle td,table.settle th{word-break:break-word;}
   <!-- ============ 設定 ============ -->
   <section class="tab-panel" id="tab-settings">
     <p class="settings-lead">常用設定在這裡，進階功能收在最下方。</p>
-    <p class="sub" id="appVersionNote" style="text-align:right;margin:0 4px 8px;">旅遊分帳 v6.8</p>
+    <p class="sub" id="appVersionNote" style="text-align:right;margin:0 4px 8px;">旅遊分帳 v6.9</p>
     <div class="card">
       <h2>行程</h2>
       <p class="sub" id="tripModeHint">目前行程，改好按「儲存行程」。</p>
@@ -832,9 +832,9 @@ table.settle td,table.settle th{word-break:break-word;}
       <div id="customCurrencyList"></div>
       <label for="newCurrencyCode">新增自訂幣種</label>
       <div class="row stack-sm">
-        <div><label for="newCurrencyCode">代碼 <span class="hint">3 個英文字母</span></label><input type="text" id="newCurrencyCode" maxlength="3" placeholder="例如 EUR" style="text-transform:uppercase;"></div>
-        <div><label for="newCurrencyName">名稱</label><input type="text" id="newCurrencyName" maxlength="10" placeholder="例如 歐元"></div>
-        <div><label for="newCurrencySymbol">符號 <span class="hint">可留空</span></label><input type="text" id="newCurrencySymbol" maxlength="4" placeholder="例如 €"></div>
+        <div><label for="newCurrencyCode">代碼 <span class="hint">3 個英文字母</span></label><input type="text" id="newCurrencyCode" maxlength="3" placeholder="例如 MOP" style="text-transform:uppercase;"></div>
+        <div><label for="newCurrencyName">名稱</label><input type="text" id="newCurrencyName" maxlength="10" placeholder="例如 澳門幣"></div>
+        <div><label for="newCurrencySymbol">符號 <span class="hint">可留空</span></label><input type="text" id="newCurrencySymbol" maxlength="4" placeholder="例如 MOP$"></div>
       </div>
       <div style="height:8px;"></div>
       <div class="field-hint" id="customCurrencyHint" role="status" aria-live="polite"></div><button type="button" class="btn btn-teak" id="addCustomCurrencyBtn">新增自訂幣種</button>
@@ -883,7 +883,7 @@ table.settle td,table.settle th{word-break:break-word;}
 </details>
   </section>
   <footer class="app-footer">
-    <a href="https://kavida-studio.vercel.app/" target="_blank" rel="noopener noreferrer">旅遊分帳 · Developed by KAVIDA</a> <span>v6.8</span>
+    <a href="https://kavida-studio.vercel.app/" target="_blank" rel="noopener noreferrer">旅遊分帳 · Developed by KAVIDA</a> <span>v6.9</span>
   </footer>
 </div>
 
@@ -1180,7 +1180,9 @@ function renderThemeDots() {
       ' aria-pressed="' + (k === cur) + '"></button>';
   }).join('');
   box.querySelectorAll('.theme-dot').forEach(function (btn) {
+    if (typeof newTripMode !== 'undefined' && newTripMode) { btn.disabled = true; btn.title = '新增模式不能改目前行程顏色，先取消新增'; }
     btn.addEventListener('click', function () {
+      if (typeof newTripMode !== 'undefined' && newTripMode) { showToast('新增模式不能改目前行程顏色，先取消新增'); return; } /* v6.9 */
       var t = activeTrip();
       t.theme = btn.getAttribute('data-theme-key');
       t.updatedAt = Date.now();
@@ -1773,6 +1775,9 @@ function suggestCurrencyForDestination(dest) {
   if (/菲律賓|馬尼拉|宿霧|長灘/.test(d)) return 'PHP';
   if (/印尼|峇里|巴厘|雅加達/.test(d)) return 'IDR';
   if (/加拿大|溫哥華|多倫多/.test(d)) return 'CAD'; /* v6.8 */
+  if (/紐西蘭|奧克蘭|威靈頓|皇后鎮/.test(d)) return 'NZD'; /* v6.9 */
+  if (/瑞士|蘇黎世|日內瓦|伯恩/.test(d)) return 'CHF'; /* v6.9 */
+  if (/澳門/.test(d)) return 'MOP';
   return '';
 }
 function showOnboardStep(n) {
@@ -1828,7 +1833,7 @@ function instantAmountCheck(raw, label, homeValue) {
   if (homeValue !== undefined && Math.abs(homeValue) >= 200000) return { level: 'warn', msg: label + '金額特別大，請確認沒有多打一個 0。' };
   return null;
 }
-function instantMemberCheck(name, members) {
+function instantMemberCheck(name, members, deletedMembers) {
   var n = (name || '').trim();
   if (!n) return null;
   if (/[,，、\n]/.test(n)) return { level: 'hard', msg: '一次新增一位成員就好，名字裡不要有逗號；多人請分次新增。' };
@@ -1836,6 +1841,7 @@ function instantMemberCheck(name, members) {
   if ((members || []).length >= 20) return { level: 'hard', msg: '成員已達上限 20 位，不能再新增。' };
   if (n === '公款' || n === '公款錢包') return { level: 'hard', msg: '「' + n + '」會跟公款錢包混淆，請換一個名字。' };
   if ((members || []).some(function (m) { return m.name === n; })) return { level: 'hard', msg: '已經有成員「' + n + '」了，重名會讓結算混淆，請換一個名字。' };
+  if ((deletedMembers || []).some(function (m) { return m.name === n; })) return { level: 'warn', msg: '以前有位已刪除成員也叫「' + n + '」，結算會出現同名兩列；若是不同人建議換名區分。' }; /* v6.9 */
   return null;
 }
 function instantBudgetCheck(totalRaw, catValues) {
@@ -1898,7 +1904,7 @@ function instantRateCheck(raw, localCode, homeCode) {
 }
 function instantCurrencyCodeCheck(code, required) {
   var c = (code || '').trim().toUpperCase();
-  if (!c) return required ? { level: 'hard', msg: '請填 3 個英文字母的幣種代碼，例如 EUR。' } : null;
+  if (!c) return required ? { level: 'hard', msg: '請填 3 個英文字母的幣種代碼，例如 MOP。' } : null;
   if (!/^[A-Z]{3}$/.test(c)) return { level: 'hard', msg: '幣種代碼要剛好 3 個英文字母，現在是「' + c + '」，請改好再儲存。' };
   return null;
 }
@@ -2004,14 +2010,17 @@ function validateInstant() {
     var topBtn = $('topupSubmitBtn');
     if (topBtn) topBtn.disabled = !topAmtRaw || !!((topAmt && topAmt.level === 'hard') || (topDate && topDate.level === 'hard'));
     var mem = setFieldHint('memberHint',
-      instantMemberCheck($('memberNameInput') && $('memberNameInput').value, trip ? trip.members : []), ['memberNameInput']);
+      instantMemberCheck($('memberNameInput') && $('memberNameInput').value, trip ? trip.members : [], trip ? trip.deletedMembers : []), ['memberNameInput']);
     var addMem = $('addMemberBtn');
     if (addMem) addMem.disabled = !!(mem && mem.level === 'hard');
     var catVals = [];
     document.querySelectorAll('#budgetCategoryBox input[data-cat]').forEach(function (inp) { catVals.push(inp.value); });
     var budRaw = instantBudgetCheck($('budgetTotalInput') && $('budgetTotalInput').value, catVals);
-    var budDec = instantDecimalCheck($('budgetTotalInput') && $('budgetTotalInput').value, '總預算');
-    if (!budDec) { for (var bi = 0; bi < catVals.length; bi++) { budDec = instantDecimalCheck(catVals[bi], '分類預算'); if (budDec) break; } }
+    var budDec = null; /* v6.9 預算以整數儲存，警告文案與實際一致 */
+    var __budVals = [($('budgetTotalInput') && $('budgetTotalInput').value) || ''].concat(catVals);
+    for (var bi = 0; bi < __budVals.length; bi++) {
+      if (__budVals[bi] !== '' && Number(__budVals[bi]) % 1 !== 0) { budDec = { level: 'warn', msg: '預算以整數儲存，小數會四捨五入到整數（' + Math.round(Number(__budVals[bi]) || 0) + '），打錯請現在改。' }; break; }
+    }
     var bud = setFieldHint('budgetHint', budRaw || budDec, ['budgetTotalInput']);
     setFieldHint('budgetHint2', budRaw || budDec, []);
     ['saveBudgetBtn', 'saveBudgetBtn2'].forEach(function (id) {
@@ -2042,16 +2051,17 @@ function validateInstant() {
     var expFormCheck = (splitCheck && splitCheck.level === 'hard') ? splitCheck : (partCheck || poolSelf || dupCheck || splitCheck);
     setFieldHint('expFormHint', expFormCheck, []);
     if (saveExp) saveExp.disabled = !expAmtRaw || !!((expAmt && expAmt.level === 'hard') || (expDate && expDate.level === 'hard') || (splitCheck && splitCheck.level === 'hard') || partCheck);
+    var curSelCurrent = $('localCurrencySelect'); /* v6.9 匯率檢查永遠用目前行程，不被新增模式污染 */
     var rateCheck = setFieldHint('rateHint',
       instantRateCheck($('rateInput') && $('rateInput').value,
-        ($('localCurrencyCustom') && $('localCurrencyCustom').value.trim().toUpperCase()) || (curSel && curSel.value),
+        ($('localCurrencyCustom') && $('localCurrencyCustom').value.trim().toUpperCase()) || (curSelCurrent && curSelCurrent.value),
         ($('homeCurrencyCustom') && $('homeCurrencyCustom').value.trim().toUpperCase()) || ($('homeCurrencySelect') && $('homeCurrencySelect').value)),
       ['rateInput']);
     var saveRate = $('saveRateBtn');
     if (saveRate) saveRate.disabled = !!(rateCheck && rateCheck.level === 'hard');
     var codeCheck = instantCurrencyCodeCheck($('localCurrencyCustom') && $('localCurrencyCustom').value, false) ||
       instantCurrencyCodeCheck($('homeCurrencyCustom') && $('homeCurrencyCustom').value, false) ||
-      ((curSel && curSel.value === '__custom__' && !(($('localCurrencyCustom') && $('localCurrencyCustom').value) || '').trim())
+      ((curSelCurrent && curSelCurrent.value === '__custom__' && !(($('localCurrencyCustom') && $('localCurrencyCustom').value) || '').trim())
         ? { level: 'hard', msg: '當地幣種選了「自訂幣種…」，請填自訂代碼再儲存。' } : null) ||
       ((($('homeCurrencySelect') && $('homeCurrencySelect').value) === '__custom__' && !(($('homeCurrencyCustom') && $('homeCurrencyCustom').value) || '').trim())
         ? { level: 'hard', msg: '回家幣種選了「自訂幣種…」，請填自訂代碼再儲存。' } : null);
@@ -2059,6 +2069,9 @@ function validateInstant() {
     var saveCur = $('saveCurrencyBtn');
     if (saveCur) saveCur.disabled = !!(codeCheck && codeCheck.level === 'hard');
     var newCodeCheck = instantCurrencyCodeCheck($('newCurrencyCode') && $('newCurrencyCode').value, false);
+    if (!newCodeCheck && (($('newCurrencyCode') && $('newCurrencyCode').value) || '').trim() &&
+        effectiveCurrencies().indexOf($('newCurrencyCode').value.trim().toUpperCase()) !== -1)
+      newCodeCheck = { level: 'hard', msg: '幣種代碼「' + $('newCurrencyCode').value.trim().toUpperCase() + '」已存在（內建或已新增），不用重複新增，直接在幣種選單選它。' }; /* v6.9 */
     if (!newCodeCheck && (($('newCurrencyCode') && $('newCurrencyCode').value) || '').trim() &&
         !(($('newCurrencyName') && $('newCurrencyName').value) || '').trim())
       newCodeCheck = { level: 'hard', msg: '自訂幣種請填名稱，再按新增。' };
@@ -2201,7 +2214,7 @@ function createFirstTrip() {
   if (typeof isReadonlyRole === 'function' && isReadonlyRole()) { showToast('唯讀權限只能查看，不能建立行程'); return; }
   var dest = ($('onboardDestination').value || '').trim();
   var start = $('onboardStart').value || '';
-  var end = $('onboardEnd').value || start;
+  var end = $('onboardEnd').value || ''; /* v6.9 不擅自發明日期 */
   var names = ($('onboardMembers').value || '').split(/[,，、\n]/).map(function (n) { return n.trim(); }).filter(Boolean);
   if (!dest) { showToast('請填目的地'); return; }
   if (start && end && end < start) { showToast('結束日 ' + end + ' 早於開始日 ' + start + '，日期前後矛盾，請改好再建立'); return; }
@@ -2347,8 +2360,8 @@ function renderExpenseFormOptions() {
   if (keepPayer && (keepPayer === 'pool' || payerMembers.some(function (m) { return m.id === keepPayer; }))) payerSel.value = keepPayer;
   else {
     var __lp = null;
-    try { __lp = localStorage.getItem('ledger-last-payer'); } catch (e) {}
-    if (__lp && (trip.members.some(function (m) { return m.id === __lp; }) || __lp === 'pool')) payerSel.value = __lp;
+    try { var __lpr = JSON.parse(localStorage.getItem('ledger-last-payer') || 'null'); if (__lpr && __lpr.tripId === trip.id) __lp = __lpr.payer; } catch (e) {}
+    if (__lp && (trip.members.some(function (m) { return m.id === __lp; }) || __lp === 'pool')) payerSel.value = __lp; /* v6.9 跨行程不沿用公款 */
     else if (trip.members.length) payerSel.value = trip.members[0].id;
   } /* V4：付款人預設第一位成員，不預設公款（公款餘額 0 時每筆都要多按一次確認） */
   var chips = $('participantChips');
@@ -2511,12 +2524,13 @@ function defaultExpandedDates(groups, filtering) {
 }
 /* 分批視窗：只渲染展開群組內前 limit 筆，回傳每組實際顯示筆數與剩餘 */
 function expenseListWindow(groups, expanded, limit) {
-  var remaining = limit, shown = 0, totalExpanded = 0;
+  /* v6.9 每日期各自前 limit 筆，展開舊日期不會是空的 */
+  var shown = 0, totalExpanded = 0;
   var rows = groups.map(function (g) {
     if (!expanded[g.date]) return { date: g.date, show: 0 };
     totalExpanded += g.count;
-    var show = Math.max(0, Math.min(g.count, remaining));
-    remaining -= show; shown += show;
+    var show = Math.max(0, Math.min(g.count, limit));
+    shown += show;
     return { date: g.date, show: show };
   });
   return { rows: rows, shown: shown, hidden: totalExpanded - shown, totalExpanded: totalExpanded };
@@ -2528,9 +2542,8 @@ function expenseCardHtml(trip, e) {
     '<div class="exp-main">' +
       '<div class="exp-title">' + escHtml(e.note || '(未填說明)') + '</div>' +
       '<div class="exp-meta">' + escHtml(e.date || '') + ' · ' + escHtml(e.category || '其他') + ' · ' + payerLabel + '</div>' +
-      '<div style="margin-top:4px;"><span class="tag">' + escHtml(e.category || '其他') + '</span>' +
-      '<span class="tag' + (e.payer === 'pool' ? ' pool' : '') + '">' + splitLabel(e) + '</span>' +
-      (e.payer === 'pool' ? '<span class="tag pool">公款</span>' : '') + '</div>' +
+      '<div class="exp-meta">分攤：' + escHtml((e.participants && e.participants.length ? e.participants.map(function (id) { return memberName(trip, id); }).join('、') : '全體成員')) + '</div>' + /* v6.9 唯讀也能核對分攤 */
+      '<div style="margin-top:4px;"><span class="tag' + (e.payer === 'pool' ? ' pool' : '') + '">' + splitLabel(e) + '</span></div>' +
       '<div class="exp-actions">' +
         '<button type="button" class="edit-btn" data-edit="' + escHtml(e.id) + '">編輯</button>' +
         '<button type="button" class="del-btn" data-del="' + escHtml(e.id) + '">刪除</button>' +
@@ -2617,6 +2630,8 @@ function renderExpenseList() {
     return;
   }
   $('expenseCount').textContent = '（共 ' + list.length + ' 筆 / 全部 ' + trip.expenses.length + ' 筆）';
+  var __fs = document.getElementById('filterSummary');
+  if (__fs) __fs.textContent = ($('searchInput').value.trim() || $('filterMember').value || $('filterCategory').value || fFrom || fTo) ? '更多篩選（篩選中）' : '更多篩選'; /* v6.9 */
   var box = $('expenseList');
   if (!list.length) {
     var hasFilter = !!($('searchInput').value.trim() || $('filterMember').value || $('filterCategory').value || fFrom || fTo);
@@ -2706,7 +2721,7 @@ function renderCategoryStats() {
   }).join('') +
   '<div class="small" style="margin-top:8px;">合計 ' + moneyBoth(s.total) + '</div>';
   var __filteringCat = !!($('searchInput').value.trim() || $('filterMember').value || $('filterCategory').value || $('filterDateFrom').value || $('filterDateTo').value);
-  box.innerHTML = detailCollapseHtml('categoryStats', '分類統計明細', entries.length, fmtThb(s.total), __catInner, __filteringCat);
+  box.innerHTML = __catInner; /* v6.9 分類統計不與外層卡重複收合 */
 }
 
 function transferRowHtml(trip, t, readonly) {
@@ -2759,7 +2774,7 @@ function renderSettlement() {
       '<td class="' + cls + '">' + fmtThb(net) + '<br><span class="small">' + label + '</span></td></tr>';
   }).join('');
   var __memberCount = trip.members.length + (trip.deletedMembers || []).length;
-  wrap.innerHTML = pendingWarn + detailCollapseHtml('settleMembers', '成員結算明細', __memberCount, fmtThb(s.total),
+  wrap.innerHTML = pendingWarn + detailCollapseHtml('settleMembers', '成員結算明細', __memberCount, '總支出 ' + fmtThb(s.total),
     '<table class="settle"><thead><tr><th>成員</th><th>已付</th><th>應付</th><th>淨額</th></tr></thead><tbody>' + rows + '</tbody></table>', false) +
     '<div class="small" style="margin-top:8px;">總支出 ' + moneyBoth(s.total) + '（含公款支出 ' + fmtThb(s.poolPaid) + '）</div>';
   var tbox = $('transferList');
@@ -2830,7 +2845,7 @@ function renderSettlement() {
     '<div class="row"><div>公款已支出</div><div style="text-align:right; font-weight:800;">' + fmtThb(s.poolPaid) + '</div></div>' +
     '<div class="row"><div>公款餘額</div><div style="text-align:right; font-weight:800; color:' + (pb.balance < 0 ? 'var(--red)' : 'inherit') + ';">' + fmtThb(pb.balance) + '</div></div>' +
     '<div class="small" style="margin-top:6px;">儲值合計 ' + moneyBoth(pb.topup) + '。公款支出先由儲值付，儲值不夠的部份才要補公款；個人代墊的消費另外結算，兩邊分開算才不會重複扣。</div>' +
-    (poolLines ? detailCollapseHtml('poolSettleLines', '每人公款明細', poolLines.split('<br>').length, fmtThb(pb.topup), '<div class="small" style="margin-top:6px;">' + poolLines + '</div>', false) : '');
+    (poolLines ? detailCollapseHtml('poolSettleLines', '每人公款明細', poolLines.split('<br>').length, '儲值合計 ' + fmtThb(pb.topup), '<div class="small" style="margin-top:6px;">' + poolLines + '</div>', false) : '');
 }
 
 function renderPool() {
@@ -2913,7 +2928,7 @@ function renderBudget() {
     sum.innerHTML = '<div class="row" style="align-items:baseline;"><div>已用 ' + fmtThb(s.total) + ' / 總預算 ' + fmtThb(bt) + '</div>' +
       '<div style="text-align:right;" class="' + (over ? 'over-text' : '') + '">' + pct + '%' + (over ? '（已超支！）' : '') + '</div></div>' +
       '<div class="bar' + (over ? ' over' : '') + '"><i style="width:' + Math.min(pct, 100) + '%"></i></div>' +
-      '<div class="small" style="margin-top:6px;">≈ ' + fmtTwd(thbToTwd(s.total)) + ' / ' + fmtTwd(thbToTwd(bt)) + '</div>';
+      '<div class="small" style="margin-top:6px;">' + (getRate() > 0 ? '≈ ' + fmtTwd(thbToTwd(s.total)) + ' / ' + fmtTwd(thbToTwd(bt)) : '匯率未設定，暫不換算') + '</div>'; /* v6.9 */
   } else { sum.innerHTML = '<div class="small">未設定總預算。</div>'; }
   var box = $('budgetCategoryBox');
   var __budgetInner = CATEGORIES.map(function (c) {
@@ -2949,7 +2964,7 @@ function renderMembers() {
       '<button type="button" class="edit-btn" data-member-rename="' + escHtml(m.id) + '">改名</button>' +
       '<button type="button" class="del-btn" data-member-del="' + escHtml(m.id) + '">刪除</button></div>';
   }).join('');
-  box.innerHTML = detailCollapseHtml('memberList', '成員明細', trip.members.length, '', __memberInner, false);
+  box.innerHTML = __memberInner; /* v6.9 成員清單不收合，6 人團也看得到 */
   box.querySelectorAll('[data-member-rename]').forEach(function (btn) {
     btn.addEventListener('click', function () { renameMember(btn.getAttribute('data-member-rename')); });
   });
@@ -3017,7 +3032,7 @@ function renderDestinationSettings() {
   if (!trip) return;
   if (!newTripMode) { /* v6.2 新增模式：欄位留給新行程，同步重繪不回填目前行程 */
     var input = $('tripDestinationInput');
-    if (input && document.activeElement !== input) { input.value = trip.destination || ''; tripDestinationDirty = false; }
+    if (input && document.activeElement !== input && !tripDestinationDirty) { input.value = trip.destination || ''; } /* v6.9 未儲存目的地編輯不被重繪吃掉 */
     var nameIn = $('tripNameInput');
     if (nameIn && document.activeElement !== nameIn && !nameIn.dataset.dirty) nameIn.value = trip.name || ''; /* v6.7 遠端改名跟隨，未儲存編輯才保留 */
     var stIn = $('tripStartInput'), enIn = $('tripEndInput');
@@ -3098,6 +3113,8 @@ var renamingCurrencyCode = null;
 function renderCustomCurrencies() {
   var box = $('customCurrencyList');
   if (!box) return;
+  if (renamingCurrencyCode && document.getElementById('renameCurrencyName') &&
+      document.activeElement === document.getElementById('renameCurrencyName')) return; /* v6.9 改名中同步重繪不全選覆蓋 */
   var custom = customCurrencyMap();
   /* v6.0 簡化：內建幣種不用逐列列出（選單裡都看得到），這裡只列自訂幣種 */
   var rows = Object.keys(custom).length ? [] : ['<p class="sub">尚無自訂幣種。內建幣種在上方選單直接選即可。</p>'];
@@ -3161,13 +3178,17 @@ function renderRateBox() {
   $('headSubtitle').textContent = currencyName(from) + '為主、' + currencyName(to) + '為輔 · ' + ((typeof syncIsEnabled === 'function' && syncIsEnabled()) ? '雲端同步已開啟' : '未開啟同步（只存本機）');
   $('expFormSub').textContent = '金額以' + currencyName(from) + '輸入，' + currencyName(to) + '自動換算。';
   $('expAmountLabel').textContent = '金額（' + currencyName(from) + ' ' + currencySymbol(from) + '）';
+  var __quick = { USD: [10, 50, 100], EUR: [10, 50, 100], GBP: [10, 50, 100], AUD: [10, 50, 100], CAD: [10, 50, 100], NZD: [10, 50, 100], CHF: [10, 50, 100], SGD: [10, 50, 100], VND: [50000, 100000, 500000], KRW: [10000, 50000, 100000], IDR: [50000, 100000, 500000] }[from] || [100, 500, 1000];
+  document.querySelectorAll('[data-quick-amt]').forEach(function (btn, i) { /* v6.9 快速金額依幣種級距 */
+    btn.setAttribute('data-quick-amt', __quick[i]); btn.textContent = '+' + __quick[i].toLocaleString('en-US') + ' ' + from;
+  });
   $('topupAmountLabel').textContent = '儲值金額（' + currencyName(from) + ' ' + currencySymbol(from) + '）';
   $('budgetTotalLabel').firstChild.textContent = '總預算（' + currencyName(from) + ' ' + currencySymbol(from) + '）';
   $('rateInputLabel').textContent = '1 ' + from + ' ＝ 多少 ' + to;
-  if (document.activeElement !== $('rateInput')) $('rateInput').value = rate;
-  $('rateEcho').textContent = rate;
+  if (document.activeElement !== $('rateInput')) $('rateInput').value = rate > 0 ? rate : ''; /* v6.9 未設定留空不填 0 */
+  $('rateEcho').textContent = rate > 0 ? rate : '未設定';
   $('rateTestFrom').textContent = fmtLocal(2000);
-  $('rateTest').textContent = fmtHome(thbToTwd(2000));
+  $('rateTest').textContent = rate > 0 ? fmtHome(thbToTwd(2000)) : '匯率未設定';
   var modeText = fx.mode === 'manual' ? '手動匯率' : '自動抓取';
   var timeText = fx.updatedAt ? ' · 更新於 ' + fmtRateTime(fx.updatedAt) : '';
   var srcText = fx.mode === 'manual'
@@ -3176,12 +3197,12 @@ function renderRateBox() {
   var autoText = (fx.mode === 'manual' && fx.autoRate)
     ? '<br>自動匯率為 1 ' + from + ' = ' + fx.autoRate + ' ' + to + '，可按「恢復自動抓取」套用。' : '';
   var errText = fx.error ? '<br><span class="warn">⚠ ' + escHtml(fx.error) + '</span>' : '';
-  $('fxStatusBox').innerHTML = '匯率模式：<b>' + modeText + '</b> · 1 ' + from + ' = ' + rate + ' ' + to + '<br>' + srcText + timeText + autoText + errText;
+  $('fxStatusBox').innerHTML = '匯率模式：<b>' + modeText + '</b> · ' + (rate > 0 ? '1 ' + from + ' = ' + rate + ' ' + to : '匯率未設定') + '<br>' + srcText + timeText + autoText + errText;
   $('rateSourceLine').textContent = modeText + ' · ' + (fx.source || '') + (fx.updatedAt ? ' · ' + fmtRateTime(fx.updatedAt) : '') + (fx.error ? ' · 匯率連線失敗，使用上次匯率' : '');
   var fxSum = $('fxSummaryState');
-  if (fxSum) fxSum.textContent = currencyName(from) + ' → ' + currencyName(to) + ' · 1 ' + from + ' = ' + rate + ' ' + to;
+  if (fxSum) fxSum.textContent = currencyName(from) + ' → ' + currencyName(to) + ' · ' + (rate > 0 ? '1 ' + from + ' = ' + rate + ' ' + to : '匯率未設定');
   var curSum = $('currSummaryState');
-  if (curSum) { var nc = Object.keys(customCurrencyMap()).length; curSum.textContent = nc ? '自訂 ' + nc + ' 種' : '內建 15 種'; }
+  if (curSum) { var nc = Object.keys(customCurrencyMap()).length; curSum.textContent = nc ? '自訂 ' + nc + ' 種' : '內建 ' + CURRENCIES.length + ' 種'; /* v6.9 數字與實際一致 */ }
   renderCurrencySettings();
   renderNewTripCurrencySelects(); /* CNX-FIX2-B4：新行程幣種選單跟著自訂幣種清單走 */
 }
@@ -3312,7 +3333,17 @@ function normalizeState(s) {
   if (!Array.isArray(s.deletedIds)) s.deletedIds = [];
   if (!s.updatedAt) s.updatedAt = now;
   if (!Array.isArray(s.trips)) s.trips = [];
+  var __strip69 = function (o, keys) { if (o && typeof o === 'object') Object.keys(o).forEach(function (k) { if (keys.indexOf(k) === -1) delete o[k]; }); };
+  (s.deletedIds || []).forEach(function (d) { __strip69(d, ['id','kind','updatedAt']); });
+  (s.customCurrencies || []).forEach(function (c) { __strip69(c, ['code','name','symbol','createdAt','updatedAt']); });
+  (s.favoriteDestinations || []).forEach(function (d) { __strip69(d, ['id','name','createdAt','updatedAt']); });
   s.trips.forEach(function (t) {
+    __strip69(t, ['id','name','destination','startDate','endDate','theme','fx','budget','members','deletedMembers','expenses','topups','settlementPaid','createdAt','updatedAt']); /* v6.9 內層 allowlist */
+    __strip69(t.budget, ['total','byCategory']); __strip69(t.fx, ['from','to','rate','mode','source','updatedAt','autoRate','error']);
+    (t.members || []).concat(t.deletedMembers || []).forEach(function (m) { __strip69(m, ['id','name','createdAt','updatedAt','deletedAt']); });
+    (t.expenses || []).forEach(function (e) { __strip69(e, ['id','date','amount','category','note','payer','split','participants','custom','createdAt','updatedAt','done','checked']); if (e && e.custom) __strip69(e.custom, ['type','values']); });
+    (t.topups || []).forEach(function (x) { __strip69(x, ['id','date','amount','memberId','note','createdAt','updatedAt']); });
+    (t.settlementPaid || []).forEach(function (m) { __strip69(m, ['id','kind','from','to','amount','paid','paidAt','createdAt','updatedAt']); });
     syncEnsureRecord(t, now);
     if (typeof normalizeFx === 'function') { try { normalizeFx(t, s.rate); } catch (e) {} }
     if (typeof t.destination !== 'string') t.destination = '';
@@ -3652,7 +3683,7 @@ function updateInviteUI() {
   if (roleText) roleText.textContent = isBackend ? ('這支手機的權限：' + backendRoleLabel(cfg.backend.role)) : '';
   if (!box) return;
   /* 管理人（或還沒確認角色但持有邀請碼）才顯示邀請區；團員/唯讀不顯示，避免誤以為能發權限。 */
-  var canInvite = isBackend && (cfg.backend.role === 'admin' || cfg.backend.role === '' || !!cfg.backend.codes.member);
+  var canInvite = isBackend && (cfg.backend.role === 'admin' || !!cfg.backend.codes.member); /* v6.9 角色未知不顯示邀請入口 */
   box.style.display = canInvite ? 'block' : 'none';
   var createBtn = document.getElementById('createBackendCodeBtn');
   if (createBtn) createBtn.style.display = (isBackend && (cfg.backend.role === 'member' || cfg.backend.role === 'readonly')) ? 'none' : '';
@@ -3686,10 +3717,19 @@ function applyReadonlyMode() {
     '[data-currency-rename],[data-currency-del],[data-settle-paid],.chip,.quick-amt,.theme-dot,' +
     '.custom-split-input,#budgetCategoryBox input[data-cat],input[name="splitMode"],input[name="customType"]')
     .forEach(function (el) { el.disabled = ro; });
+  /* v6.9 團員不能做管理級破壞操作，先擋不先報成功後被雲端拒絕 */
+  var __cfg69 = loadSyncConfig();
+  var __isMember = __cfg69.provider === 'backend' && __cfg69.backend.role === 'member' && isValidSyncCode(__cfg69.backend.code);
+  ['clearDataBtn','importJsonBtn'].forEach(function (id) {
+    var el = document.getElementById(id);
+    if (el && __isMember) { el.disabled = true; el.title = '團員權限不能做這項操作，請找管理人'; }
+    else if (el && !ro) { el.disabled = false; el.title = ''; }
+  });
   if (!ro && typeof validateInstant === 'function') validateInstant();
   return ro;
 }
 async function shareInviteLink(role) {
+  if (!loadSyncConfig().enabled) { showToast('同步目前關閉，舊邀請連結仍可能有效；要傳邀請請先開啟同步，要撤銷舊連結請換碼'); setSyncStatus('同步關閉中，未傳邀請', 'warn'); return; } /* v6.9 */
   if (loadSyncMeta().backendPendingCreate) { showToast('雲端帳本還沒建立完成，請先連線同步成功再傳邀請，避免別人搶先建房'); setSyncStatus('雲端尚未建立完成，先不要分享邀請連結', 'warn'); return; } /* v6.7 */
   var cfg = loadSyncConfig();
   var code = cfg.backend.codes && cfg.backend.codes[role];
@@ -3754,7 +3794,7 @@ async function rotateBackendCodes() {
   });
 }
 /* 點邀請連結進來：先擷取並立刻清掉網址列 fragment（避免截圖/轉傳外洩），確認後才加入。 */
-function handleInviteLink() {
+async function handleInviteLink() { /* v6.9 加入前伺服器預檢真實權限 */
   var rawHash = location.hash;
   if (/join=/.test(rawHash)) { try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {} } /* v6.5 先清碼再解析 */
   var invite = null;
@@ -3767,7 +3807,33 @@ function handleInviteLink() {
   }
   var existingCfg = loadSyncConfig();
   var existingMeta = loadSyncMeta();
+  var __existParsed = parseSyncCode(existingCfg.backend.code || '');
+  var __inviteParsed = parseSyncCode(invite.code || '');
+  if (__existParsed && __inviteParsed && __existParsed.roomId === __inviteParsed.roomId) { /* v6.9 同一本帳不降級不清管理碼 */
+    showToast(existingCfg.backend.role === 'admin' ? '這是你自己帳本的邀請，你已是管理人，不需加入' : '你已經在這本帳裡了，不需重複加入');
+    setSyncStatus('已在這本帳，權限不變', 'ok');
+    initSyncOnOpen();
+    return true;
+  }
   var switchWarn = '';
+  try {
+    var __probeCfg = loadSyncConfig();
+    __probeCfg.provider = 'backend'; __probeCfg.backend.code = invite.code;
+    var __probe = await backendLedgerRequest('pull', __probeCfg, null);
+    if (__probe && __probe.role && __probe.role !== invite.role) {
+      switchWarn += '\n\n⚠ 連結標示權限與伺服器確認不符：實際權限是「' + backendRoleLabel(__probe.role) + '」，請以實際權限為準，不確定來源請取消。';
+      invite.role = __probe.role;
+    }
+    if (__probe && __probe.role === 'admin') switchWarn += '\n\n⚠ 這是管理人碼：加入後你會有完整管理權限（含換碼）。若不是管理人親自給你的，請取消不要加入。';
+  } catch (__pe) {
+    if (__pe && __pe.status === 401) {
+      showToast('邀請連結已失效或同步碼錯誤，請請管理人重新傳邀請');
+      setSyncStatus('邀請連結失效，未加入任何帳本', 'bad');
+      initSyncOnOpen();
+      return true;
+    }
+    switchWarn += '\n\n目前連不上伺服器確認權限，連結標示權限僅供參考，加入後以伺服器確認為準。';
+  }
   if (existingCfg.backend.code && existingCfg.backend.code !== invite.code) {
     switchWarn = '\n\n注意：這支手機已經連著另一本帳，加入後會切換到這本，舊帳本的管理人邀請碼會被清除。';
   }
@@ -4245,8 +4311,7 @@ function confirmCodeSwitchIfNeeded(nextFn) { /* v6.7 手動同步/測試連線�
   return true;
 }
 async function testSyncConnection() {
-  if (!testSyncConnection._confirmed && !confirmCodeSwitchIfNeeded(function () { testSyncConnection._confirmed = true; testSyncConnection().then(function () { testSyncConnection._confirmed = false; }); })) return;
-  var cfg = collectSyncSettingsFromForm();
+  var cfg = collectSyncSettingsFromForm({ transient: true }); /* v6.9 測試只用暫存設定，不覆寫已儲存同步碼 */
   if (cfg.provider === 'backend') {
     if (!cfg.backend.code) { showToast('請先建立新同步碼，或貼上團員給的同步碼'); return; }
     if (!isValidSyncCode(cfg.backend.code)) {
@@ -4302,11 +4367,13 @@ async function manualSyncNow() {
   var __mb = loadSyncMeta(); if (__mb.syncBlocked) { __mb.syncBlocked = false; saveSyncMeta(__mb); } /* v6.8 手動同步重新嘗試 */
   if (!manualSyncNow._confirmed && !confirmCodeSwitchIfNeeded(function () { manualSyncNow._confirmed = true; manualSyncNow().then(function () { manualSyncNow._confirmed = false; }); })) return;
   var cfg = collectSyncSettingsFromForm();
+  var __manualOnly69 = false;
   if (!cfg.enabled) {
     var probe = Object.assign({}, cfg, { enabled: true });
     if (!syncConfigProblem(probe)) {
+      __manualOnly69 = true; /* v6.9 手動同步只跑一次，不擅自開啟自動同步 */
       cfg.enabled = true; saveSyncConfig(cfg); renderSyncUI();
-      showToast('已開啟自動同步，正在同步');
+      showToast('手動同步一次（自動同步維持關閉）');
     } else {
       var adv = document.getElementById('syncTechDetails'); if (adv) adv.open = true;
       showToast('請先建立同步碼，或在下方貼上團員給的同步碼');
@@ -4334,12 +4401,14 @@ async function manualSyncNow() {
         setSyncStatus('雲端尚未建立這個帳本：第一支手機請按「建立新同步碼」，團員加入請確認同步碼', 'warn');
         showToast('雲端尚未建立這個帳本');
       }
+      if (__manualOnly69) { var __rc = loadSyncConfig(); __rc.enabled = false; saveSyncConfig(__rc); }
       renderSyncUI();
       return;
     }
     if (cfg.provider === 'backend' && loadSyncConfig().backend.role === 'readonly') {
       setSyncStatus('已更新到 ' + fmtSyncHM(loadSyncMeta().lastSyncAt) + '（唯讀，只能看）', 'ok');
       showToast('唯讀同步完成');
+      if (__manualOnly69) { var __rc2 = loadSyncConfig(); __rc2.enabled = false; saveSyncConfig(__rc2); }
       renderSyncUI();
       return;
     }
@@ -4353,12 +4422,13 @@ async function manualSyncNow() {
   } catch (err) {
     markSyncFailure(err);
   }
+  if (__manualOnly69) { var __rc3 = loadSyncConfig(); __rc3.enabled = false; saveSyncConfig(__rc3); }
   renderSyncUI();
 }
 
 /* 從表單讀設定並存回本機（測試 / 手動同步前先存，團員不用多按一次儲存）。
    同步碼換了就清掉舊的後台版本紀錄，避免拿舊 version 對新房間。 */
-function collectSyncSettingsFromForm() {
+function collectSyncSettingsFromForm(opts) { /* v6.9 opts.transient：只讀表單不存檔 */
   var cfg = loadSyncConfig();
   var oldCode = cfg.backend.code;
   var en = document.getElementById('syncEnabled'); cfg.enabled = !!(en && en.checked);
@@ -4374,9 +4444,8 @@ function collectSyncSettingsFromForm() {
   var tokEl = document.getElementById('ghToken');
   var tok = tokEl ? (tokEl.value || '') : '';
   if (tok.trim()) cfg.github.token = tok.trim();
-  saveSyncConfig(cfg);
-  if (tokEl) tokEl.value = '';
-  if (cfg.backend.code !== oldCode) {
+  if (!(opts && opts.transient)) { saveSyncConfig(cfg); if (tokEl) tokEl.value = ''; }
+  if (!(opts && opts.transient) && cfg.backend.code !== oldCode) {
     var matchedRole = '';
     ['admin','member','readonly'].forEach(function (r) { if (cfg.backend.codes[r] && cfg.backend.codes[r] === cfg.backend.code) matchedRole = r; });
     if (matchedRole) cfg.backend.role = matchedRole;
@@ -4482,7 +4551,7 @@ async function autoRefreshSync(reason) {
     } else {
       var r = await pullFromCloud();
       if (r.status === 'ok' || r.status === 'unchanged') {
-        setSyncStatus('已更新到 ' + fmtSyncHM(loadSyncMeta().lastSyncAt) + '（自動同步）', 'ok');
+        setSyncStatus('上次檢查 ' + fmtSyncHM(loadSyncMeta().lastSyncAt) + '（自動同步，無新變更）', 'ok'); /* v6.9 檢查過不等於資料剛更新 */
       } else if (r.status === 'empty') {
         var __m401 = loadSyncMeta();
         if (__m401.backendVersion != null || __m401.lastSyncAt) setSyncStatus('同步碼已失效或被撤銷，畫面可能是舊資料。請向管理人要新邀請連結重新加入。', 'bad'); /* v6.7 不假裝已更新 */
@@ -4659,19 +4728,18 @@ function doSaveExpense(d) {
   if (editingExpenseId) {
     var found = null;
     trip.expenses.forEach(function (e) { if (e.id === editingExpenseId) found = e; });
-    if (found) {
-      found.date = d.date; found.amount = d.amount; found.category = d.category;
-      found.note = d.note; found.payer = d.payer; found.split = d.split;
-      found.participants = d.participants; found.custom = d.custom;
-      found.updatedAt = Date.now();
-      __saveMsg = '已儲存修改';
-    }
+    if (!found) { showToast('這筆消費已被團員刪除，內容未儲存（表單保留，可改存為新消費或取消編輯）'); return; } /* v6.9 不靜默吞輸入 */
+    found.date = d.date; found.amount = d.amount; found.category = d.category;
+    found.note = d.note; found.payer = d.payer; found.split = d.split;
+    found.participants = d.participants; found.custom = d.custom;
+    found.updatedAt = Date.now();
+    __saveMsg = '已儲存修改';
   } else {
     d.id = uid(); d.createdAt = Date.now(); d.updatedAt = Date.now();
     trip.expenses.push(d);
     __saveMsg = '已新增消費 ' + fmtThb(d.amount);
   }
-  try { localStorage.setItem('ledger-last-payer', d.payer); localStorage.setItem('ledger-last-category', d.category); } catch (e) {}
+  try { localStorage.setItem('ledger-last-payer', JSON.stringify({ tripId: trip.id, payer: d.payer })); localStorage.setItem('ledger-last-category', d.category); } catch (e) {} /* v6.9 付款人依行程記 */
   save();
   if (__saveMsg) showToast(saveToastMessage(__saveMsg)); /* v6.6 離線明確顯示已存本機待同步 */
   cancelEditMode();
@@ -4926,7 +4994,7 @@ function exportCsv() {
   var trip = activeTrip();
   var rows = [['日期', '說明', '分類', '金額(' + localCurrency() + ')', '金額(' + homeCurrency() + ')', '付款人', '分帳方式', '分攤成員']];
   filteredExpenses(trip).forEach(function (e) {
-    rows.push([e.date || '', e.note || '', e.category || '其他', Number(e.amount) || 0, thbToTwd(e.amount),
+    rows.push([e.date || '', e.note || '', e.category || '其他', Number(e.amount) || 0, getRate() > 0 ? thbToTwd(e.amount) : '匯率未設定', /* v6.9 不顯示假 0 */
       e.payer === 'pool' ? '公款' : memberName(trip, e.payer), splitLabel(e), (e.participants || []).map(function (id) { return memberName(trip, id); }).join('、')]);
   });
   if (rows.length <= 1) { showToast('目前沒有可匯出的消費（篩選無結果），不下載空檔'); return; }
@@ -5272,6 +5340,7 @@ function bindEvents() {
     b.addEventListener('click', function () { switchTab(b.getAttribute('data-tab')); });
   });
   $('goSettingsBtn').addEventListener('click', function () {
+    if (newTripMode) { switchTab('settings'); return; } /* v6.9 已在新增模式重按不清半填欄位 */
     /* CNX-FIX2-B4：按「＋ 行程」就是要開新行程：表單全部清空，不帶舊行程的名稱、日期、目的地、幣種。 */
     $('addTripBtn').textContent = '新增行程';
     $('tripNameInput').value = '';
@@ -5461,7 +5530,7 @@ function bindEvents() {
     }
     var catSum = 0; Object.keys(wantCat).forEach(function (k) { catSum += wantCat[k]; });
     if (typeof clearFormDirty === 'function') clearFormDirty();
-    showToast('預算已儲存：總預算 ' + fmtThb(trip.budget.total) + '，分類合計 ' + fmtThb(catSum));
+    showToast('預算已儲存：總預算 ' + (trip.budget.total > 0 ? fmtThb(trip.budget.total) : '未設定') + '，分類合計 ' + fmtThb(catSum)); /* v6.9 */
   }
 
   $('addMemberBtn').addEventListener('click', function () {
@@ -5481,9 +5550,10 @@ function bindEvents() {
   });
 
   $('addTripBtn').addEventListener('click', function () {
+    if (!newTripMode) { $('goSettingsBtn').click(); return; } /* v6.9 非新增模式只進入新增模式，不拿目前行程複製 */
     var name = $('tripNameInput').value.trim();
-    var start = $('tripStartInput').value || todayStr();
-    var end = $('tripEndInput').value || start;
+    var start = $('tripStartInput').value || '';
+    var end = $('tripEndInput').value || ''; /* v6.9 不擅自發明日期 */
     if (end < start) { showToast('結束日 ' + end + ' 早於開始日 ' + start + '，日期前後矛盾，請改好再儲存'); return; }
     if (!name) { showToast('請輸入行程名稱'); return; }
     if (!$('addTripBtn').dataset.sanityOk && state.trips.some(function (x) { return x.name === name && x.startDate === start && x.endDate === end; })) {
@@ -5734,8 +5804,10 @@ function bindEvents() {
   showOnboardStep(1);
   $('onboardSampleBtn').addEventListener('click', loadSampleData);
   $('clearDataBtn').addEventListener('click', function () {
-    var allExp = 0; state.trips.forEach(function (t) { allExp += (t.expenses || []).length; });
-    showConfirm('清除全部資料？', '會刪除全部 ' + state.trips.length + ' 個行程、' + allExp + ' 筆消費與公款預算，無法復原。開啟同步的話，雲端與團員手機的帳本也會同步刪除。\n請確認已先匯出 JSON 備份。', '清除全部資料', function () {
+    var allExp = 0, allTop = 0, allMem = 0;
+    state.trips.forEach(function (t) { allExp += (t.expenses || []).length; allTop += (t.topups || []).length; allMem += (t.members || []).length; });
+    showConfirm('清除全部資料？', '會刪除全部 ' + state.trips.length + ' 個行程、' + allExp + ' 筆消費、' + allTop + ' 筆公款儲值、' + allMem + ' 位成員與預算，無法復原。開啟同步的話，雲端與團員手機的帳本也會同步刪除；同步設定仍保留，之後新建行程會回到同一雲端帳本。\n請確認已先匯出 JSON 備份。', '繼續', function () {
+    showConfirm('確定清除全部資料？', '這是最後確認：全部行程、消費、儲值、成員與預算都會刪除，同步時雲端也刪除，無法復原。', '確定清除全部資料', function () { /* v6.9 兩段確認 */
       var __oldIds = [];
       state.trips.forEach(function (t) {
         __oldIds.push(t.id);
@@ -5753,6 +5825,7 @@ function bindEvents() {
       state.updatedAt = Date.now();
       save(); renderAll();
       showToast('已清除全部資料，回到空白開始（雲端將同步刪除）');
+    });
     });
   });
 }
@@ -5825,7 +5898,7 @@ var from = localCurrency(), to = homeCurrency();
 var lines = [];
 lines.push('結算｜' + trip.name + (trip.destination ? '（' + trip.destination + '）' : '') +
   (trip.startDate ? ' ' + trip.startDate + (trip.endDate ? ' ～ ' + trip.endDate : '') : ''));
-lines.push('總支出 ' + fmtLocal(s.total) + '（≈ ' + fmtHome(convertToHome(s.total)) + '）');
+lines.push('總支出 ' + fmtLocal(s.total) + (getRate() > 0 ? '（≈ ' + fmtHome(convertToHome(s.total)) + '）' : '（匯率未設定，暫不換算）')); /* v6.9 */
 lines.push('公款餘額 ' + fmtLocal(pb.balance) + '（儲值 ' + fmtLocal(pb.topup) + ' − 支出 ' + fmtLocal(pb.spent) + '）');
 lines.push('— 每人（個人代墊）—');
 trip.members.concat(trip.deletedMembers || []).forEach(function (m) {
@@ -5854,7 +5927,7 @@ lines.push('已付款 ' + __paySt.paidCount + '/' + __paySt.total + ' 筆' + (__
 __paySt.current.forEach(function (t) {
 var fromName = t.from === '__pool__'? '公款': memberName(trip, t.from);
 var toName = t.to === '__pool__'? '公款': memberName(trip, t.to);
-lines.push(fromName + ' → ' + toName + '：' + fmtLocal(t.amount) + (t.kind === 'pool' ? (t.from === '__pool__' ? '（公款退款）' : '（補公款）') : '（≈ ' + fmtHome(convertToHome(t.amount)) + '）') + (t.paid ? '（已付款）' : '（未付款）'));
+lines.push(fromName + ' → ' + toName + '：' + fmtLocal(t.amount) + (t.kind === 'pool' ? (t.from === '__pool__' ? '（公款退款）' : '（補公款）') : (getRate() > 0 ? '（≈ ' + fmtHome(convertToHome(t.amount)) + '）' : '（匯率未設定）')) + (t.paid ? '（已付款）' : '（未付款）'));
 });
 }
 lines.push(getRate() > 0 ? ('匯率 1 ' + from + ' = ' + getRate() + ' ' + to + ' · 旅遊分帳') : ('匯率尚未設定，暫不換算 ' + to + ' · 旅遊分帳'));
@@ -6026,7 +6099,7 @@ showConfirm('還沒同步完成', '有紀錄還沒同步（離線待傳或同步
 }
 on('shareSettleLineBtn', function () { settleShareGuard(function () { shareViaLine(buildSettlementText()); });});
 on('copySettleBtn', function () { settleShareGuard(function () { copyText(buildSettlementText(), '結算文字已複製，請貼到 LINE'); });});
-on('copyLinkBtn', function () { var c=loadSyncConfig(); if (c.backend.codes && c.backend.codes.member) { copyText(buildInviteLink(c.backend.codes.member, 'member', location.origin + location.pathname), '邀請連結已複製，傳給團員就能加入同一本帳'); } else { copyText(location.origin + location.pathname, 'App 連結已複製（不含邀請，團員要加入請先建立同步傳邀請）'); } }); /* v6.8 */
+on('copyLinkBtn', function () { copyText(location.origin + location.pathname, 'App 連結已複製（不含邀請，可公開分享；團員加入請用上方邀請連結）'); }); /* v6.9 永遠不含邀請，不誤貼 */
 var liffInputEl = document.getElementById('liffIdInput');
 if (liffInputEl) liffInputEl.addEventListener('input', function () { /* v6.4 即時偵錯 */
 var v = (liffInputEl.value || '').trim();
