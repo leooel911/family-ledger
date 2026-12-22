@@ -258,6 +258,7 @@ function validateState(state) {
       if (/[<>]/.test(String(c.name || '')) || String(c.name || '').length > 30) return '帳本格式錯誤：幣種名稱異常';
     }
   }
+  if (state.favoriteDestinations !== undefined && (!Array.isArray(state.favoriteDestinations) || state.favoriteDestinations.length > 100)) return '帳本格式錯誤：常用目的地異常';
   let records = 0;
   for (let i = 0; i < state.trips.length; i++) {
     const trip = state.trips[i];
@@ -286,6 +287,39 @@ function validateState(state) {
           const seen = new Set();
           for (const pid of r.participants) { if (typeof pid !== 'string' || seen.has(pid)) return '帳本格式錯誤：分攤成員重複或異常'; seen.add(pid); }
         }
+      }
+    }
+    // v6.5 完整 schema：型別/日期有效/ID唯一/付款人存在/自訂分攤非負，防污染結算與渲染崩潰
+    if (typeof trip.id !== 'string' || !trip.id || trip.id.length > 100) return '帳本格式錯誤：行程 id 異常';
+    if (trip.name !== undefined && (typeof trip.name !== 'string' || trip.name.length > 100)) return '帳本格式錯誤：行程名稱異常';
+    if (Array.isArray(trip.deletedMembers) && trip.deletedMembers.length > 200) return '帳本格式錯誤：已刪除成員過多';
+    const memberIds = new Set();
+    for (const m of [].concat(trip.members||[], trip.deletedMembers||[])) {
+      if (!m || typeof m.id !== 'string' || !m.id || typeof m.name !== 'string' || m.name.length > 50) return '帳本格式錯誤：成員異常';
+      memberIds.add(m.id);
+    }
+    const seenIds = new Set();
+    for (const listName of ['expenses','topups']) {
+      for (const r of (Array.isArray(trip[listName]) ? trip[listName] : [])) {
+        if (typeof r.id !== 'string' || !r.id || seenIds.has(r.id)) return '帳本格式錯誤：紀錄 id 重複或異常';
+        seenIds.add(r.id);
+        if (r.note !== undefined && (typeof r.note !== 'string' || r.note.length > 500)) return '帳本格式錯誤：說明異常';
+        if (r.category !== undefined && (typeof r.category !== 'string' || r.category.length > 50)) return '帳本格式錯誤：分類異常';
+        if (r.date) { const d = new Date(r.date + 'T00:00:00Z'); if (isNaN(d) || d.toISOString().slice(0,10) !== r.date) return '帳本格式錯誤：日期不存在'; }
+        if (listName === 'expenses') {
+          if (r.payer !== 'pool' && !memberIds.has(r.payer)) return '帳本格式錯誤：付款人不存在';
+          if (r.split !== undefined && !['avg','self','custom'].includes(r.split)) return '帳本格式錯誤：分攤方式異常';
+          for (const pid of (r.participants||[])) if (!memberIds.has(pid)) return '帳本格式錯誤：分攤成員不存在';
+          if (r.custom != null) {
+            if (typeof r.custom !== 'object' || !['ratio','amount'].includes(r.custom.type) || !r.custom.values || typeof r.custom.values !== 'object') return '帳本格式錯誤：自訂分攤異常';
+            let sum = 0;
+            for (const [k,v] of Object.entries(r.custom.values)) {
+              if (!memberIds.has(k) || !isFinite(Number(v)) || Number(v) < 0) return '帳本格式錯誤：自訂分攤異常';
+              sum += Number(v);
+            }
+            if (r.custom.type === 'amount' && sum > Number(r.amount) + 0.01) return '帳本格式錯誤：自訂分攤超過金額';
+          }
+        } else if (!memberIds.has(r.memberId)) return '帳本格式錯誤：儲值成員不存在';
       }
     }
     records += (Array.isArray(trip.expenses) ? trip.expenses.length : 0);
