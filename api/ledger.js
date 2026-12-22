@@ -265,7 +265,7 @@ function validateState(state) {
     if (!trip || typeof trip !== 'object' || Array.isArray(trip)) {
       return '帳本格式錯誤：行程必須是物件';
     }
-    const lists = ['members', 'deletedMembers', 'expenses', 'topups'];
+    const lists = ['members', 'deletedMembers', 'expenses', 'topups', 'settlementPaid'];
     for (let j = 0; j < lists.length; j++) {
       const value = trip[lists[j]];
       if (value !== undefined && !Array.isArray(value)) {
@@ -320,6 +320,26 @@ function validateState(state) {
             if (r.custom.type === 'amount' && sum > Number(r.amount) + 0.01) return '帳本格式錯誤：自訂分攤超過金額';
           }
         } else if (!memberIds.has(r.memberId)) return '帳本格式錯誤：儲值成員不存在';
+      }
+    }
+    // v6.6 結算已付款標記 schema：種類/雙方成員/金額/唯一 id，防惡意團員污染結算畫面
+    if (trip.settlementPaid !== undefined) {
+      if (!Array.isArray(trip.settlementPaid) || trip.settlementPaid.length > 1000) return '帳本格式錯誤：已付款標記異常';
+      const seenMarks = new Set();
+      for (const m of trip.settlementPaid) {
+        if (!m || typeof m !== 'object' || Array.isArray(m)) return '帳本格式錯誤：已付款標記異常';
+        if (typeof m.id !== 'string' || !m.id || m.id.length > 500 || seenMarks.has(m.id)) return '帳本格式錯誤：已付款標記 id 異常';
+        seenMarks.add(m.id);
+        if (!['personal', 'pool'].includes(m.kind)) return '帳本格式錯誤：已付款標記種類異常';
+        if (typeof m.from !== 'string' || typeof m.to !== 'string' || m.from === m.to) return '帳本格式錯誤：已付款標記雙方異常';
+        if (m.kind === 'pool') {
+          if (!memberIds.has(m.from) || m.to !== '__pool__') return '帳本格式錯誤：已付款標記成員不存在';
+        } else if (!memberIds.has(m.from) || !memberIds.has(m.to)) return '帳本格式錯誤：已付款標記成員不存在';
+        const mAmt = Number(m.amount);
+        if (!isFinite(mAmt) || mAmt <= 0 || mAmt > 1e12) return '帳本格式錯誤：已付款標記金額異常';
+        if (m.paid !== undefined && typeof m.paid !== 'boolean') return '帳本格式錯誤：已付款標記狀態異常';
+        if (m.paidAt != null && !isFinite(Number(m.paidAt))) return '帳本格式錯誤：已付款標記時間異常';
+        if (m.updatedAt != null && !isFinite(Number(m.updatedAt))) return '帳本格式錯誤：已付款標記時間異常';
       }
     }
     records += (Array.isArray(trip.expenses) ? trip.expenses.length : 0);
@@ -418,14 +438,14 @@ async function readRecord(store, key) {
 function clampFutureTimestamps(state) {
   const limit = Date.now() + 5 * 60 * 1000; // v6.3 未來時間戳夾限，時鐘錯誤不永久勝出
   const now = Date.now();
-  function clampObj(o) { if (o && Number(o.updatedAt) > limit) o.updatedAt = now; if (o && Number(o.deletedAt) > limit) o.deletedAt = now; }
+  function clampObj(o) { if (o && Number(o.updatedAt) > limit) o.updatedAt = now; if (o && Number(o.deletedAt) > limit) o.deletedAt = now; if (o && Number(o.paidAt) > limit) o.paidAt = now; }
   if (!state || typeof state !== 'object') return state;
   clampObj(state);
   (state.deletedIds || []).forEach(clampObj);
   (state.customCurrencies || []).forEach(clampObj);
   (state.trips || []).forEach(function (t) {
     clampObj(t);
-    ['members','deletedMembers','expenses','topups'].forEach(function (k) { (t[k] || []).forEach(clampObj); });
+    ['members','deletedMembers','expenses','topups','settlementPaid'].forEach(function (k) { (t[k] || []).forEach(clampObj); });
   });
   return state;
 }
