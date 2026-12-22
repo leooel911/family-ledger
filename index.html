@@ -695,7 +695,7 @@ header.app-head .btn-ghost{color:#FBF4E8;background:rgba(255,255,255,.14);border
   <!-- ============ 設定 ============ -->
   <section class="tab-panel" id="tab-settings">
     <p class="settings-lead">常用設定在這裡，進階功能收在最下方。</p>
-    <p class="sub" id="appVersionNote" style="text-align:right;margin:0 4px 8px;">旅遊分帳 v7.6</p>
+    <p class="sub" id="appVersionNote" style="text-align:right;margin:0 4px 8px;">旅遊分帳 v7.7</p>
     <div class="card">
       <h2>行程</h2>
       <p class="sub" id="tripModeHint">目前行程，改好按「儲存行程」。</p>
@@ -925,7 +925,7 @@ header.app-head .btn-ghost{color:#FBF4E8;background:rgba(255,255,255,.14);border
 </details>
   </section>
   <footer class="app-footer">
-    <a href="https://kavida-studio.vercel.app/" target="_blank" rel="noopener noreferrer">旅遊分帳 · Developed by KAVIDA</a> <span>v7.6</span>
+    <a href="https://kavida-studio.vercel.app/" target="_blank" rel="noopener noreferrer">旅遊分帳 · Developed by KAVIDA</a> <span>v7.7</span>
   </footer>
 </div>
 
@@ -3815,12 +3815,17 @@ var __syncDirtyGen = 0;
 var __syncRefreshing = false;
 var SYNC_POLL_MS = 20000;
 var __pollFailCount = 0, __pollNextAt = 0; /* v7.1 401/429 指數退避 */
-function pollBackoffMs(status, fails) {
+function pollBackoffMs(status, fails, retryAfterSec) {
   if (status !== 401 && status !== 429) return 0;
-  return Math.min(SYNC_POLL_MS * Math.pow(2, Math.max(0, fails || 0)), 5 * 60 * 1000);
+  var ms = Math.min(SYNC_POLL_MS * Math.pow(2, Math.max(0, fails || 0)), 5 * 60 * 1000);
+  /* v7.7 尊重伺服器 Retry-After（RFC 6585）：不早於伺服器秒數重打，
+     上限 30 分鐘防異常大值把同步停太久；紀錄存本機不遺失。 */
+  var ra = Number(retryAfterSec);
+  if (status === 429 && isFinite(ra) && ra > 0) ms = Math.max(ms, Math.min(ra * 1000, 30 * 60 * 1000));
+  return ms;
 }
-function notePollFailure(status) {
-  var ms = pollBackoffMs(status, __pollFailCount);
+function notePollFailure(status, retryAfterSec) {
+  var ms = pollBackoffMs(status, __pollFailCount, retryAfterSec);
   if (ms > 0) { __pollNextAt = Date.now() + ms; __pollFailCount++; }
   return ms;
 }
@@ -4337,6 +4342,8 @@ async function backendLedgerRequest(action, cfg, extra) {
     var err = new Error(msg);
     err.status = res.status;
     err.empty = !!(data && data.empty);
+    err.retryAfterSec = (data && Number(data.retryAfterSec) > 0) ? Number(data.retryAfterSec)
+      : ((res.headers && res.headers.get && Number(res.headers.get('Retry-After')) > 0) ? Number(res.headers.get('Retry-After')) : 0); /* v7.7 */
     throw err;
   }
   if (data && data.tombstoneWarning) noteTombstoneWarning(data.tombstoneWarning); /* v7.2b */
@@ -4455,7 +4462,7 @@ function markSyncFailure(err, prefix) {
   meta.pendingSync = true;
   /* v6.8 400/403/413 重推同一份不會成功：停自動重推，避免 pending 迴圈與誤判紀錄消失；手動同步或改資料後再試 */
   if (err && [400, 403, 413].indexOf(err.status) >= 0) meta.syncBlocked = true;
-  if (err && (err.status === 401 || err.status === 429)) notePollFailure(err.status); /* v7.1 退避不每20秒重推 */
+  if (err && (err.status === 401 || err.status === 429)) notePollFailure(err.status, err.retryAfterSec); /* v7.7 */ /* v7.1 退避不每20秒重推 */
   saveSyncMeta(meta);
   setSyncStatus((prefix || '同步失敗：') + meta.lastError + syncPendingSuffix(), 'bad');
   return meta;
