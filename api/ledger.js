@@ -36,6 +36,11 @@ const GLOBAL_CREATE_DAILY_LIMIT_MAX = 1000; /* v7.2b 全域每日建房上限（
 const GLOBAL_CREATE_DAILY_BYTES_MAX = 64 * 1024 * 1024;
 const CREATE_DAILY_BYTES_PER_IP_MAX = 8 * 1024 * 1024;
 const CREATE_DAILY_PER_IP_MAX = 50;
+/* v8.2 計數器封頂：限流/預算計數累加到封頂就停，不再往上加。封頂遠高於所有
+   額度（最大全域每日位元組 64MiB），到頂必然已超限回 429，行為不變；同時
+   小於 int32 上限 2147483647，既有 integer 欄位遷移 bigint 完成前也不溢位。
+   依據：OWASP API4 額度計數本身也要有界，計數溢位會讓限流失效或整批 502。 */
+const RATE_COUNTER_CAP = 2000000000;
 const MAX_ID_LENGTH = 500; /* v7.2b 所有 id 上限統一（與既有已付款標記上限一致，舊紀錄不因變嚴被磚化） */
 const TOMBSTONE_WARN_RATIO = 0.8;
 const MAX_RECORD_BYTES = 12 * 1024 * 1024; /* v7.3 record 總量上限，快照不無限放大 OWASP API4 */
@@ -231,8 +236,9 @@ function createMemoryStore(options) {
       data.set(key, value);
       return true;
     },
-    async incrExpire(key, windowSec, amount) { /* v8.1 amount：位元組預算以量計，不只次數 */
+    async incrExpire(key, windowSec, amount, cap) { /* v8.1 amount 以量計；v8.2 cap 封頂防溢位 */
       const amt = Number.isInteger(amount) && amount > 0 ? amount : 1;
+      const capVal = Number.isInteger(cap) && cap > 0 ? Math.min(cap, RATE_COUNTER_CAP) : RATE_COUNTER_CAP;
       const now = nowFn();
       /* v7.1 限流表定期清理：累積過多時掃掉已過期列，不無限成長 */
       if (counters.size > 1000) {
@@ -243,7 +249,7 @@ function createMemoryStore(options) {
         entry = { count: 0, expiresAt: now + windowSec * 1000 };
         counters.set(key, entry);
       }
-      entry.count += amt;
+      entry.count = Math.min(entry.count + amt, capVal); /* v8.2 封頂，不溢位 */
       return entry.count;
     },
     _counters: counters,
@@ -265,8 +271,14 @@ const NEON_SCHEMA_SQL = [
   'CREATE TABLE IF NOT EXISTS family_ledger_rate_limits (' +
     'rate_key text PRIMARY KEY, ' +
     'window_start timestamptz NOT NULL, ' +
-    'count integer NOT NULL)',
+    'count bigint NOT NULL)', /* v8.2 新表直接 bigint，計數不溢位 */
 ];
+
+/* v8.2 既有表遷移：count integer 改 bigint。ALTER TYPE 對已是 bigint 的欄位
+   重跑無害（冪等）；ensureSchema 內失敗只吞掉不擋服務（封頂值小於 int32
+   上限，遷移未完成期間計數仍安全），下次冷啟動再試。 */
+const NEON_RATE_COUNTER_MIGRATION_SQL =
+  'ALTER TABLE family_ledger_rate_limits ALTER COLUMN count TYPE bigint';
 
 function createNeonStore(env, sqlImpl) {
   const source = env || {};
@@ -292,6 +304,11 @@ function createNeonStore(env, sqlImpl) {
     if (!schemaReady) {
       schemaReady = (async function () {
         for (const statement of NEON_SCHEMA_SQL) await query(statement, []);
+        try { /* v8.2 先查型別，已是 bigint 就不 ALTER，避免每次冷啟動鎖表；失敗不擋服務，封頂保底 */
+          const cols = await query(
+            "SELECT data_type FROM information_schema.columns WHERE table_name = 'family_ledger_rate_limits' AND column_name = 'count'", []);
+          if (cols.length && cols[0].data_type !== 'bigint') await query(NEON_RATE_COUNTER_MIGRATION_SQL, []);
+        } catch (e) {}
       })().catch(function (err) {
         schemaReady = null; // 下次請求重試，不把暫時失敗永久快取
         throw err;
@@ -345,8 +362,9 @@ function createNeonStore(env, sqlImpl) {
       );
       return rows.length === 1;
     },
-    async incrExpire(key, windowSec, amount) { /* v8.1 amount 走參數 $3，不拼 SQL */
+    async incrExpire(key, windowSec, amount, cap) { /* v8.1 amount 走參數 $3；v8.2 cap 走 $4，LEAST 封頂 */
       const amt = Number.isInteger(amount) && amount > 0 ? amount : 1;
+      const capVal = Number.isInteger(cap) && cap > 0 ? Math.min(cap, RATE_COUNTER_CAP) : RATE_COUNTER_CAP;
       await ensureSchema();
       /* v7.1 限流表定期清理舊列（每 100 次清一天前），失敗不擋同步 */
       rateLimitCalls += 1;
@@ -355,14 +373,14 @@ function createNeonStore(env, sqlImpl) {
       }
       const rows = await query(
         'INSERT INTO family_ledger_rate_limits (rate_key, window_start, count) ' +
-        'VALUES ($1, now(), $3::integer) ' +
+        'VALUES ($1, now(), LEAST($3::bigint, $4::bigint)) ' +
         'ON CONFLICT (rate_key) DO UPDATE SET ' +
-        'count = CASE WHEN family_ledger_rate_limits.window_start <= now() - ($2 || \' seconds\')::interval ' +
-        'THEN $3::integer ELSE family_ledger_rate_limits.count + $3::integer END, ' +
+        'count = LEAST(CASE WHEN family_ledger_rate_limits.window_start <= now() - ($2 || \' seconds\')::interval ' +
+        'THEN $3::bigint ELSE family_ledger_rate_limits.count + $3::bigint END, $4::bigint), ' +
         'window_start = CASE WHEN family_ledger_rate_limits.window_start <= now() - ($2 || \' seconds\')::interval ' +
         'THEN now() ELSE family_ledger_rate_limits.window_start END ' +
         'RETURNING count',
-        [key, String(windowSec), amt]
+        [key, String(windowSec), amt, capVal]
       );
       return rows.length ? Number(rows[0].count) || 0 : 0;
     },
@@ -667,6 +685,15 @@ async function handleLedgerRequest(input, deps) {
   } catch (e) { return fail(502, '儲存服務暫時無法連線，請稍後再試'); }
   const globalMax = Number(options.globalRateLimitMax) > 0 ? Number(options.globalRateLimitMax) : GLOBAL_RATE_LIMIT_MAX;
   if (globalCount > globalMax) return fail429('同步太頻繁了，請等一分鐘再試', RATE_LIMIT_WINDOW_SEC);
+  /* v8.2 Content-Type 檢查：HTTP 進來的請求（handler 帶 contentType 欄位）必須是
+     application/json（可帶 charset），其他型別直接 400 不解析。放在全域限流之後，
+     壞型別請求照樣計入總量；前端 fetch 本來就送 application/json，不受影響。 */
+  if (input && Object.prototype.hasOwnProperty.call(input, 'contentType')) {
+    const mediaType = String(input.contentType || '').split(';')[0].trim().toLowerCase();
+    if (mediaType !== 'application/json') {
+      return fail(400, '請求格式錯誤：Content-Type 必須是 application/json');
+    }
+  }
   if (typeof body === 'string' || Buffer.isBuffer(body)) {
     try { body = JSON.parse(Buffer.isBuffer(body) ? body.toString('utf8') : body); }
     catch (e) { return fail(400, '請求格式錯誤：不是有效的 JSON'); }
@@ -904,7 +931,9 @@ async function pullRoom(store, key, parsed, sinceVersion) {
      錯碼/不存在同樣 401（roleOf 固定三次驗證）；meta 損壞退回完整路徑處理。 */
   if (Number.isInteger(sinceVersion) && sinceVersion >= 1 && store && typeof store.getMeta === 'function') {
     let meta = null;
-    try { meta = await store.getMeta(key); } catch (e) { meta = null; }
+    /* v8.2 查詢失敗（連線/DB 錯誤）回 502 讓前端稍後重試，不誤報 401 同步碼錯誤；
+       查無此房 meta=null 才走下方 401，兩者分清楚。 */
+    try { meta = await store.getMeta(key); } catch (e) { return fail(502, '儲存服務暫時無法連線，請稍後再試'); }
     if (meta && !meta.corrupt && Number.isInteger(meta.version)) {
       if (!recordAuthUsable(meta)) { roleOf(null, parsed.secret); return corruptRecordFail(); }
       const metaRole = roleOf(meta, parsed.secret);
@@ -1275,7 +1304,7 @@ async function handler(req, res) {
     }
   }
   const result = await handleLedgerRequest(
-    { body, ip: clientIp(req) },
+    { body, ip: clientIp(req), contentType: req.headers && req.headers['content-type'] },
     { env: process.env }
   );
   send(result.status, result.body, result.headers);
@@ -1288,6 +1317,8 @@ module.exports.handleLedgerRequest = handleLedgerRequest;
 module.exports.createMemoryStore = createMemoryStore;
 module.exports.createNeonStore = createNeonStore;
 module.exports.NEON_SCHEMA_SQL = NEON_SCHEMA_SQL;
+module.exports.NEON_RATE_COUNTER_MIGRATION_SQL = NEON_RATE_COUNTER_MIGRATION_SQL; /* v8.2 */
+module.exports.RATE_COUNTER_CAP = RATE_COUNTER_CAP; /* v8.2 */
 module.exports.validateState = validateState;
 module.exports.roleOf = roleOf;
 module.exports.parseRoleCodes = parseRoleCodes;
