@@ -41,6 +41,31 @@ const RATE_LIMIT_WINDOW_SEC = 60;
 const CAS_MAX_ATTEMPTS = 3;
 const MEMBER_PUSH_MAX_NEW_RECORDS = 100; /* v7.1 團員單次新增配額，管理人不受限 */
 const MEMBER_PUSH_MAX_GROWTH_BYTES = 256 * 1024;
+const MEMBER_CUMULATIVE_WINDOW_MS = 24 * 60 * 60 * 1000; /* v7.5 團員累計配額窗 */
+const MEMBER_CUMULATIVE_MAX_NEW_RECORDS = 500; /* v7.5 每房團員 24h 累計新增上限，防分批灌爆 OWASP API4 */
+const MEMBER_CUMULATIVE_MAX_GROWTH_BYTES = 1024 * 1024;
+const IDEMPOTENCY_KEEP = 20; /* v7.5 至少保留24h內最近20筆 Stripe慣例 */ /* v7.5 restore/rotate 冪等紀錄保留筆數 */
+function parseIdempotencyKey(v) {
+  if (v === undefined || v === null || v === '') return null;
+  if (typeof v !== 'string' || !/^[A-Za-z0-9_-]{16,128}$/.test(v)) return false;
+  return v;
+}
+function idempotencyEntry(record, action, key, fingerprint) {
+  if (!key || !record || !Array.isArray(record.idempotency)) return null;
+  const kh = sha256Hex(key);
+  return record.idempotency.find(function (e) { return e && e.action === action && e.keyHash === kh && e.fingerprint === fingerprint; }) || null;
+}
+function idempotencyKeyEntry(record, action, key) {
+  if (!key || !record || !Array.isArray(record.idempotency)) return null;
+  const kh = sha256Hex(key);
+  return record.idempotency.find(function (e) { return e && e.action === action && e.keyHash === kh; }) || null;
+}
+function withIdempotency(record, action, key, fingerprint, version) {
+  const cutoff = Date.now() - 24 * 60 * 60 * 1000;
+  const list = (Array.isArray(record.idempotency) ? record.idempotency : []).filter(function (e) { return e && Number(e.at) >= cutoff && !(e.action === action && e.keyHash === sha256Hex(key)); });
+  list.unshift({ action, keyHash: sha256Hex(key), fingerprint, version, at: Date.now() });
+  return list.slice(0, IDEMPOTENCY_KEEP);
+}
 const SNAPSHOT_KEEP_RECENT = 3;
 const SNAPSHOT_PROTECT_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 /* v7.1 快照時間制保留：最近 3 代＋7 天內最早一代不被分批破壞擠掉。
@@ -594,6 +619,8 @@ async function handleLedgerRequest(input, deps) {
   if (action === 'rotate' && !parseRoleCodes(body.newCodes, parsed.roomId, null)) {
     return fail(400, '新角色碼格式錯誤：必須是同一本帳且互不相同');
   }
+  const idempotencyKey = parseIdempotencyKey(body.idempotencyKey); /* v7.5 */
+  if (idempotencyKey === false) return fail(400, '請求格式錯誤：冪等鍵格式異常，請重新整理後再試');
   const key = roomKey(parsed.roomId);
   const ip = normalizeIpForRateLimit((input && input.ip) || 'unknown'); /* v7.2b IPv6 /64 正規化 */
   const rateKey = 'ratelimit:v1:' + sha256Hex(ip + ':' + sha256Hex(parsed.roomId));
@@ -631,8 +658,8 @@ async function handleLedgerRequest(input, deps) {
   try {
     if (action === 'create') return await createRoom(store, key, parsed, body.state, body.codes, options);
     if (action === 'pull') return await pullRoom(store, key, parsed, body.sinceVersion);
-    if (action === 'rotate') return await rotateRoom(store, key, parsed, body.newCodes);
-    if (action === 'restore') return await restoreRoom(store, key, parsed);
+    if (action === 'rotate') return await rotateRoom(store, key, parsed, body.newCodes, idempotencyKey);
+    if (action === 'restore') return await restoreRoom(store, key, parsed, idempotencyKey, body);
     return await pushRoom(store, key, parsed, body.state);
   } catch (e) {
     return fail(502, '儲存服務暫時無法連線，請稍後再試');
@@ -681,6 +708,19 @@ function validateRecordStructure(record) {
     for (const e of record.prevList) {
       if (!e || typeof e !== 'object' || Array.isArray(e) ||
           !e.state || typeof e.state !== 'object' || !Array.isArray(e.state.trips)) return false;
+    }
+  }
+  if (record.memberQuota !== undefined && record.memberQuota !== null) {
+    const q = record.memberQuota;
+    if (!q || typeof q !== 'object' || Array.isArray(q) ||
+        !Number.isFinite(q.windowStart) || !Number.isFinite(q.newRecords) || !Number.isFinite(q.growthBytes) ||
+        q.newRecords < 0 || q.growthBytes < 0 || q.windowStart > Date.now() + 5 * 60 * 1000 || q.newRecords > MEMBER_CUMULATIVE_MAX_NEW_RECORDS || q.growthBytes > MEMBER_CUMULATIVE_MAX_GROWTH_BYTES) return false;
+  }
+  if (record.idempotency !== undefined) {
+    if (!Array.isArray(record.idempotency) || record.idempotency.length > IDEMPOTENCY_KEEP) return false;
+    for (const e of record.idempotency) {
+      if (!e || typeof e !== 'object' || !['restore','rotate'].includes(e.action) ||
+          typeof e.keyHash !== 'string' || typeof e.fingerprint !== 'string') return false;
     }
   }
   if (record.createdAt !== undefined && typeof record.createdAt !== 'number') return false;
@@ -790,13 +830,23 @@ function countRecords(state) {
   return n;
 }
 /* v6.7 管理人回復上一版雲端快照（與目前版互換，再按一次可換回） */
-async function restoreRoom(store, key, parsed) {
+async function restoreRoom(store, key, parsed, idempotencyKey, body) {
+  const __fp = sha256Hex('restore:' + String((body && body.expectedVersion) || '') + ':' + String((body && body.prevAt) || '')); /* v7.5 指紋納入意圖參數 */
   for (let attempt = 0; attempt < CAS_MAX_ATTEMPTS; attempt++) {
     const loaded = await loadRoom(store, key, parsed.secret);
     if (loaded.error) return loaded.error;
     const record = loaded.record;
     const role = loaded.role;
     if (role !== 'admin') return fail(403, '只有管理人可以回復上一版雲端備份。', { role });
+    /* v7.5 冪等：同一回復意圖重試（回應遺失）直接回目前版，不再往回回復一代 */
+    if (idempotencyKey && idempotencyKeyEntry(record, 'restore', idempotencyKey) && !idempotencyEntry(record, 'restore', idempotencyKey, __fp)) {
+      return fail(409, '冪等鍵已用於不同的回復操作，請重新整理後再試。', { code: 'idempotency_key_reused' });
+    }
+    if (idempotencyKey && idempotencyEntry(record, 'restore', idempotencyKey, __fp)) {
+      const b = Object.assign({ ok: true, state: record.state, version: record.version, role, restored: true, idempotentReplay: true }, tombstoneWarningFields(record.state));
+      if (record.prev && record.prev.state) { b.hasPrev = true; b.prevAt = record.prev.at || null; b.prevCount = retainPrevList(Array.isArray(record.prevList) ? record.prevList : [record.prev]).length; }
+      return { status: 200, body: b };
+    }
     if (!record.prev || !record.prev.state) return fail(409, '目前沒有可回復的上一版雲端備份');
     const restored = normalizeState(JSON.parse(JSON.stringify(record.prev.state)));
     if (validateState(restored)) return fail(409, '上一版雲端備份格式異常，無法回復，請匯出目前帳本後聯絡管理者'); /* v6.9 */
@@ -835,6 +885,7 @@ async function restoreRoom(store, key, parsed) {
       prev: __prevList[0] || __swap,
       prevList: __prevList,
       updatedAt: __now,
+      idempotency: idempotencyKey ? withIdempotency(record, 'restore', idempotencyKey, __fp, (Number(record.version) || 0) + 1) : record.idempotency,
     });
     fitRecordBytes(next); const written = await store.cas(key, record.version, JSON.stringify(next)); /* v7.3 */
     if (written) return { status: 200, body: Object.assign({ ok: true, state: next.state, version: next.version, role, restored: true, hasPrev: true, prevAt: next.prev.at, prevCount: next.prevList.length }, tombstoneWarningFields(next.state)) };
@@ -866,6 +917,7 @@ async function pushRoom(store, key, parsed, incomingState) {
       return { status: 200, body: Object.assign({ ok: true, unchanged: true, state: record.state, version: record.version, role }, tombstoneWarningFields(record.state)) }; /* v6.9 無變更不寫入不遞增版本 */
     }
     /* v7.1 團員新增配額：單次新增筆數/成長位元組上限，防灌爆；管理人不受限 */
+    let __memberQuotaNext = null;
     if (role === 'member') {
       const __beforeAllIds = collectStateIds(record.state);
       let __newCount = 0;
@@ -874,6 +926,28 @@ async function pushRoom(store, key, parsed, incomingState) {
       if (__newCount > MEMBER_PUSH_MAX_NEW_RECORDS || __growth > MEMBER_PUSH_MAX_GROWTH_BYTES) {
         return fail(403, '這次新增的紀錄太多了（一次最多新增 ' + MEMBER_PUSH_MAX_NEW_RECORDS + ' 筆）。請分批同步：先同步一部分，再繼續記；大量匯入請請管理人操作。', { role });
       }
+      /* v7.5 累計配額：分批也不能在 24h 內灌爆；配額存房間紀錄、CAS 同步更新，
+         換 IP/裝置不能繞。只計新增筆數與正成長位元組，編輯刪除不扣。 */
+      const __nowQ = Date.now();
+      const __q = (record.memberQuota && __nowQ - Number(record.memberQuota.windowStart) < MEMBER_CUMULATIVE_WINDOW_MS)
+        ? record.memberQuota : { windowStart: __nowQ, newRecords: 0, growthBytes: 0 };
+      /* v7.5 gross計量：新墓碑計筆數，縮小其他欄位不能抵銷新增成長 */
+      const __beforeTombIds = new Set(((record.state && record.state.deletedIds) || []).map(function (d) { return d.id; }));
+      const __newTomb = (merged.deletedIds || []).filter(function (d) { return !__beforeTombIds.has(d.id); }).length;
+      const __beforeLen = new Map();
+      ((record.state && record.state.trips) || []).forEach(function (t) { (t.expenses||[]).concat(t.topups||[]).forEach(function (r) { __beforeLen.set(r.id, Buffer.byteLength(JSON.stringify(r), 'utf8')); }); });
+      let __gross = 0;
+      (merged.trips || []).forEach(function (t) { (t.expenses||[]).concat(t.topups||[]).forEach(function (r) {
+        const len = Buffer.byteLength(JSON.stringify(r), 'utf8');
+        __gross += __beforeLen.has(r.id) ? Math.max(0, len - __beforeLen.get(r.id)) : len;
+      }); });
+      const __addCount = __newCount + __newTomb;
+      const __addBytes = Math.max(0, __growth, __gross);
+      if (__q.newRecords + __addCount > MEMBER_CUMULATIVE_MAX_NEW_RECORDS ||
+          __q.growthBytes + __addBytes > MEMBER_CUMULATIVE_MAX_GROWTH_BYTES) {
+        return fail(429, '團員累計新增已達上限（24 小時最多 ' + MEMBER_CUMULATIVE_MAX_NEW_RECORDS + ' 筆，全團共用）。紀錄已存本機不會遺失，可於 ' + new Date(__q.windowStart + MEMBER_CUMULATIVE_WINDOW_MS).toISOString() + ' 後再同步，或請管理人同步。', { role, code: 'member_quota_exceeded', resetAt: __q.windowStart + MEMBER_CUMULATIVE_WINDOW_MS, remaining: Math.max(0, MEMBER_CUMULATIVE_MAX_NEW_RECORDS - __q.newRecords) });
+      }
+      __memberQuotaNext = { windowStart: __q.windowStart, newRecords: __q.newRecords + __addCount, growthBytes: __q.growthBytes + __addBytes, snapshots: Number(__q.snapshots) || 0 };
     }
     const beforeCount = countRecords(record.state);
     const afterCount = countRecords(merged);
@@ -908,6 +982,7 @@ async function pushRoom(store, key, parsed, incomingState) {
       state: merged,
       createdAt: record.createdAt || Date.now(),
       updatedAt: Date.now(),
+      memberQuota: __memberQuotaNext || record.memberQuota || null,
     });
     /* v7.0 快照觸發改全欄位比對：既有行程/紀錄/成員任一欄位有變（除 updatedAt）即留快照，不逐欄列舉 */
     let memberEditedExisting = false;
@@ -934,6 +1009,13 @@ async function pushRoom(store, key, parsed, incomingState) {
     if (JSON.stringify((record.state||{}).customCurrencies||[]) !== JSON.stringify(merged.customCurrencies||[]) ||
         JSON.stringify((record.state||{}).favoriteDestinations||[]) !== JSON.stringify(merged.favoriteDestinations||[])) memberEditedExisting = true;
     const destructive = deletedRecordCount > 0 || afterTrips < beforeTrips || memberEditedExisting || newTombCount > 0;
+    if (role === 'member' && destructive && __memberQuotaNext) {
+      __memberQuotaNext.snapshots = (Number(__memberQuotaNext.snapshots) || 0) + 1; /* v7.5 快照放大配額 */
+      if (__memberQuotaNext.snapshots > 50) {
+        return fail(429, '團員今天觸發雲端備份快照次數已達上限（50 次/24 小時）。紀錄已存本機，請稍後再同步或請管理人操作。', { role, code: 'member_snapshot_quota_exceeded', resetAt: __memberQuotaNext.windowStart + MEMBER_CUMULATIVE_WINDOW_MS });
+      }
+      next.memberQuota = __memberQuotaNext;
+    }
     if (destructive) {
       /* v6.9 快照多代保留 3 代，連續破壞不覆寫原版；大帳本也存，不靜默跳過 */
       const snap = { state: record.state, at: Date.now(), reason: memberEditedExisting ? 'before-edit' : 'before-delete' };
@@ -953,16 +1035,33 @@ async function pushRoom(store, key, parsed, incomingState) {
 }
 
 /* 管理人換碼：舊管理人/團員/唯讀邀請立即失效，雲端帳本資料原封不動。 */
-async function rotateRoom(store, key, parsed, newCodes) {
+async function rotateRoom(store, key, parsed, newCodes, idempotencyKey) {
   const parsedCodes = parseRoleCodes(newCodes, parsed.roomId, null);
   if (!parsedCodes) return fail(400, '新角色碼格式錯誤：必須是同一本帳且互不相同');
+  const __fp = sha256Hex([parsedCodes.admin.secret, parsedCodes.member.secret, parsedCodes.readonly.secret].join(':')); /* v7.5 只存指紋雜湊，不存碼 */
   for (let attempt = 0; attempt < CAS_MAX_ATTEMPTS; attempt++) {
     const loaded = await loadRoom(store, key, parsed.secret);
-    if (loaded.error) return loaded.error;
+    if (loaded.error) {
+      /* v7.5 冪等重試：已換碼但回應遺失，舊碼 401；新管理人碼正確且冪等鍵＋指紋相符就回成功，不重複換碼 */
+      if (idempotencyKey && loaded.error.status === 401) {
+        const info = await readRecordInfo(store, key);
+        if (info.record && !info.corrupt && roleOf(info.record, parsedCodes.admin.secret) === 'admin' &&
+            idempotencyEntry(info.record, 'rotate', idempotencyKey, __fp)) {
+          return { status: 200, body: { ok: true, state: info.record.state, version: info.record.version, role: 'admin', rotated: true, idempotentReplay: true } };
+        }
+      }
+      return loaded.error;
+    }
     const record = loaded.record;
     const role = loaded.role;
     if (role !== 'admin') {
       return fail(403, '只有管理人可以換同步碼或撤銷邀請。', { role });
+    }
+    if (idempotencyKey && idempotencyKeyEntry(record, 'rotate', idempotencyKey) && !idempotencyEntry(record, 'rotate', idempotencyKey, __fp)) {
+      return fail(409, '冪等鍵已用於不同的換碼操作，請重新整理後再試。', { code: 'idempotency_key_reused' });
+    }
+    if (idempotencyKey && idempotencyEntry(record, 'rotate', idempotencyKey, __fp)) {
+      return { status: 200, body: { ok: true, state: record.state, version: record.version, role: 'admin', rotated: true, idempotentReplay: true } };
     }
     for (const __r of ['admin','member','readonly']) {
       if (roleOf(record, parsedCodes[__r].secret)) return fail(400, '新同步碼不能重用舊碼，請重新產生全新三組碼'); /* v6.9 撤銷不被抵銷 */
@@ -980,6 +1079,8 @@ async function rotateRoom(store, key, parsed, newCodes) {
       prevList: record.prevList || (record.prev ? [record.prev] : []),
       createdAt: record.createdAt || Date.now(),
       updatedAt: Date.now(),
+      memberQuota: record.memberQuota || null,
+      idempotency: idempotencyKey ? withIdempotency(record, 'rotate', idempotencyKey, __fp, (Number(record.version) || 0) + 1) : record.idempotency,
     };
     fitRecordBytes(next); const written = await store.cas(key, record.version, JSON.stringify(next)); /* v7.3 */
     if (written) return { status: 200, body: { ok: true, state: next.state, version: next.version, role: 'admin', rotated: true } };
@@ -1088,5 +1189,9 @@ module.exports.MAX_ID_LENGTH = MAX_ID_LENGTH;
 module.exports.MAX_DELETED_IDS = MAX_DELETED_IDS;
 module.exports.fitRecordBytes = fitRecordBytes;
 module.exports.MAX_RECORD_BYTES = MAX_RECORD_BYTES;
+module.exports.MEMBER_CUMULATIVE_MAX_NEW_RECORDS = MEMBER_CUMULATIVE_MAX_NEW_RECORDS;
+module.exports.MEMBER_CUMULATIVE_MAX_GROWTH_BYTES = MEMBER_CUMULATIVE_MAX_GROWTH_BYTES;
+module.exports.MEMBER_CUMULATIVE_WINDOW_MS = MEMBER_CUMULATIVE_WINDOW_MS;
+module.exports.parseIdempotencyKey = parseIdempotencyKey;
 
 module.exports.clientIp = clientIp; /* v7.4 */
