@@ -68,8 +68,11 @@ async function handleEvent(ev, ctx) {
     return;
   }
   if (ev.type !== 'message' || !ev.message || ev.message.type !== 'text') return;
-  let parsed = bot.parseCommand(ev.message.text);
   const __rawText = String((ev.message && ev.message.text) || '');
+  const __cmdText = __rawText.trim().replace(/[。．.!！?？]+$/g, '').replace(/^綁定(?=[A-Za-z0-9#])/, '綁定 '); /* v8.9 結算。/綁定<碼>無空格也懂 */
+  let parsed = bot.parseCommand(__cmdText);
+  const __rawCodes = __rawText.toUpperCase().match(/[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{2}/g) || [];
+  if (new Set(__rawCodes).size > 1) { await reply(ev.replyToken, accessToken, '訊息裡有多組邀請碼，請只傳最新一組邀請連結或邀請碼。'); return; } /* v8.9 兩條連結一起貼不默默選第一組 */
   const __linkCode = __rawText.match(/#join=([^\s&<>()\[\]{}「」『』，。、；：！？,.!?;:'"`]+)/); /* v8.8 直接貼邀請連結(#join=)也能綁定,不被help早退擋下 */
   if (parsed.cmd !== 'bind' && __linkCode) parsed = { cmd: 'bind', code: __linkCode[1] };
   if (parsed.cmd === 'help' || parsed.cmd === 'unknown') {
