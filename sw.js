@@ -1,8 +1,8 @@
 'use strict';
-/* 旅遊分帳 Service Worker v7.0：離線冷啟動可開。
+/* 旅遊分帳 Service Worker v7.1：離線冷啟動可開。
    網路優先：有網路永遠拿最新版；離線才用快取的 app shell。
    同步 API（/api/）永不快取，帳本資料不進 Cache Storage。 */
-var CACHE = 'travel-ledger-shell-v7.0';
+var CACHE = 'travel-ledger-shell-v7.1';
 var SHELL = ['./', './index.html', './manifest.webmanifest', './icon.svg'];
 
 self.addEventListener('install', function (e) {
@@ -10,7 +10,7 @@ self.addEventListener('install', function (e) {
 });
 self.addEventListener('activate', function (e) {
   e.waitUntil(caches.keys().then(function (keys) {
-    return Promise.all(keys.filter(function (k) { return k !== CACHE; }).map(function (k) { return caches.delete(k); }));
+    return Promise.all(keys.filter(function (k) { return k.indexOf('travel-ledger-shell-') === 0 && k !== CACHE; }).map(function (k) { return caches.delete(k); })); /* v7.1 只刪自己前綴 */
   }).then(function () { return self.clients.claim(); }));
 });
 self.addEventListener('fetch', function (e) {
@@ -18,6 +18,10 @@ self.addEventListener('fetch', function (e) {
   if (e.request.method !== 'GET') return;
   if (url.pathname.indexOf('/api/') !== -1) return; /* 同步 API 不快取 */
   if (url.origin !== self.location.origin) return;
+  /* v7.1 只快取白名單 shell，其餘同源請求不進快取 */
+  var __path = url.pathname;
+  var __isShell = __path === '/' || /\/(index\.html|manifest\.webmanifest|icon\.svg)$/.test(__path);
+  if (!__isShell) return;
   e.respondWith(
     fetch(e.request).then(function (res) {
       if (!res.ok) return res; /* v7.0 錯誤頁不進快取 */

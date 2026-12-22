@@ -16,8 +16,8 @@
 <!-- v6.7 LIFF SDK 改延遲載入：邀請碼先清掉網址列，第三方程式不先讀到碼與本機同步碼 -->
 <style>
 :root{
-  --cream:#FBF4E8; --teak:#4A3226; --terra:#BC5233; --gold:#C79A5B;
-  --card:#FFFDF8; --line:#E8DCC8; --muted:#8A7563; --ink:#2E2118;
+  --cream:#FBF4E8; --teak:#4A3226; --terra:#9E3F22; --gold:#8A6428; /* v7.1 對比加深 */
+  --card:#FFFDF8; --line:#D8C6A8; --muted:#5F4A38; --ink:#2E2118;
   --green:#3E7A4E; --red:#B3261E; --soft:#F3E9D7;
 }
 *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
@@ -36,7 +36,8 @@ header.app-head p{margin:4px 0 0; font-size:.8rem; opacity:.85;}
 .trip-bar select{flex:1; min-width:0;}
 select,input,textarea{font-size:1rem; padding:11px 12px; border:1.5px solid var(--line);
   border-radius:12px; background:#fff; color:var(--ink); width:100%; font-family:inherit;}
-select:focus,input:focus,textarea:focus{outline:2px solid var(--gold); border-color:var(--gold);}
+select:focus,input:focus,textarea:focus{outline:3px solid var(--terra); outline-offset:1px; border-color:var(--terra);} /* v7.1 焦點加深 */
+button:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid var(--terra); outline-offset:2px;}
 label{display:block; font-size:.85rem; font-weight:700; color:var(--teak); margin:14px 0 5px;}
 label .hint{font-weight:400; color:var(--muted); font-size:.78rem;}
 .tabs{display:flex; gap:6px; overflow-x:auto; padding:2px 0 10px; scrollbar-width:none;}
@@ -89,6 +90,9 @@ button.day-head{display:block; width:100%; text-align:left; background:none; bor
 .day-head .day-meta{font-weight:600; color:var(--muted); font-size:.82rem; margin-left:6px;}
 .load-more-btn{width:100%; margin-top:12px;}
 .detail-collapse{border-top:1px dashed var(--line); margin-top:8px;}
+.detail-head{font-weight:800;color:var(--teak);padding:10px 2px 6px;}
+.detail-head .day-meta{font-weight:600;color:var(--muted);font-size:.82rem;margin-left:6px;}
+.detail-head .sub-total{float:right;font-weight:700;color:var(--terra);}
 .detail-collapse>summary{cursor:pointer; font-weight:800; color:var(--teak); padding:12px 2px; min-height:44px; list-style:none;}
 .detail-collapse>summary::-webkit-details-marker{display:none;}
 .detail-collapse>summary .day-meta{font-weight:600; color:var(--muted); font-size:.82rem; margin-left:6px;}
@@ -402,7 +406,7 @@ table.settle td,table.settle th{word-break:break-word;}
     <div class="line-bar">
       <span class="line-name" id="lineName"></span>
       <button type="button" class="btn btn-line btn-line-sm" id="lineJoinBtn" style="display:none;">把我加入成員</button>
-      <button type="button" class="btn btn-ghost btn-line-sm" id="lineShareTripBtn" >用 LINE 邀請／分享行程</button>
+      <button type="button" class="btn btn-ghost btn-line-sm" id="lineShareTripBtn" >分享行程（不含邀請碼）</button>
     </div>
     <div class="rate-source" id="rateSourceLine"></div>
     <div class="trip-row">
@@ -430,6 +434,7 @@ table.settle td,table.settle th{word-break:break-word;}
   <section class="card" id="onboardingCard" style="display:none;">
     <h2>建立第一趟旅程</h2>
     <p class="sub">三步完成，之後都能修改。</p>
+    <div class="note-box" id="readonlyEmptyNote" style="display:none;">你是唯讀權限，這本帳目前還沒有行程。請等待管理人建立行程並同步，你這邊會自動看到；唯讀不能建立行程。</div>
     <div class="onboard-steps" aria-label="建立步驟">
       <span class="onboard-step-dot on" data-onboard-dot="1">1 目的地</span>
       <span class="onboard-step-dot" data-onboard-dot="2">2 成員</span>
@@ -447,7 +452,7 @@ table.settle td,table.settle th{word-break:break-word;}
     <div class="field-hint" id="onboardDateHint" role="status" aria-live="polite"></div>
     </div>
     <div data-onboard-step="2" style="display:none;">
-    <label for="onboardMembers">成員（包含你自己） <span class="hint">用逗號分開，例如：阿明, 小華</span></label>
+    <label for="onboardMembers">成員（包含你自己） <span class="hint">用逗號或空格分開，例如：阿明 小華</span></label>
     <input type="text" id="onboardMembers" maxlength="200" placeholder="輸入同行成員姓名">
     <div class="field-hint" id="onboardMemberHint" role="status" aria-live="polite"></div>
     </div>
@@ -570,7 +575,7 @@ table.settle td,table.settle th{word-break:break-word;}
 
     <div class="card">
       <h2>消費明細 <span class="small" id="expenseCount"></span></h2>
-      <p class="sub">依日期分組，點日期展開／收合；最近日期自動展開，每日筆數與小計顯示在日期旁。</p>
+      <p class="sub">依日期分組，每日先顯示前 5 筆，超過 5 筆其餘自動收合，點「展開全部」看全部；搜尋篩選時展開結果。</p>
       <div id="expenseList"></div>
     </div>
 
@@ -667,7 +672,7 @@ table.settle td,table.settle th{word-break:break-word;}
   <!-- ============ 設定 ============ -->
   <section class="tab-panel" id="tab-settings">
     <p class="settings-lead">常用設定在這裡，進階功能收在最下方。</p>
-    <p class="sub" id="appVersionNote" style="text-align:right;margin:0 4px 8px;">旅遊分帳 v7.0</p>
+    <p class="sub" id="appVersionNote" style="text-align:right;margin:0 4px 8px;">旅遊分帳 v7.1</p>
     <div class="card">
       <h2>行程</h2>
       <p class="sub" id="tripModeHint">目前行程，改好按「儲存行程」。</p>
@@ -707,6 +712,9 @@ table.settle td,table.settle th{word-break:break-word;}
     <div class="card">
       <h2>成員</h2>
       <p class="sub">刪除成員後，歷史紀錄仍保留結算。</p>
+      <label for="selfMemberSelect">我是哪一位 <span class="hint">付款人與儲值人預設本人，只存這支手機</span></label>
+      <select id="selfMemberSelect"></select>
+      <div class="field-hint" id="selfMemberHint" role="status" aria-live="polite"></div>
       <div id="memberList"></div>
       <label for="memberNameInput">新增成員姓名</label>
       <div class="row">
@@ -752,6 +760,12 @@ table.settle td,table.settle th{word-break:break-word;}
       <h2>同步與邀請</h2>
       <p class="sub">傳邀請連結給團員，大家自動同步同一本帳（包含全部行程，不只目前這一趟），不用每次點同步。連結等同鑰匙，只傳給信任的人。</p> <!-- v7.0 同步範圍明示 -->
       <div class="sync-state" id="syncStateText">未開啟同步</div>
+      <div class="small" id="syncRoleText" style="margin-top:6px;font-weight:700;"></div>
+      <div class="note-box" id="syncRecoveryNote" style="display:none;margin-top:8px;">管理人復原方式：請保存管理人同步碼（進階設定可顯示）或匯出 JSON 備份；手機遺失時用管理人碼或備份復原，邀請連結不能復原管理權。</div>
+      <div id="pendingInviteBox" style="display:none;margin-top:10px;">
+        <div class="note-box">你剛才取消了加入邀請，邀請還保留著。</div>
+        <button type="button" class="btn btn-primary" id="pendingInviteBtn" style="margin-top:8px;">繼續加入這本帳</button>
+      </div>
         <div id="inviteBox" style="margin-top:10px; display:none;">
           <button type="button" class="btn btn-primary" id="inviteMemberBtn">傳邀請連結給團員（可記帳）</button>
           <input type="text" id="inviteLinkOutput" readonly placeholder="邀請連結會出現在這裡" autocomplete="off" style="margin-top:8px; display:none;">
@@ -767,7 +781,7 @@ table.settle td,table.settle th{word-break:break-word;}
           </details>
         </div>
       <div class="row" style="margin-top:10px;">
-        <button type="button" class="btn btn-ghost" id="createBackendCodeBtn">建立新同步碼（管理人）</button>
+        <button type="button" class="btn btn-primary" id="createBackendCodeBtn">建立同步並邀請</button>
         <button type="button" class="btn btn-ghost" id="syncNowBtn">手動同步（備援）</button>
       </div>
       <details class="adv-details" id="syncTechDetails" style="margin-top:12px;"><summary>同步進階設定</summary>
@@ -811,6 +825,11 @@ table.settle td,table.settle th{word-break:break-word;}
       </div>
       <div class="row" style="margin-top:8px;">
         <button type="button" class="btn btn-ghost" id="syncClearTokenBtn">清除本機同步碼／Token</button>
+      </div>
+      <div class="danger-zone" id="syncDangerZone" style="margin-top:12px;padding:10px;border:1.5px solid var(--red);border-radius:12px;">
+        <div class="small" style="font-weight:800;color:var(--red);">進階危險區</div>
+        <div class="small">已連著一本帳時再建立新同步碼，會開一本新帳並與團員分家；一般情況不要按。</div>
+        <button type="button" class="btn btn-danger" id="createNewCodeDangerBtn" style="margin-top:8px;">建立新同步碼（開新帳，危險）</button>
       </div>
       <div class="small" style="margin-top:10px;">最後同步：<span id="syncLastTime">—</span><br>上次錯誤：<span id="syncLastError" class="sync-err">無</span></div>
           </details>
@@ -856,7 +875,7 @@ table.settle td,table.settle th{word-break:break-word;}
       </div>
       </div>
       <div class="row" style="margin-top:10px;">
-        <button type="button" class="btn btn-line" id="lineShareTripBtn2">用 LINE 分享行程連結</button>
+        <button type="button" class="btn btn-line" id="lineShareTripBtn2">分享行程（不含邀請碼）</button>
         <button type="button" class="btn btn-ghost" id="copyLinkBtn">複製 App 連結（不含邀請）</button>
       </div>
       <div class="note-box">LINE 分享只傳連結與結算文字，不傳帳本。</div>
@@ -883,7 +902,7 @@ table.settle td,table.settle th{word-break:break-word;}
 </details>
   </section>
   <footer class="app-footer">
-    <a href="https://kavida-studio.vercel.app/" target="_blank" rel="noopener noreferrer">旅遊分帳 · Developed by KAVIDA</a> <span>v7.0</span>
+    <a href="https://kavida-studio.vercel.app/" target="_blank" rel="noopener noreferrer">旅遊分帳 · Developed by KAVIDA</a> <span>v7.1</span>
   </footer>
 </div>
 
@@ -1138,6 +1157,8 @@ var THEME_DOTS = { warm: '#BC5233', japan: '#D94F70', thailand: '#C05621', korea
 function sanityWarningsForDate(dateStr, trip, label) {
   var w = [];
   if (!dateStr) return w;
+  var __y = Number(String(dateStr).slice(0, 4));
+  if (__y < 2000 || __y > 2100) w.push(label + '日期年份 ' + __y + ' 很極端，請確認沒有打錯年份。'); /* v7.1 */
   if (trip && trip.startDate && trip.endDate && (dateStr < trip.startDate || dateStr > trip.endDate)) {
     w.push(label + '日期 ' + dateStr + ' 不在行程期間 ' + trip.startDate + ' ～ ' + trip.endDate + ' 內。\n若是提前訂票訂房付款，這是正常的；若是打錯日期，請取消修改。');
   }
@@ -1796,10 +1817,14 @@ function showOnboardStep(n) {
     var sel = $('onboardLocalCurrency');
     var sug = suggestCurrencyForDestination($('onboardDestination').value);
     if (sel && sug && !sel.dataset.touched) sel.value = sug;
+    if (sel && !sug && ($('onboardDestination').value || '').trim()) showToast('無法判斷目的地的當地幣種，請確認當地幣種，不要默認台幣'); /* v7.1 */
     var home = $('onboardHomeCurrency');
     if (home && !home.dataset.touched && !home.value) home.value = 'TWD';
   }
   if (typeof validateInstant === 'function') validateInstant();
+}
+function parseMemberNames(text) { /* v7.1 空格/逗號/頓號/換行都可分隔 */
+  return String(text || '').split(/[,，、\n\s]+/).map(function (x) { return x.trim(); }).filter(Boolean);
 }
 function validateOnboardStep(n) {
   if (n === 1) {
@@ -1808,7 +1833,7 @@ function validateOnboardStep(n) {
     if (st && en && en < st) { showToast('結束日早於開始日，請改好日期'); return false; }
   }
   if (n === 2) {
-    var names = ($('onboardMembers').value || '').split(/[,，、\n]/).map(function (x) { return x.trim(); }).filter(Boolean);
+    var names = parseMemberNames($('onboardMembers').value);
     if (!names.length) { showToast('請填至少一位成員姓名'); return false; }
   }
   return true;
@@ -1859,6 +1884,9 @@ function instantBudgetCheck(totalRaw, catValues) {
 }
 function instantCurrencyCheck(destText, currentCode) {
   var suggested = (typeof suggestCurrencyForDestination === 'function') ? suggestCurrencyForDestination(destText || '') : '';
+  if ((destText || '').trim() && !suggested && currentCode) {
+    return { level: 'warn', msg: '無法判斷這個目的地的當地幣種，請確認當地幣種，不要默認台幣（目前選的是 ' + currentCode + '）。' }; /* v7.1 未知目的地不靜默台幣 */
+  }
   if (suggested && currentCode && suggested !== currentCode) {
     return { level: 'warn', msg: '目的地看起來是 ' + suggested + ' 地區，幣種目前是 ' + currentCode + '，請檢查是否要改。不會自動改你的資料。' };
   }
@@ -1888,9 +1916,23 @@ function instantDuplicateCheck(candidate, expenses, editingId) {
   var dup = (expenses || []).some(function (e) {
     return e.id !== editingId && e.date === candidate.date &&
       Math.abs((Number(e.amount) || 0) - Number(candidate.amount)) < 0.005 &&
-      e.payer === candidate.payer && ((e.note || '').trim() === note) && note !== '';
+      e.payer === candidate.payer && ((e.note || '').trim() === note); /* v7.1 無說明也提醒 */
   });
-  return dup ? { level: 'warn', msg: '同一天已有一筆相同金額、付款人與說明的消費，可能是重複記帳；確定是兩筆再儲存。' } : null;
+  return dup ? { level: 'warn', msg: '同一天已有一筆相同金額、付款人' + (note ? '與說明' : '（都沒填說明）') + '的消費，可能是重複記帳；確定是兩筆再儲存。' } : null;
+}
+function instantTopupDuplicateCheck(candidate, topups, editingId) { /* v7.1 儲值重複提醒 */
+  if (!candidate || !(Number(candidate.amount) > 0) || !candidate.date || !candidate.memberId) return null;
+  var dup = (topups || []).some(function (x) {
+    return x.id !== editingId && x.date === candidate.date && x.memberId === candidate.memberId &&
+      Math.abs((Number(x.amount) || 0) - Number(candidate.amount)) < 0.005;
+  });
+  return dup ? { level: 'warn', msg: '同一天已有一筆相同成員、相同金額的儲值，可能是重複儲值；確定是兩筆再儲存。' } : null;
+}
+function instantExtremeDateCheck(dateStr, label) { /* v7.1 極端日期提醒 */
+  if (!dateStr) return null;
+  var y = Number(String(dateStr).slice(0, 4));
+  if (y < 2000 || y > 2100) return { level: 'warn', msg: label + '日期年份 ' + y + ' 很極端，請確認沒有打錯年份。' };
+  return null;
 }
 function instantRateCheck(raw, localCode, homeCode) {
   if (raw === '' || raw === null || raw === undefined) return null;
@@ -1992,7 +2034,7 @@ function validateInstant() {
     setFieldHint('tripDestHint', instantCurrencyCheck(destText, curSel && curSel.value), []);
     var expDate = setFieldHint('expDateHint',
       (trip ? instantEmptyDateCheck($('expDate') && $('expDate').value, '消費') : null) ||
-      instantOutsideCheck($('expDate') && $('expDate').value, trip, '消費'), ['expDate']);
+      instantExtremeDateCheck($('expDate') && $('expDate').value, '消費') || instantOutsideCheck($('expDate') && $('expDate').value, trip, '消費'), ['expDate']);
     var expAmtRaw = $('expAmount') ? $('expAmount').value : '';
     var expAmt = setFieldHint('expAmountHint',
       instantAmountCheck(expAmtRaw, '消費', expAmtRaw === '' ? 0 : thbToTwd(Number(expAmtRaw) || 0)) ||
@@ -2002,11 +2044,14 @@ function validateInstant() {
     if (typeof updatePoolWarn === 'function' && trip) updatePoolWarn();
     var topDate = setFieldHint('topupDateHint',
       (trip ? instantEmptyDateCheck($('topupDate') && $('topupDate').value, '儲值') : null) ||
-      instantOutsideCheck($('topupDate') && $('topupDate').value, trip, '儲值'), ['topupDate']);
+      instantExtremeDateCheck($('topupDate') && $('topupDate').value, '儲值') || instantOutsideCheck($('topupDate') && $('topupDate').value, trip, '儲值'), ['topupDate']);
     var topAmtRaw = $('topupAmount') ? $('topupAmount').value : '';
+    var topDup = trip ? instantTopupDuplicateCheck(
+      { date: $('topupDate') && $('topupDate').value, amount: topAmtRaw, memberId: $('topupMember') && $('topupMember').value },
+      trip.topups, (typeof editingTopupId !== 'undefined') ? editingTopupId : null) : null;
     var topAmt = setFieldHint('topupAmountHint',
       instantAmountCheck(topAmtRaw, '儲值', topAmtRaw === '' ? 0 : thbToTwd(Number(topAmtRaw) || 0)) ||
-      instantDecimalCheck(topAmtRaw, '儲值'), ['topupAmount']);
+      instantDecimalCheck(topAmtRaw, '儲值') || topDup, ['topupAmount']);
     var topBtn = $('topupSubmitBtn');
     if (topBtn) topBtn.disabled = !topAmtRaw || !!((topAmt && topAmt.level === 'hard') || (topDate && topDate.level === 'hard'));
     var mem = setFieldHint('memberHint',
@@ -2030,7 +2075,7 @@ function validateInstant() {
       instantDateRangeCheck($('onboardStart') && $('onboardStart').value, $('onboardEnd') && $('onboardEnd').value) ||
       instantHalfDateCheck($('onboardStart') && $('onboardStart').value, $('onboardEnd') && $('onboardEnd').value),
       ['onboardStart', 'onboardEnd']);
-    var obNames = (($('onboardMembers') && $('onboardMembers').value) || '').split(/[,，、\n]/).map(function (x) { return x.trim(); }).filter(Boolean);
+    var obNames = parseMemberNames($('onboardMembers') && $('onboardMembers').value);
     var dup = obNames.filter(function (n, i) { return obNames.indexOf(n) !== i; })[0];
     setFieldHint('onboardMemberHint',
       dup ? { level: 'hard', msg: '成員「' + dup + '」重複了，請刪掉一個。' } : null, ['onboardMembers']);
@@ -2089,6 +2134,10 @@ function validateInstant() {
     /* 第 1 步不先跳成員錯誤；到第 2 步或已輸入才顯示，避免第一次使用被無關警示嚇到 */
     if (step >= 2 || obNames.length) setFieldHint('onboardMemberHint', obMem, ['onboardMembers']);
     else setFieldHint('onboardMemberHint', null, ['onboardMembers']);
+    if (obNames.length && !(obMem && obMem.level === 'hard')) { /* v7.1 即時預覽人數 */
+      var __omh = $('onboardMemberHint');
+      if (__omh) { __omh.textContent = '已辨識 ' + obNames.length + ' 位成員：' + obNames.join('、'); __omh.className = 'field-hint show'; }
+    }
     var obNext = $('onboardNextBtn'), obCreate = $('createFirstTripBtn');
     if (obNext) obNext.disabled = !!((step === 1 && ((obDest && obDest.level === 'hard') || (obDate && obDate.level === 'hard'))) ||
       (step === 2 && obMem && obMem.level === 'hard'));
@@ -2184,6 +2233,12 @@ function renderOnboarding() {
   var empty = !state.trips.length || legacyPresetSyncPending;
   var card = $('onboardingCard');
   if (card) card.style.display = empty ? 'block' : 'none';
+  var __roEmpty = empty && typeof isReadonlyRole === 'function' && isReadonlyRole(); /* v7.1 唯讀空帳不顯示三步建立表單 */
+  var __roNote = document.getElementById('readonlyEmptyNote');
+  if (__roNote) __roNote.style.display = __roEmpty ? 'block' : 'none';
+  if (card) card.querySelectorAll('[data-onboard-step], .onboard-steps, #onboardBackBtn, #onboardNextBtn, #createFirstTripBtn, #onboardSampleBtn')
+    .forEach(function (el) { el.style.display = __roEmpty ? 'none' : ''; });
+  if (__roEmpty) { var __h = card && card.querySelector('h2'); if (__h) __h.textContent = '等待管理人建立行程'; }
   document.querySelectorAll('.tabs, .tab-panel').forEach(function (el) { el.style.display = empty ? 'none' : ''; });
   var tripRow = document.querySelector('.trip-row');
   if (tripRow) tripRow.style.display = empty ? 'none' : '';
@@ -2215,7 +2270,7 @@ function createFirstTrip() {
   var dest = ($('onboardDestination').value || '').trim();
   var start = $('onboardStart').value || '';
   var end = $('onboardEnd').value || ''; /* v6.9 不擅自發明日期 */
-  var names = ($('onboardMembers').value || '').split(/[,，、\n]/).map(function (n) { return n.trim(); }).filter(Boolean);
+  var names = parseMemberNames($('onboardMembers').value);
   if (!dest) { showToast('請填目的地'); return; }
   if (start && end && end < start) { showToast('結束日 ' + end + ' 早於開始日 ' + start + '，日期前後矛盾，請改好再建立'); return; }
   if (!names.length) { showToast('請填至少一位成員姓名'); return; }
@@ -2246,6 +2301,7 @@ function createFirstTrip() {
   state.activeTripId = t.id;
   save(); renderAll();
   showToast('已建立旅程「' + dest + '」，可以開始記帳；要邀請團員一起記，到「設定 → 同步與邀請」傳邀請連結');
+  promptSelfIfUnset(t); /* v7.1 */
   fetchFxRate(t);
 }
 function renderCorruptBackupBanner() {
@@ -2324,9 +2380,17 @@ function renderKpis() {
     $('kpiBudget').style.color = s.total > bt ? 'var(--red)' : '';
     $('kpiBudgetSub').textContent = '已用 ' + fmtThb(s.total) + ' / ' + fmtThb(bt);
   } else {
-    $('kpiBudget').textContent = '—';
-    $('kpiBudget').style.color = '';
-    $('kpiBudgetSub').textContent = '未設定總預算';
+    var __catSum = Object.keys(trip.budget.byCategory || {}).reduce(function (a, k) { return a + (Number(trip.budget.byCategory[k]) || 0); }, 0);
+    if (__catSum > 0) { /* v7.1 只設分類預算時 KPI 不說未設定 */
+      var __cpct = Math.round(s.total / __catSum * 100);
+      $('kpiBudget').textContent = __cpct + '%';
+      $('kpiBudget').style.color = s.total > __catSum ? 'var(--red)' : '';
+      $('kpiBudgetSub').textContent = '分類預算合計 ' + fmtThb(__catSum) + '，剩餘 ' + fmtThb(__catSum - s.total);
+    } else {
+      $('kpiBudget').textContent = '—';
+      $('kpiBudget').style.color = '';
+      $('kpiBudgetSub').textContent = '未設定總預算';
+    }
   }
 }
 
@@ -2603,22 +2667,49 @@ function showInAppNotice(text) {
   clearTimeout(__noticeTimer);
   __noticeTimer = setTimeout(function () { el.classList.remove('show'); }, 8000);
 }
-/* v6.5 明細收合：超過 5 筆收進下拉，標頭筆數小計；篩選時強制展開 */
+/* v7.1 明細收合（Cc 實測修正）：每個明細欄位超過 5 筆，先顯示前 5 筆，
+   其餘自動收進「展開全部 N 筆」區；標頭含筆數與小計；搜尋篩選時強制展開。
+   收合 key 含 tripId，同步重繪不洗掉使用者開關狀態（__detailOpen）。 */
 var DETAIL_COLLAPSE_THRESHOLD = 5;
 var __detailOpen = {};
+var __justAddedRecordId = null; /* v7.1 剛新增紀錄釘在可見前 5 筆，不被收合藏起 */
+function pinJustAddedFirst(items) {
+  if (!__justAddedRecordId || !items || items.length <= DETAIL_COLLAPSE_THRESHOLD) return items;
+  var idx = -1;
+  items.forEach(function (r, i) { if (r && r.id === __justAddedRecordId) idx = i; });
+  if (idx < DETAIL_COLLAPSE_THRESHOLD) return items;
+  var copy = items.slice(); var it = copy.splice(idx, 1)[0]; copy.unshift(it); return copy;
+}
+function collapsedRowsHtml(key, title, rows, totalHtml, forceOpen, wrap) {
+  rows = rows || [];
+  var before = (wrap && wrap.before) || '', after = (wrap && wrap.after) || '';
+  if (rows.length <= DETAIL_COLLAPSE_THRESHOLD) return before + rows.join('') + after;
+  var open = !!forceOpen || !!__detailOpen[key];
+  var head = '<div class="detail-head">' + escHtml(title) +
+    '<span class="day-meta">' + rows.length + ' 筆，已顯示前 ' + DETAIL_COLLAPSE_THRESHOLD + ' 筆</span>' +
+    (totalHtml ? '<span class="sub-total">' + totalHtml + '</span>' : '') + '</div>';
+  return head + before + rows.slice(0, DETAIL_COLLAPSE_THRESHOLD).join('') + after +
+    '<details class="detail-collapse" data-detail-key="' + escHtml(key) + '" data-detail-total="' + rows.length + '"' + (open ? ' open' : '') + '>' +
+    '<summary><span class="collapse-action">' + (open ? '▾ 收合' : '▸ 展開全部 ' + rows.length + ' 筆') + '</span>' +
+    '<span class="day-meta">還有 ' + (rows.length - DETAIL_COLLAPSE_THRESHOLD) + ' 筆，點此展開／收合</span>' +
+    (totalHtml ? '<span class="sub-total">' + totalHtml + '</span>' : '') + '</summary>' +
+    before + rows.slice(DETAIL_COLLAPSE_THRESHOLD).join('') + after + '</details>';
+}
 function detailCollapseHtml(key, title, count, totalHtml, innerHtml, forceOpen) {
+  /* 相容舊呼叫：整段內容視為收合區（新呼叫請用 collapsedRowsHtml 逐列） */
   if (count <= DETAIL_COLLAPSE_THRESHOLD) return innerHtml;
-  var open = forceOpen || !!__detailOpen[key];
-  return '<details class="detail-collapse" data-detail-key="' + escHtml(key) + '"' + (open ? ' open' : '') + '>' +
-    '<summary>' + (open ? '▾ ' : '▸ ') + escHtml(title) + '<span class="day-meta">' + count + ' 筆，點此展開／收合</span>' +
+  var open = !!forceOpen || !!__detailOpen[key];
+  return '<details class="detail-collapse" data-detail-key="' + escHtml(key) + '" data-detail-total="' + count + '"' + (open ? ' open' : '') + '>' +
+    '<summary><span class="collapse-action">' + (open ? '▾ 收合' : '▸ 展開全部 ' + count + ' 筆') + '</span>' +
+    '<span class="day-meta">' + count + ' 筆，點此展開／收合</span>' +
     (totalHtml ? '<span class="sub-total">' + totalHtml + '</span>' : '') + '</summary>' + innerHtml + '</details>';
 }
 document.addEventListener('toggle', function (e) {
   var el = e.target;
   if (el && el.classList && el.classList.contains('detail-collapse')) {
-    __detailOpen[el.getAttribute('data-detail-key')] = el.open;
-    var sum = el.querySelector('summary');
-    if (sum && sum.firstChild) sum.firstChild.textContent = (el.open ? '▾ ' : '▸ ') + String(sum.firstChild.textContent).replace(/^[▸▾]\s*/, ''); /* v6.8 箭頭即時更新 */
+    __detailOpen[el.getAttribute('data-detail-key')] = el.open; /* v7.1 同步重繪保留收合狀態 */
+    var act = el.querySelector('.collapse-action');
+    if (act) act.textContent = el.open ? '▾ 收合' : '▸ 展開全部 ' + (el.getAttribute('data-detail-total') || '') + ' 筆';
   }
 }, true);
 function renderExpenseList() {
@@ -2649,11 +2740,12 @@ function renderExpenseList() {
   var filtering = !!($('searchInput').value.trim() || $('filterMember').value || $('filterCategory').value || fFrom || fTo);
   if (sort === 'amount-desc' || sort === 'amount-asc') {
     var amtTotal = list.reduce(function (a, e) { return a + (Number(e.amount) || 0); }, 0);
-    var amtShown = list.slice(0, __expVisibleLimit);
+    var amtCapped = pinJustAddedFirst(list).slice(0, Math.max(__expVisibleLimit, DETAIL_COLLAPSE_THRESHOLD));
     box.innerHTML = '<div class="day-head">依金額排序（不分日期）<span class="day-meta">' + list.length + ' 筆</span><span class="sub-total">' + fmtThb(amtTotal) + '</span></div>' +
-      amtShown.map(function (e) { return expenseCardHtml(trip, e); }).join('') +
-      (list.length > amtShown.length
-        ? '<button type="button" class="btn btn-ghost load-more-btn" id="expLoadMoreBtnAmt">載入更多（已顯示 ' + amtShown.length + ' / ' + list.length + ' 筆）</button>' : '');
+      collapsedRowsHtml('exp-amount:' + trip.id, '消費明細（依金額）',
+        amtCapped.map(function (e) { return expenseCardHtml(trip, e); }), fmtThb(amtTotal), filtering) +
+      (list.length > amtCapped.length
+        ? '<button type="button" class="btn btn-ghost load-more-btn" id="expLoadMoreBtnAmt">載入更多（已顯示 ' + amtCapped.length + ' / ' + list.length + ' 筆）</button>' : '');
     bindExpenseCardButtons(box);
     var lm1 = document.getElementById('expLoadMoreBtnAmt');
     if (lm1) lm1.addEventListener('click', function () { __expVisibleLimit += EXPENSE_PAGE_SIZE; renderExpenseList(); });
@@ -2663,21 +2755,25 @@ function renderExpenseList() {
   var groups = groupExpensesByDate(list, sort);
   var expanded = __expExpandedDates || defaultExpandedDates(groups, filtering);
   var win = expenseListWindow(groups, expanded, __expVisibleLimit);
-  var showMap = {};
-  win.rows.forEach(function (r) { showMap[r.date] = r.show; });
   var html = '';
+  var cappedTotal = 0, expandedTotal = 0;
   groups.forEach(function (g) {
     var open = !!expanded[g.date];
     html += '<button type="button" class="day-head" data-day-toggle="' + escHtml(g.date) + '" aria-expanded="' + open + '">' +
       (open ? '▾ ' : '▸ ') + escHtml(g.date) +
-      '<span class="day-meta">' + g.count + ' 筆</span>' +
+      '<span class="day-meta">' + g.count + ' 筆' + (open && g.count > DETAIL_COLLAPSE_THRESHOLD && !filtering ? '，已顯示前 5 筆' : '') + '</span>' +
       '<span class="sub-total">' + fmtThb(g.total) + '</span></button>';
     if (open) {
-      g.items.slice(0, showMap[g.date]).forEach(function (e) { html += expenseCardHtml(trip, e); });
+      expandedTotal += g.count;
+      /* v7.1 同一天超過 5 筆：前 5 筆可見、其餘收合（每日期各判）；搜尋篩選展開結果 */
+      var capped = pinJustAddedFirst(g.items).slice(0, Math.max(__expVisibleLimit, DETAIL_COLLAPSE_THRESHOLD));
+      cappedTotal += capped.length;
+      html += collapsedRowsHtml('exp:' + trip.id + ':' + g.date, g.date + ' 消費明細',
+        capped.map(function (e) { return expenseCardHtml(trip, e); }), fmtThb(g.total), filtering);
     }
   });
-  if (win.hidden > 0) {
-    html += '<button type="button" class="btn btn-ghost load-more-btn" id="expLoadMoreBtn">載入更多（已顯示 ' + win.shown + ' / ' + win.totalExpanded + ' 筆展開中明細）</button>';
+  if (expandedTotal > cappedTotal) {
+    html += '<button type="button" class="btn btn-ghost load-more-btn" id="expLoadMoreBtn">載入更多（已顯示 ' + cappedTotal + ' / ' + expandedTotal + ' 筆展開中明細）</button>';
   }
   box.innerHTML = html;
   bindExpenseCardButtons(box);
@@ -2722,7 +2818,15 @@ function renderCategoryStats() {
   }).join('') +
   '<div class="small" style="margin-top:8px;">合計 ' + moneyBoth(s.total) + '</div>';
   var __filteringCat = !!($('searchInput').value.trim() || $('filterMember').value || $('filterCategory').value || $('filterDateFrom').value || $('filterDateTo').value);
-  box.innerHTML = __catInner; /* v6.9 分類統計不與外層卡重複收合 */
+  var __catRows = entries.map(function (kv) {
+    var pct = s.total > 0 ? Math.round(kv[1] / s.total * 100) : 0;
+    return '<div class="budget-row"><div class="row" style="align-items:baseline;">' +
+      '<div style="font-weight:700;">' + escHtml(kv[0]) + '</div>' +
+      '<div style="text-align:right; font-weight:800;">' + fmtThb(kv[1]) + ' <span class="small">(' + pct + '%)</span></div></div>' +
+      '<div class="bar"><i style="width:' + pct + '%"></i></div></div>';
+  });
+  box.innerHTML = collapsedRowsHtml('categoryStats:' + trip.id, '分類統計', __catRows, fmtThb(s.total), __filteringCat) +
+    '<div class="small" style="margin-top:8px;">合計 ' + moneyBoth(s.total) + '</div>'; /* v7.1 分類超過5列收合，搜尋展開 */
 }
 
 function transferRowHtml(trip, t, readonly) {
@@ -2767,17 +2871,17 @@ function renderSettlement() {
     $('poolSettleBox').innerHTML = '<div class="empty">尚無公款支出。</div>';
     return;
   }
-  var rows = trip.members.concat(trip.deletedMembers || []).map(function (m) {
+  var __settleRows = trip.members.concat(trip.deletedMembers || []).map(function (m) {
     var net = s.net[m.id] || 0;
     var cls = net > 0.009 ? 'pos' : (net < -0.009 ? 'neg' : '');
     var label = net > 0.009 ? '應收回' : (net < -0.009 ? '應補出' : '已打平');
     return '<tr><td>' + escHtml(memberName(trip, m.id)) + '</td><td>' + fmtThb(s.paid[m.id] || 0) + '</td><td>' + fmtThb(s.owed[m.id] || 0) + '</td>' +
       '<td class="' + cls + '">' + fmtThb(net) + '<br><span class="small">' + label + '</span></td></tr>';
-  }).join('');
-  var __memberCount = trip.members.length + (trip.deletedMembers || []).length;
-  wrap.innerHTML = pendingWarn + detailCollapseHtml('settleMembers', '成員結算明細', __memberCount, '總支出 ' + fmtThb(s.total),
-    '<table class="settle"><thead><tr><th>成員</th><th>已付</th><th>應付</th><th>淨額</th></tr></thead><tbody>' + rows + '</tbody></table>', false) +
-    '<div class="small" style="margin-top:8px;">總支出 ' + moneyBoth(s.total) + '（含公款支出 ' + fmtThb(s.poolPaid) + '）</div>';
+  });
+  wrap.innerHTML = pendingWarn + collapsedRowsHtml('settleMembers:' + trip.id, '成員結算明細', __settleRows,
+    '總支出 ' + fmtThb(s.total), false,
+    { before: '<table class="settle"><thead><tr><th>成員</th><th>個人已付</th><th>個人應付</th><th>淨額</th></tr></thead><tbody>', after: '</tbody></table>' }) +
+    '<div class="small" style="margin-top:8px;">總支出 ' + moneyBoth(s.total) + '（個人代墊 ' + fmtThb(s.total - s.poolPaid) + '＋公款支出 ' + fmtThb(s.poolPaid) + '；公款儲值合計 ' + fmtThb(poolBalance(trip).topup) + '）</div>'; /* v7.1 表頭個人已付/應付＋公款小計 */
   var tbox = $('transferList');
   if (!payStatus.total) {
     tbox.innerHTML = stalePaidHtml(trip, payStatus.stale) + '<div class="empty">分帳已打平，不需要轉帳 🎉</div>';
@@ -2793,19 +2897,15 @@ function renderSettlement() {
     var pool = payStatus.current.filter(function (t) { return t.kind === 'pool'; });
     var inner = stalePaidHtml(trip, payStatus.stale) + progress;
     if (!personal.length && pool.length) inner += '<div class="empty">個人代墊已打平，但公款還有應補／退款：</div>';
-    inner += personal.map(function (t) { return transferRowHtml(trip, t, readonly); }).join('');
-    if (personal.length) inner += '<div class="small">共 ' + personal.length + ' 筆轉帳（個人代墊互抵簡化）。付完打勾，團員同步後都看得到。</div>';
     var poolIn = pool.filter(function (t) { return t.from !== '__pool__'; });
     var poolOut = pool.filter(function (t) { return t.from === '__pool__'; });
-    if (poolIn.length) {
-      inner += '<div class="small" style="margin-top:8px; font-weight:700;">應補公款（公款分攤 − 已儲值，儲值付過的部份不會重複收）：</div>' +
-        poolIn.map(function (t) { return transferRowHtml(trip, t, readonly); }).join('');
-    }
-    if (poolOut.length) {
-      inner += '<div class="small" style="margin-top:8px; font-weight:700;">公款退款（多儲值的錢退回本人' + (poolIn.length ? '，請先補公款再退款' : '') + '）：</div>' +
-        poolOut.map(function (t) { return transferRowHtml(trip, t, readonly); }).join('');
-    }
-/* v6.8 最少轉帳是結算行動項，永遠展開，不藏進下拉 */
+    var __transferRows = [];
+    personal.forEach(function (t, i) { __transferRows.push((i === 0 ? '<div class="small" style="font-weight:700;">個人代墊轉帳（互抵簡化）：</div>' : '') + transferRowHtml(trip, t, readonly)); });
+    poolIn.forEach(function (t, i) { __transferRows.push((i === 0 ? '<div class="small" style="margin-top:8px; font-weight:700;">應補公款（公款分攤 − 已儲值，儲值付過的部份不會重複收）：</div>' : '') + transferRowHtml(trip, t, readonly)); });
+    poolOut.forEach(function (t, i) { __transferRows.push((i === 0 ? '<div class="small" style="margin-top:8px; font-weight:700;">公款退款（多儲值的錢退回本人' + (poolIn.length ? '，請先補公款再退款' : '') + '）：</div>' : '') + transferRowHtml(trip, t, readonly)); });
+    var __transferTotal = payStatus.current.reduce(function (a, t) { return a + (Number(t.amount) || 0); }, 0);
+    inner += collapsedRowsHtml('transfers:' + trip.id, '最少轉帳明細', __transferRows, fmtThb(__transferTotal), false); /* v7.1 超過5筆收合，進度與未付名單在上方不藏 */
+    if (personal.length) inner += '<div class="small">共 ' + personal.length + ' 筆個人轉帳。付完打勾，團員同步後都看得到。</div>';
     tbox.innerHTML = inner;
     /* v6.6 打勾已付款：唯讀擋下；金額以目前結算為準，舊畫面勾不到已變動的金額 */
     tbox.querySelectorAll('[data-settle-paid]').forEach(function (box) {
@@ -2846,7 +2946,9 @@ function renderSettlement() {
     '<div class="row"><div>公款已支出</div><div style="text-align:right; font-weight:800;">' + fmtThb(s.poolPaid) + '</div></div>' +
     '<div class="row"><div>公款餘額</div><div style="text-align:right; font-weight:800; color:' + (pb.balance < 0 ? 'var(--red)' : 'inherit') + ';">' + fmtThb(pb.balance) + '</div></div>' +
     '<div class="small" style="margin-top:6px;">儲值合計 ' + moneyBoth(pb.topup) + '。公款支出先由儲值付，儲值不夠的部份才要補公款；個人代墊的消費另外結算，兩邊分開算才不會重複扣。</div>' +
-    (poolLines ? detailCollapseHtml('poolSettleLines', '每人公款明細', poolLines.split('<br>').length, '儲值合計 ' + fmtThb(pb.topup), '<div class="small" style="margin-top:6px;">' + poolLines + '</div>', false) : '');
+    (poolLines ? collapsedRowsHtml('poolSettleLines:' + trip.id, '每人公款明細',
+      poolLines.split('<br>').map(function (l) { return '<div class="small" style="padding:3px 0;">' + l + '</div>'; }),
+      '儲值合計 ' + fmtThb(pb.topup), false) : '');
 }
 
 function renderPool() {
@@ -2861,23 +2963,24 @@ function renderPool() {
   trip.members.forEach(function (m) { per[m.id] = 0; });
   (trip.deletedMembers || []).forEach(function (m) { per[m.id] = 0; }); /* POOL-FIX v4.1：已刪除成員的儲值本來就計入餘額與合計，之前每人累計卻漏列他，行加總會對不上合計。 */
   trip.topups.forEach(function (x) { if (per[x.memberId] != null) per[x.memberId] = round2(per[x.memberId] + (Number(x.amount) || 0)); });
-  var __summaryInner = trip.members.map(function (m) {
+  var __summaryRows = trip.members.map(function (m) {
     return '<div class="row" style="padding:4px 0;"><div>' + escHtml(m.name) + ' 累計儲值</div><div style="text-align:right; font-weight:700;">' + fmtThb(per[m.id] || 0) + '</div></div>';
-  }).join('') + (trip.deletedMembers || []).map(function (m) {
+  }).concat((trip.deletedMembers || []).map(function (m) {
     return '<div class="row" style="padding:4px 0;"><div>' + escHtml(m.name) + '（已刪除）累計儲值</div><div style="text-align:right; font-weight:700;">' + fmtThb(per[m.id] || 0) + '</div></div>';
-  }).join('') + '<div class="row" style="padding:4px 0; border-top:1px solid var(--line);"><div>儲值合計</div><div style="text-align:right; font-weight:800;">' + fmtThb(pb.topup) + '</div></div>';
-  $('poolTopupSummary').innerHTML = detailCollapseHtml('poolTopupSummary', '每人累計儲值', trip.members.length + (trip.deletedMembers||[]).length, fmtThb(pb.topup), __summaryInner, false);
+  }));
+  $('poolTopupSummary').innerHTML = collapsedRowsHtml('poolTopupSummary:' + trip.id, '每人累計儲值', __summaryRows, fmtThb(pb.topup), false) +
+    '<div class="row" style="padding:4px 0; border-top:1px solid var(--line);"><div>儲值合計</div><div style="text-align:right; font-weight:800;">' + fmtThb(pb.topup) + '</div></div>';
   var list = $('topupList');
   if (!trip.topups.length) { list.innerHTML = '<div class="empty">尚無儲值紀錄。</div>'; }
   else {
-    var sorted = trip.topups.slice().sort(function (a, b) { return (b.date || '').localeCompare(a.date || ''); });
-    var __topupInner = sorted.map(function (x) {
+    var sorted = pinJustAddedFirst(trip.topups.slice().sort(function (a, b) { return (b.date || '').localeCompare(a.date || ''); })); /* v7.1 剛新增儲值不被收合藏起 */
+    var __topupRows = sorted.map(function (x) {
       return '<div class="exp-card"><div class="exp-main"><div class="exp-title">' + escHtml(memberName(trip, x.memberId)) + ' 儲值</div>' +
         '<div class="exp-meta">' + escHtml(x.date || '') + (x.note ? ' · ' + escHtml(x.note) : '') + '</div>' +
         '<div class="exp-actions"><button type="button" class="edit-btn" data-topup-edit="' + escHtml(x.id) + '">編輯</button><button type="button" class="del-btn" data-topup-del="' + escHtml(x.id) + '">刪除</button></div></div>' +
         '<div class="exp-amt"><div class="thb">' + fmtThb(x.amount) + '</div><div class="twd">' + convText(x.amount) + '</div></div></div>';
-    }).join('');
-    list.innerHTML = detailCollapseHtml('topupList', '儲值紀錄明細', sorted.length, fmtThb(pb.topup), __topupInner, false);
+    });
+    list.innerHTML = collapsedRowsHtml('topupList:' + trip.id, '儲值紀錄明細', __topupRows, fmtThb(pb.topup), false);
     list.querySelectorAll('[data-topup-del]').forEach(function (btn) {
       btn.addEventListener('click', function () { deleteTopup(btn.getAttribute('data-topup-del')); });
     });
@@ -2889,13 +2992,13 @@ function renderPool() {
   var poolExps = trip.expenses.filter(function (e) { return e.payer === 'pool'; });
   if (!poolExps.length) { pl.innerHTML = '<div class="empty">尚無公款支付的消費。</div>'; }
   else {
-    var __poolExpSorted = poolExps.slice().sort(function (a, b) { return (b.date || '').localeCompare(a.date || ''); });
-    var __poolExpInner = __poolExpSorted.map(function (e) {
+    var __poolExpSorted = pinJustAddedFirst(poolExps.slice().sort(function (a, b) { return (b.date || '').localeCompare(a.date || ''); }));
+    var __poolExpRows = __poolExpSorted.map(function (e) {
       return '<div class="row" style="padding:6px 0; border-bottom:1px solid var(--line); align-items:center;"><div>' + escHtml(e.date || '') + ' · ' + escHtml(e.note || '(未填說明)') + '（' + escHtml(e.category || '其他') + '）</div><div style="text-align:right; font-weight:700;">' + fmtThb(e.amount) +
         ' <button type="button" class="edit-btn" data-pool-exp-edit="' + escHtml(e.id) + '">編輯</button>' +
         '<button type="button" class="del-btn" data-pool-exp-del="' + escHtml(e.id) + '">刪除</button></div></div>';
-    }).join('');
-    pl.innerHTML = detailCollapseHtml('poolExpenseList', '公款消費明細', __poolExpSorted.length, fmtThb(pb.spent), __poolExpInner, false);
+    });
+    pl.innerHTML = collapsedRowsHtml('poolExpenseList:' + trip.id, '公款消費明細', __poolExpRows, fmtThb(pb.spent), false);
     pl.querySelectorAll('[data-pool-exp-edit]').forEach(function (btn) {
       btn.addEventListener('click', function () {
         switchTab('ledger');
@@ -2929,21 +3032,22 @@ function renderBudget() {
     sum.innerHTML = '<div class="row" style="align-items:baseline;"><div>已用 ' + fmtThb(s.total) + ' / 總預算 ' + fmtThb(bt) + '</div>' +
       '<div style="text-align:right;" class="' + (over ? 'over-text' : '') + '">' + pct + '%' + (over ? '（已超支！）' : '') + '</div></div>' +
       '<div class="bar' + (over ? ' over' : '') + '"><i style="width:' + Math.min(pct, 100) + '%"></i></div>' +
-      '<div class="small" style="margin-top:6px;">' + (getRate() > 0 ? '≈ ' + fmtTwd(thbToTwd(s.total)) + ' / ' + fmtTwd(thbToTwd(bt)) : '匯率未設定，暫不換算') + '</div>'; /* v6.9 */
+      '<div class="small" style="margin-top:6px;">剩餘 ' + fmtThb(bt - s.total) + ' · ' + (getRate() > 0 ? '≈ ' + fmtTwd(thbToTwd(s.total)) + ' / ' + fmtTwd(thbToTwd(bt)) : '匯率未設定，暫不換算') + '</div>'; /* v7.1 剩餘 */
   } else { sum.innerHTML = '<div class="small">未設定總預算。</div>'; }
   var box = $('budgetCategoryBox');
-  var __budgetInner = CATEGORIES.map(function (c) {
+  var __budgetRows = CATEGORIES.map(function (c) {
     var spent = s.byCategory[c] || 0;
     var b = Number((trip.budget.byCategory || {})[c]) || 0;
     var pct = b > 0 ? Math.round(spent / b * 100) : 0;
     var over = b > 0 && spent > b;
     return '<div class="budget-row"><label for="budget-cat-' + escHtml(c) + '">' + escHtml(c) + '預算（' + currencySymbol(localCurrency()) + '）</label>' +
       '<input type="number" id="budget-cat-' + escHtml(c) + '" min="0" step="1" inputmode="decimal" data-cat="' + escHtml(c) + '" value="' + (b || '') + '" placeholder="不設上限">' +
-      '<div class="small" style="margin-top:4px;">已用 ' + fmtThb(spent) + (b > 0 ? ' / ' + fmtThb(b) + ' · <span class="' + (over ? 'over-text' : '') + '">' + pct + '%' + (over ? '（已超支！）' : '') + '</span>' : '') + '</div>' +
+      '<div class="small" style="margin-top:4px;">已用 ' + fmtThb(spent) + (b > 0 ? ' / ' + fmtThb(b) + ' · 剩餘 ' + fmtThb(b - spent) + ' · <span class="' + (over ? 'over-text' : '') + '">' + pct + '%' + (over ? '（已超支！）' : '') + '</span>' : ' · 未設上限') + '</div>' + /* v7.1 每列剩餘 */
       (b > 0 ? '<div class="bar' + (over ? ' over' : '') + '"><i style="width:' + Math.min(pct, 100) + '%"></i></div>' : '') + '</div>';
-  }).join('');
-  var __budgetSet = CATEGORIES.some(function(c){ return Number((trip.budget.byCategory||{})[c]) > 0; });
-  box.innerHTML = __budgetInner; /* v6.8 分類預算是表單本身，不收合，第一次用就看得到 */
+  });
+  var __catBudgetTotal = CATEGORIES.reduce(function (a, c) { return a + (Number((trip.budget.byCategory || {})[c]) || 0); }, 0);
+  box.innerHTML = collapsedRowsHtml('budgetCategories:' + trip.id, '分類預算', __budgetRows,
+    __catBudgetTotal > 0 ? '分類合計 ' + fmtThb(__catBudgetTotal) : '', false); /* v7.1 超過5列收合其餘 */
   if (budgetEditing) {
     $('budgetTotalInput').value = keepBudget.__total;
     document.querySelectorAll('#budgetCategoryBox input[data-cat]').forEach(function (inp) {
@@ -2952,6 +3056,40 @@ function renderBudget() {
   }
 }
 
+/* v7.1 本人身分：設定可選「我是哪一位」，只存本機 ledger-self-<tripId> */
+function selfMemberId(trip) {
+  if (!trip) return '';
+  try { return localStorage.getItem('ledger-self-' + trip.id) || ''; } catch (e) { return ''; }
+}
+function setSelfMember(trip, memberId) {
+  if (!trip) return;
+  try {
+    if (memberId) localStorage.setItem('ledger-self-' + trip.id, memberId);
+    else localStorage.removeItem('ledger-self-' + trip.id);
+  } catch (e) {}
+}
+function renderSelfMemberSelect() {
+  var sel = document.getElementById('selfMemberSelect');
+  if (!sel || !state.trips.length) return;
+  var trip = activeTrip();
+  var cur = selfMemberId(trip);
+  sel.innerHTML = '<option value="">尚未設定（請選擇）</option>' + trip.members.map(function (m) {
+    return '<option value="' + escHtml(m.id) + '">' + escHtml(m.name) + '</option>';
+  }).join('');
+  sel.value = trip.members.some(function (m) { return m.id === cur; }) ? cur : '';
+  var hint = document.getElementById('selfMemberHint');
+  if (hint) {
+    hint.textContent = sel.value ? '' : '尚未設定本人：選好後付款人與儲值人會預設你自己。';
+    hint.className = 'field-hint' + (sel.value ? '' : ' show');
+  }
+}
+function promptSelfIfUnset(trip) {
+  trip = trip || (state.trips.length ? activeTrip() : null);
+  if (!trip || !trip.members.length) return;
+  if (!trip.members.some(function (m) { return m.id === selfMemberId(trip); })) {
+    showToast('請到「設定 → 成員」選「我是哪一位」，之後付款人會預設你自己');
+  }
+}
 function renderMembers() {
   var trip = activeTrip();
   var box = $('memberList');
@@ -2960,12 +3098,13 @@ function renderMembers() {
       document.getElementById('renameInput')) {
     return; /* 改名輸入中：同步重繪不打斷輸入，值與焦點保留 */
   }
-  var __memberInner = trip.members.map(function (m) {
+  var __memberRows = trip.members.map(function (m) {
     return '<div class="member-item"><span class="m-name">' + escHtml(m.name) + '</span>' +
       '<button type="button" class="edit-btn" data-member-rename="' + escHtml(m.id) + '">改名</button>' +
       '<button type="button" class="del-btn" data-member-del="' + escHtml(m.id) + '">刪除</button></div>';
-  }).join('');
-  box.innerHTML = __memberInner; /* v6.9 成員清單不收合，6 人團也看得到 */
+  });
+  box.innerHTML = collapsedRowsHtml('members:' + trip.id, '成員清單', __memberRows, trip.members.length + ' 位', false); /* v7.1 超過5位收合其餘 */
+  if (typeof renderSelfMemberSelect === 'function') renderSelfMemberSelect();
   box.querySelectorAll('[data-member-rename]').forEach(function (btn) {
     btn.addEventListener('click', function () { renameMember(btn.getAttribute('data-member-rename')); });
   });
@@ -3047,11 +3186,11 @@ function renderDestinationSettings() {
   var favs = favoriteDestinations();
   if (!favs.length) { box.innerHTML = '<p class="sub">還沒有常用目的地，在上方輸入後按「加入常用目的地」。</p>'; return; }
   box.innerHTML = '<p class="sub" style="margin:0 0 6px;">常用目的地（點「套用」設為目前行程的目的地）：</p>' +
-    favs.map(function (d) {
+    collapsedRowsHtml('favDestinations', '常用目的地', favs.map(function (d) {
       return '<div class="member-item"><span class="m-name">' + escHtml(d.name) + '</span>' +
         '<button type="button" class="edit-btn" data-dest-apply="' + escHtml(d.id) + '">套用</button>' +
         '<button type="button" class="del-btn" data-dest-del="' + escHtml(d.id) + '">刪除</button></div>';
-    }).join('');
+    }), favs.length + ' 個', false);
   box.querySelectorAll('[data-dest-apply]').forEach(function (btn) {
     btn.addEventListener('click', function () { applyFavoriteDestination(btn.getAttribute('data-dest-apply')); });
   });
@@ -3131,7 +3270,7 @@ function renderCustomCurrencies() {
       '<button type="button" class="edit-btn" data-currency-rename="' + escHtml(code) + '">改名</button>' +
       '<button type="button" class="del-btn" data-currency-del="' + escHtml(code) + '">刪除</button></div>';
   }));
-  box.innerHTML = rows.join('');
+  box.innerHTML = Object.keys(custom).length ? collapsedRowsHtml('customCurrencies', '自訂幣種清單', rows, Object.keys(custom).length + ' 種', !!renamingCurrencyCode) : rows.join(''); /* v7.1 */
   if (renamingCurrencyCode) {
     var nameInput = $('renameCurrencyName');
     if (nameInput) { nameInput.focus(); nameInput.select(); }
@@ -3373,7 +3512,7 @@ function normalizeState(s) {
     t.members.forEach(function (m) { syncEnsureRecord(m, now); });
     t.deletedMembers.forEach(function (m) { syncEnsureRecord(m, now); });
     t.expenses.forEach(function (e) { syncEnsureRecord(e, now);
-      if (e && (!Array.isArray(e.participants) || !e.participants.length) && e.split !== 'self') {
+      if (e && !Array.isArray(e.participants) && e.split !== 'self') { /* v7.1 空陣列是刻意值不回填，與伺服器一致 */
         e.participants = t.members.map(function (m) { return m.id; }); /* 舊紀錄分攤快照，之後增刪成員不改歷史 */
       } });
     t.topups.forEach(function (x) { syncEnsureRecord(x, now); });
@@ -3394,13 +3533,9 @@ function mergeRecordLists(localList, remoteList, tomb) {
     if (!ex) { map.set(r.id, r); order.push(r.id); return; }
     var rTs = Number(r.updatedAt) || 0, exTs = Number(ex.updatedAt) || 0;
     var newer = rTs > exTs ? r : (rTs < exTs ? ex : (JSON.stringify(r) >= JSON.stringify(ex) ? r : ex)); /* v6.7 同時間戳確定性決勝 */
-    var older = newer === r ? ex : r;
-    var merged = {};
-    Object.keys(older).forEach(function (k) { merged[k] = older[k]; });
+    var merged = {}; /* v7.1 整筆新者勝：done/checked 取消不復活，與伺服器一致 */
     Object.keys(newer).forEach(function (k) { merged[k] = newer[k]; });
     merged.updatedAt = Math.max(rTs, exTs);
-    if (ex.done || r.done) merged.done = true;
-    if (ex.checked || r.checked) merged.checked = true;
     map.set(r.id, merged);
   }
   (localList || []).forEach(put);
@@ -3475,11 +3610,12 @@ function mergeLedger(local, remote) {
     tripMap.set(rt.id, merged);
   });
   var trips = order.filter(function (id) { var t = tripMap.get(id); return !tomb[id] || (Number(t.updatedAt) || 0) > (Number(tomb[id].updatedAt) || 0); }).map(function (id) { return tripMap.get(id); });
-  var activeId = local.activeTripId;
+  var activeId = remoteTs > localTs ? remote.activeTripId : local.activeTripId; /* v7.1 較新者勝，與伺服器一致 */
   var activeExists = trips.some(function (t) { return t.id === activeId; });
   if (!activeExists) {
-    activeId = (remote.activeTripId && trips.some(function (t) { return t.id === remote.activeTripId; }))
-      ? remote.activeTripId : (trips[0] ? trips[0].id : local.activeTripId);
+    var __otherActive = remoteTs > localTs ? local.activeTripId : remote.activeTripId;
+    activeId = (__otherActive && trips.some(function (t) { return t.id === __otherActive; }))
+      ? __otherActive : (trips[0] ? trips[0].id : local.activeTripId);
   }
   var rate = remoteTs > localTs ? (Number(remote.rate) || local.rate) : local.rate;
   /* 保留原 App 其他頂層欄位（customCurrencies、favoriteDestinations 等），不要在合併時弄丟 */
@@ -3521,7 +3657,18 @@ var __offlineUploadNotice = false; /* v6.6 離線紀錄補傳成功後通知一�
 var __syncPushQueued = false; /* v6.3 上傳中又編輯要排隊補傳 */
 var __syncDirtyGen = 0;
 var __syncRefreshing = false;
-var SYNC_POLL_MS = 20000; /* v5.4：畫面可見時每 20 秒自動拉取，團員新紀錄不用手動更新 */
+var SYNC_POLL_MS = 20000;
+var __pollFailCount = 0, __pollNextAt = 0; /* v7.1 401/429 指數退避 */
+function pollBackoffMs(status, fails) {
+  if (status !== 401 && status !== 429) return 0;
+  return Math.min(SYNC_POLL_MS * Math.pow(2, Math.max(0, fails || 0)), 5 * 60 * 1000);
+}
+function notePollFailure(status) {
+  var ms = pollBackoffMs(status, __pollFailCount);
+  if (ms > 0) { __pollNextAt = Date.now() + ms; __pollFailCount++; }
+  return ms;
+}
+function notePollSuccess() { __pollFailCount = 0; __pollNextAt = 0; } /* v5.4：畫面可見時每 20 秒自動拉取，團員新紀錄不用手動更新 */
 function shouldAutoSync(env) {
   return !!(env && env.enabled && env.online && env.visible && !env.refreshing && !env.pushing && !env.modalOpen);
 }
@@ -3684,10 +3831,23 @@ function updateInviteUI() {
   if (roleText) roleText.textContent = isBackend ? ('這支手機的權限：' + backendRoleLabel(cfg.backend.role)) : '';
   if (!box) return;
   /* 管理人（或還沒確認角色但持有邀請碼）才顯示邀請區；團員/唯讀不顯示，避免誤以為能發權限。 */
-  var canInvite = isBackend && (cfg.backend.role === 'admin' || !!cfg.backend.codes.member); /* v6.9 角色未知不顯示邀請入口 */
+  var canInvite = isBackend && (cfg.backend.role === 'admin' || !!cfg.backend.codes.member);
   box.style.display = canInvite ? 'block' : 'none';
   var createBtn = document.getElementById('createBackendCodeBtn');
-  if (createBtn) createBtn.style.display = (isBackend && (cfg.backend.role === 'member' || cfg.backend.role === 'readonly')) ? 'none' : '';
+  /* v7.1 同步卡依角色一個主動作 */
+  if (createBtn) { createBtn.style.display = isBackend ? 'none' : ''; createBtn.textContent = '建立同步並邀請'; }
+  var roleLine = document.getElementById('syncRoleText');
+  if (roleLine) {
+    roleLine.textContent = !isBackend ? '尚未建立同步：按「建立同步並邀請」開雲端帳本，再傳邀請給團員（可記帳）。'
+      : cfg.backend.role === 'admin' ? '你是管理人：主動作是傳邀請連結給團員（可記帳）；建立新同步碼在進階危險區。'
+      : cfg.backend.role === 'member' ? '你是團員（可記帳、編輯、刪除）：不用建立同步，記帳會自動同步；邀請與換碼請找管理人。'
+      : cfg.backend.role === 'readonly' ? '你是唯讀（只能看與匯出）：不能記帳或邀請；需要記帳請向管理人要團員邀請。'
+      : '同步角色尚未確認：按「手動同步」確認權限。';
+  }
+  var recNote = document.getElementById('syncRecoveryNote');
+  if (recNote) recNote.style.display = (isBackend && cfg.backend.role === 'admin') ? 'block' : 'none';
+  var pendBox = document.getElementById('pendingInviteBox');
+  if (pendBox) { var hasPend = false; try { hasPend = !!sessionStorage.getItem('ledger-pending-invite'); } catch (e) {} pendBox.style.display = hasPend ? 'block' : 'none'; }
 }
 /* v6.0 唯讀模式：介面先擋下修改，不等儲存後才說不會上傳。查看/搜尋/篩選/分享/匯出不受影響。 */
 function isReadonlyRole() {
@@ -3795,8 +3955,8 @@ async function rotateBackendCodes() {
   });
 }
 /* 點邀請連結進來：先擷取並立刻清掉網址列 fragment（避免截圖/轉傳外洩），確認後才加入。 */
-async function handleInviteLink() { /* v6.9 加入前伺服器預檢真實權限 */
-  var rawHash = location.hash;
+async function handleInviteLink(rawHashOverride) { /* v7.1 可由待加入入口重開 */
+  var rawHash = rawHashOverride || location.hash;
   if (/join=/.test(rawHash)) { try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {} } /* v6.5 先清碼再解析 */
   var invite = null;
   try { invite = parseInviteHash(rawHash); } catch (e) { invite = { invalid: true }; }
@@ -3810,13 +3970,17 @@ async function handleInviteLink() { /* v6.9 加入前伺服器預檢真實權限
   var existingMeta = loadSyncMeta();
   var __existParsed = parseSyncCode(existingCfg.backend.code || '');
   var __inviteParsed = parseSyncCode(invite.code || '');
-  if (__existParsed && __inviteParsed && __existParsed.roomId === __inviteParsed.roomId) { /* v6.9 同一本帳不降級不清管理碼 */
+  if (existingCfg.backend.code && existingCfg.backend.code === invite.code) { /* v7.1 只有完整碼相同才早退 */
+    try { sessionStorage.removeItem('ledger-pending-invite'); } catch (e) {}
     showToast(existingCfg.backend.role === 'admin' ? '這是你自己帳本的邀請，你已是管理人，不需加入' : '你已經在這本帳裡了，不需重複加入');
     setSyncStatus('已在這本帳，權限不變', 'ok');
     initSyncOnOpen();
     return true;
   }
+  var __sameRoomNewCode = !!(__existParsed && __inviteParsed && __existParsed.roomId === __inviteParsed.roomId);
+  /* v7.1 同房不同 secret（換碼後新邀請）：不早退，往下 probe 顯示權限，確認後換本機碼並保留 pending 合併 */
   var switchWarn = '';
+  var __inviteInfo = '';
   try {
     var __probeCfg = loadSyncConfig();
     __probeCfg.provider = 'backend'; __probeCfg.backend.code = invite.code;
@@ -3826,6 +3990,11 @@ async function handleInviteLink() { /* v6.9 加入前伺服器預檢真實權限
       invite.role = __probe.role;
     }
     if (__probe && __probe.role === 'admin') switchWarn += '\n\n⚠ 這是管理人碼：加入後你會有完整管理權限（含換碼）。若不是管理人親自給你的，請取消不要加入。';
+    if (__probe && __probe.state && Array.isArray(__probe.state.trips) && __probe.state.trips.length) { /* v7.1 確認框顯示行程資訊 */
+      var __pt = __probe.state.trips.filter(function (t) { return t.id === __probe.state.activeTripId; })[0] || __probe.state.trips[0];
+      __inviteInfo = '\n行程：「' + (__pt.name || '未命名') + '」' + (__pt.destination ? '（目的地 ' + __pt.destination + '）' : '') +
+        '，成員 ' + ((__pt.members || []).length) + ' 位，共 ' + __probe.state.trips.length + ' 趟行程。';
+    }
   } catch (__pe) {
     if (__pe && __pe.status === 401) {
       showToast('邀請連結已失效或同步碼錯誤，請請管理人重新傳邀請');
@@ -3835,15 +4004,18 @@ async function handleInviteLink() { /* v6.9 加入前伺服器預檢真實權限
     }
     switchWarn += '\n\n目前連不上伺服器確認權限，連結標示權限僅供參考，加入後以伺服器確認為準。';
   }
-  if (existingCfg.backend.code && existingCfg.backend.code !== invite.code) {
-    switchWarn += '\n\n注意：這支手機已經連著另一本帳 /* v7.0 不覆寫權限警告 */，加入後會切換到這本，舊帳本的管理人邀請碼會被清除。';
+  if (__sameRoomNewCode) {
+    switchWarn += '\n\n這是同一本帳的新邀請（管理人可能換過碼）：確認後這支手機會換用新碼重新加入，本機未上傳紀錄會保留並合併補傳。';
+  } else if (existingCfg.backend.code && existingCfg.backend.code !== invite.code) {
+    switchWarn += '\n\n注意：這支手機已經連著另一本帳，加入後會切換到這本，舊帳本的管理人邀請碼會被清除。';
   }
   if (existingMeta.pendingSync) switchWarn += '\n你有還沒上傳的離線紀錄，加入後會先合併再自動補傳，不會遺失。';
   if (typeof localLedgerIsFresh === 'function' && !localLedgerIsFresh(state)) switchWarn += '\n\n隱私提醒：這支手機已有自己的行程與紀錄。加入後本機資料會與這本帳合併並上傳，團員都看得到。私人帳不想分享請先取消，先匯出備份或清除本機再加入。'; /* v6.3 防私人帳外流 */
   showConfirm('加入這本帳？',
-    ('管理人邀請你加入旅遊分帳，連結標示權限：' + (invite.role === 'readonly' ? '唯讀（只能看，可匯出）' : '團員（可記帳、編輯、刪除）' /* v7.0 團員不能匯入取代 */) + '，最終以伺服器確認為準。\n加入後會同步雲端帳本到這支手機。' + (invite.role === 'readonly' && !localLedgerIsFresh(state) ? '\n唯讀加入會以雲端取代本機畫面；本機原資料會先自動保留一份備份在本機。' : '') + switchWarn),
+    ('管理人邀請你加入旅遊分帳，連結標示權限：' + '' + + (invite.role === 'readonly' ? '唯讀（只能看，可匯出）' : '團員（可記帳、編輯、刪除）' /* v7.0 團員不能匯入取代 */) + '，最終以伺服器確認為準。' + __inviteInfo + '\n加入後會同步雲端帳本到這支手機。' + (invite.role === 'readonly' && !localLedgerIsFresh(state) ? '\n唯讀加入會以雲端取代本機畫面；本機原資料會先自動保留一份備份在本機。' : '') + switchWarn),
     '加入這本帳',
     function () {
+      try { sessionStorage.removeItem('ledger-pending-invite'); } catch (e) {}
       var cfg = loadSyncConfig();
       cfg.enabled = true; cfg.provider = 'backend';
       cfg.backend.code = invite.code;
@@ -3855,9 +4027,14 @@ async function handleInviteLink() { /* v6.9 加入前伺服器預檢真實權限
       /* 保留 pendingSync：離線紀錄 pull 合併後 initSyncOnOpen 會自動補傳 */
       saveSyncMeta(meta);
       renderSyncUI();
-      initSyncOnOpen();
+      initSyncOnOpen().then(function () { if (typeof promptSelfIfUnset === 'function') promptSelfIfUnset(); }); /* v7.1 加入後提示選本人 */
     },
-    function () { initSyncOnOpen(); });
+    function () { /* v7.1 取消保留待加入入口 */
+      try { sessionStorage.setItem('ledger-pending-invite', JSON.stringify(invite)); } catch (e) {}
+      renderSyncUI();
+      showToast('已取消加入；邀請保留在「設定 → 同步與邀請」，可按「繼續加入這本帳」');
+      initSyncOnOpen();
+    });
   return true;
 }
 function renderSyncUI() {
@@ -4065,6 +4242,7 @@ function markSyncFailure(err, prefix) {
   meta.pendingSync = true;
   /* v6.8 400/403/413 重推同一份不會成功：停自動重推，避免 pending 迴圈與誤判紀錄消失；手動同步或改資料後再試 */
   if (err && [400, 403, 413].indexOf(err.status) >= 0) meta.syncBlocked = true;
+  if (err && (err.status === 401 || err.status === 429)) notePollFailure(err.status); /* v7.1 退避不每20秒重推 */
   saveSyncMeta(meta);
   setSyncStatus((prefix || '同步失敗：') + meta.lastError + syncPendingSuffix(), 'bad');
   return meta;
@@ -4132,7 +4310,10 @@ async function pullFromCloud() {
       applyRemoteState(r.state, r.version, r.role);
       return { status: 'ok', version: r.version };
     } catch (err) {
-      if (err && err.status === 401) return { status: 'empty' }; /* 伺服器不洩漏帳本存在與否，本機以待建立流程處理 */
+      if (err && err.status === 401) {
+        if (await tryPendingRotateRescue()) return { status: 'ok', rescued: true }; /* v7.1 啟動救援 */
+        return { status: 'empty' };
+      }
       throw err;
     }
   }
@@ -4152,6 +4333,27 @@ async function pullFromCloud() {
   return { status: 'ok' };
 }
 /* 建立旅遊帳本（第一支手機）：雲端已有同碼回 409，提示改用加入，不要覆蓋。 */
+async function tryPendingRotateRescue() { /* v7.1 舊碼401且有pending-rotate：自動用新管理人碼probe採用 */
+  var codes = null;
+  try { codes = JSON.parse(localStorage.getItem(STORAGE_KEY + '-pending-rotate') || 'null'); } catch (e) {}
+  if (!codes || !codes.admin || !isValidSyncCode(codes.admin)) return false;
+  var cfg = loadSyncConfig();
+  if (cfg.backend.code === codes.admin) return false;
+  var probeCfg = loadSyncConfig();
+  probeCfg.provider = 'backend'; probeCfg.backend.code = codes.admin;
+  try {
+    var r = await backendLedgerRequest('pull', probeCfg, null);
+    if (!r || r.role !== 'admin') return false;
+    cfg.enabled = true; cfg.provider = 'backend';
+    cfg.backend.code = codes.admin; cfg.backend.codes = codes; cfg.backend.role = 'admin';
+    bumpSyncGeneration(); saveSyncConfig(cfg);
+    try { localStorage.removeItem(STORAGE_KEY + '-pending-rotate'); } catch (e2) {}
+    if (r.state) applyRemoteState(r.state, r.version, r.role);
+    renderSyncUI();
+    setSyncStatus('已用預存的新管理人碼恢復同步（換碼曾中斷）。請傳新邀請給團員。', 'ok');
+    return true;
+  } catch (e3) { return false; }
+}
 async function backendCreateLedger(cfg) {
   normalizeState(state);
   var r = await backendLedgerRequest('create', cfg, { state: cloneJson(state), codes: cfg.backend.codes && cfg.backend.codes.admin ? cfg.backend.codes : undefined });
@@ -4525,8 +4727,9 @@ async function createBackendSyncCode() {
   setSyncStatus('建立雲端同步中…', 'busy');
   try {
     await backendCreateLedger(cfg);
-    setSyncStatus('雲端同步已建立，你是管理人。請按「傳邀請連結給團員」用 LINE 私訊傳給團員。', 'ok');
-    showToast('雲端同步已建立');
+    setSyncStatus('雲端同步已建立，你是管理人。請保存復原方式：管理人同步碼或 JSON 備份；再按「傳邀請連結給團員」用 LINE 私訊傳給團員。', 'ok'); /* v7.1 */
+    showToast('雲端同步已建立，請保存管理人碼或備份作為復原方式');
+    if (typeof promptSelfIfUnset === 'function') promptSelfIfUnset();
   } catch (err) {
     if (err && err.status === 409) {
       var m = loadSyncMeta(); m.backendPendingCreate = false; saveSyncMeta(m);
@@ -4542,6 +4745,7 @@ async function createBackendSyncCode() {
 
 /* v5.4：自動即時同步——可見輪詢＋切回前景/聚焦/恢復連線立刻同步，不用點更新 */
 async function autoRefreshSync(reason) {
+  if (reason === 'poll' && Date.now() < __pollNextAt) return { status: 'backoff' }; /* v7.1 */
   var modal = document.getElementById('confirmModal');
   var env = {
     enabled: syncIsEnabled(), online: navigator.onLine,
@@ -4559,8 +4763,10 @@ async function autoRefreshSync(reason) {
     } else {
       var r = await pullFromCloud();
       if (r.status === 'ok' || r.status === 'unchanged') {
+        notePollSuccess();
         setSyncStatus('上次檢查 ' + fmtSyncHM(loadSyncMeta().lastSyncAt) + '（自動同步，無新變更）', 'ok'); /* v6.9 檢查過不等於資料剛更新 */
       } else if (r.status === 'empty') {
+        notePollFailure(401); /* v7.1 舊碼失效不每20秒重拉 */
         var __m401 = loadSyncMeta();
         if (__m401.backendVersion != null || __m401.lastSyncAt) setSyncStatus('同步碼已失效或被撤銷，畫面可能是舊資料。請向管理人要新邀請連結重新加入。', 'bad'); /* v6.7 不假裝已更新 */
       }
@@ -4592,6 +4798,16 @@ function bindSyncEvents() {
   if (nowBtn) nowBtn.addEventListener('click', function () { manualSyncNow(); });
   var createBtn = document.getElementById('createBackendCodeBtn');
   if (createBtn) createBtn.addEventListener('click', function () { createBackendSyncCode(); });
+  var dangerCreateBtn = document.getElementById('createNewCodeDangerBtn');
+  if (dangerCreateBtn) dangerCreateBtn.addEventListener('click', function () { createBackendSyncCode(); }); /* v7.1 進階危險區 */
+  var pendBtn = document.getElementById('pendingInviteBtn');
+  if (pendBtn) pendBtn.addEventListener('click', function () {
+    try {
+      var pend = JSON.parse(sessionStorage.getItem('ledger-pending-invite') || 'null');
+      if (pend && pend.code) { handleInviteLink('#join=' + encodeURIComponent(pend.code) + '&role=' + encodeURIComponent(pend.role || 'member')); return; }
+    } catch (e) {}
+    showToast('待加入邀請已不存在，請請管理人重新傳邀請');
+  });
   var inviteMemberBtn = document.getElementById('inviteMemberBtn');
   if (inviteMemberBtn) inviteMemberBtn.addEventListener('click', function () { shareInviteLink('member'); });
   var inviteReadonlyBtn = document.getElementById('inviteReadonlyBtn');
@@ -4600,12 +4816,14 @@ function bindSyncEvents() {
   if (restoreBtn) restoreBtn.addEventListener('click', function () {
     var cfgR = loadSyncConfig();
     if (cfgR.backend.role !== 'admin') { showToast('只有管理人可以回復上一版雲端備份'); return; }
-    showConfirm('回復上一版雲端備份？', '會把雲端帳本換回刪除前的上一版，目前這版會保留為備份，再按一次可換回。團員同步後會看到回復後的帳本。', '回復上一版', async function () {
+    var __pendWarn = loadSyncMeta().pendingSync ? '\n\n⚠ 你有還沒同步完成的本機變更。回復前會先自動下載一份目前帳本 JSON 備份；回復後雲端以快照為準，未同步變更可能被快照取代，請確認備份已下載。' : '';
+    showConfirm('回復上一代雲端快照？', '會把雲端帳本換回上一代快照（保留最近 3 代＋7 天內最早一代）。目前這版會保留在快照列，再按一次可逐代往回，也能換回目前版。快照之後新增的紀錄會被墓碑擋下不復活。團員同步後會看到回復後的帳本。' + __pendWarn, '回復上一代', async function () {
       try {
+        if (loadSyncMeta().pendingSync && typeof exportJson === 'function') exportJson(); /* v7.1 回復前備份 */
         var rr = await backendLedgerRequest('restore', cfgR);
         applyRemoteState(rr.state, rr.version, rr.role, { forceReplace: true }); /* v6.8 */
-        setSyncStatus('已回復上一版雲端備份', 'ok');
-        showToast('已回復上一版雲端備份');
+        setSyncStatus('已回復上一代雲端快照', 'ok');
+        showToast('已回復上一代雲端快照');
         renderSyncUI();
       } catch (err) { showToast('回復失敗：' + ((err && err.message) || err)); }
     });
@@ -4745,7 +4963,9 @@ function doSaveExpense(d) {
   } else {
     d.id = uid(); d.createdAt = Date.now(); d.updatedAt = Date.now();
     trip.expenses.push(d);
-    __saveMsg = '已新增消費 ' + fmtThb(d.amount);
+    __justAddedRecordId = d.id; /* v7.1 剛新增釘在可見區 */
+    var __sameDay = trip.expenses.filter(function (e) { return e.date === d.date; }).length;
+    __saveMsg = '已新增消費 ' + fmtThb(d.amount) + (__sameDay > 5 ? '（同日共 ' + __sameDay + ' 筆，明細先顯示前 5 筆，點「展開全部」看全部）' : '');
   }
   try { localStorage.setItem('ledger-last-payer', JSON.stringify({ tripId: trip.id, payer: d.payer })); localStorage.setItem('ledger-last-category', d.category); } catch (e) {} /* v6.9 付款人依行程記 */
   save();
@@ -4763,6 +4983,8 @@ function submitExpenseForm(forcePool) {
   if (!forcePool) {
     var warns = sanityWarningsForDate(d.date, activeTrip(), '消費')
       .concat(sanityWarningsForAmount(d.amount, '消費'));
+    var __edup = instantDuplicateCheck(d, activeTrip().expenses, editingExpenseId);
+    if (__edup) warns.push(__edup.msg);
     if (d.payer === 'pool' && d.split === 'self') warns.push('付款人是公款又選「付款人自付」：公款不是個人，這筆會改按全體成員平均分攤公款。');
     if (d.split === 'custom' && d.custom && d.custom.type === 'amount') {
       var csum = 0; Object.keys(d.custom.values || {}).forEach(function (k) { csum += Number(d.custom.values[k]) || 0; });
@@ -4840,7 +5062,10 @@ function deleteExpense(id) {
     if (!state.deletedIds) state.deletedIds = [];
     state.deletedIds.push({ id: id, kind: 'expense', updatedAt: Date.now() });
     trip.expenses = trip.expenses.filter(function (x) { return x.id !== id; });
-    if (editingExpenseId === id) cancelEditMode();
+    if (editingExpenseId === id) { /* v7.1 刪除正在編輯紀錄清空表單 */
+      cancelEditMode(); $('expAmount').value = ''; $('expNote').value = '';
+      if (typeof resetExpenseFormForNext === 'function') resetExpenseFormForNext();
+    }
     save(); renderAll();
     showToast('已刪除該筆消費');
   });
@@ -4864,7 +5089,7 @@ function deleteTopup(id) {
     if (!state.deletedIds) state.deletedIds = [];
     state.deletedIds.push({ id: id, kind: 'topup', updatedAt: Date.now() });
     trip.topups = trip.topups.filter(function (t) { return t.id !== id; });
-    if (editingTopupId === id) cancelEditTopup();
+    if (editingTopupId === id) { cancelEditTopup(); $('topupAmount').value = ''; $('topupNote').value = ''; } /* v7.1 */
     save(); renderAll();
     showToast('已刪除該筆儲值');
   });
@@ -4904,7 +5129,7 @@ function renameMember(id) {
   if (!m) return;
   renamingMemberId = id;
   var box = $('memberList');
-  box.innerHTML = trip.members.map(function (x) {
+  var __renameRows = trip.members.map(function (x) {
     if (x.id === id) {
       return '<div class="member-item"><input type="text" id="renameInput" maxlength="20" value="' + escHtml(x.name) + '" aria-label="成員新姓名">' +
         '<button type="button" class="edit-btn" id="renameSaveBtn">儲存</button>' +
@@ -4914,7 +5139,8 @@ function renameMember(id) {
     return '<div class="member-item"><span class="m-name">' + escHtml(x.name) + '</span>' +
       '<button type="button" class="edit-btn" data-member-rename="' + escHtml(x.id) + '">改名</button>' +
       '<button type="button" class="del-btn" data-member-del="' + escHtml(x.id) + '">刪除</button></div>';
-  }).join('');
+  });
+  box.innerHTML = collapsedRowsHtml('members:' + trip.id, '成員清單（改名中）', __renameRows, trip.members.length + ' 位', true);
   var input = $('renameInput');
   input.focus(); input.select();
   function checkRename() {
@@ -5013,7 +5239,8 @@ function exportCsv() {
   showToast('已匯出 CSV（' + (rows.length - 1) + ' 筆）');
 }
 function importJsonFile(file) {
-  if (typeof isReadonlyRole === 'function' && isReadonlyRole()) { showToast('唯讀權限只能查看，不能匯入取代帳本'); return; } /* v6.7 */
+  if (typeof isReadonlyRole === 'function' && isReadonlyRole()) { showToast('唯讀權限只能查看，不能匯入取代帳本'); return; }
+  try { var __icfg = loadSyncConfig(); if (__icfg.provider === 'backend' && __icfg.backend.role === 'member') { showToast('團員權限不能匯入取代帳本，請找管理人操作'); return; } } catch (e) {} /* v7.1 團員不可匯入取代 */
   if (file && file.size > 4 * 1024 * 1024) { showToast('匯入失敗：備份檔超過 4MB，同步上限也是 4MB，請先分行程匯出'); return; }
   var reader = new FileReader();
   reader.onerror = function () { showToast('匯入失敗：讀不到這個檔案，請重新選擇'); };
@@ -5032,26 +5259,33 @@ function importJsonFile(file) {
         if (!t || typeof t !== 'object' || typeof t.id !== 'string' || !t.id || seenTripIds[t.id]) return false;
         seenTripIds[t.id] = true;
         var memberIdsImp = {};
-        var membersOk = Array.isArray(t.members) && t.members.length >= 1 && t.members.length <= 20 &&
-          t.members.every(function (m) { if (!m || typeof m !== 'object' || !idOk(m.id) || typeof m.name !== 'string' || !m.name.trim() || m.name.length > 50) return false; memberIdsImp[m.id] = true; return true; });
+        var membersOk = Array.isArray(t.members) && t.members.length >= 1 && t.members.length <= 200 && /* v7.1 對齊伺服器上限200 */
+          t.members.every(function (m) { if (!m || typeof m !== 'object' || !idOk(m.id) || typeof m.name !== 'string' || !m.name.trim() || m.name.length > 50 || /[\r\n\u0000-\u001F\u202A-\u202E\u2066-\u2069]/.test(m.name)) return false; memberIdsImp[m.id] = true; return true; });
         var deletedOk = (t.deletedMembers === undefined || (Array.isArray(t.deletedMembers) && t.deletedMembers.length <= 200 &&
           t.deletedMembers.every(function (m) { if (!m || typeof m !== 'object' || !idOk(m.id) || typeof m.name !== 'string' || !m.name.trim() || m.name.length > 50) return false; memberIdsImp[m.id] = true; return true; })));
         function dateOkImp(v) { if (v === undefined || v === '' || v === null) return true; if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false; var d = new Date(v + 'T00:00:00Z'); return !isNaN(d) && d.toISOString().slice(0, 10) === v; }
-        return typeof t.name === 'string' && t.name.trim() && t.name.length <= 100 &&
-          (t.destination === undefined || (typeof t.destination === 'string' && t.destination.length <= 100)) &&
+        return typeof t.name === 'string' && t.name.trim() && t.name.length <= 100 && !/[\r\n\u0000-\u001F\u202A-\u202E\u2066-\u2069]/.test(t.name) &&
+          (t.destination === undefined || (typeof t.destination === 'string' && t.destination.length <= 100 && !/[\r\n\u0000-\u001F\u202A-\u202E\u2066-\u2069]/.test(t.destination))) &&
           dateOkImp(t.startDate) && dateOkImp(t.endDate) &&
           membersOk && deletedOk &&
           Array.isArray(t.expenses) && Array.isArray(t.topups) &&
-          t.expenses.every(function (e) { return e && typeof e === 'object' && idOk(e.id) && typeof e.amount === 'number' && e.amount > 0 && e.amount <= 1e12 && dateOkImp(e.date) && (e.note === undefined || (typeof e.note === 'string' && e.note.length <= 500)) && (e.payer === 'pool' || memberIdsImp[e.payer]) && (e.participants === undefined || (Array.isArray(e.participants) && e.participants.every(function (pid) { return memberIdsImp[pid]; }))); }) &&
+          t.expenses.every(function (e) { return e && typeof e === 'object' && idOk(e.id) && typeof e.amount === 'number' && e.amount > 0 && e.amount <= 1e12 && dateOkImp(e.date) && (e.note === undefined || (typeof e.note === 'string' && e.note.length <= 500 && !/[\r\n\u0000-\u001F\u202A-\u202E\u2066-\u2069]/.test(e.note))) && (e.category === undefined || (typeof e.category === 'string' && e.category.length <= 50)) && (e.participants === undefined || e.participants.length <= 200) && (e.payer === 'pool' || memberIdsImp[e.payer]) && (e.participants === undefined || (Array.isArray(e.participants) && e.participants.every(function (pid) { return memberIdsImp[pid]; }))); }) &&
           t.topups.every(function (x) { return x && typeof x === 'object' && idOk(x.id) && typeof x.amount === 'number' && x.amount > 0 && x.amount <= 1e12 && dateOkImp(x.date) && memberIdsImp[x.memberId]; }) &&
           (t.settlementPaid === undefined || (Array.isArray(t.settlementPaid) && t.settlementPaid.length <= 1000 &&
             t.settlementPaid.every(function (m) { return m && typeof m === 'object' && typeof m.id === 'string' && m.id && m.id.length <= 500 &&
               (m.kind === 'personal' || m.kind === 'pool') && typeof m.from === 'string' && m.from && typeof m.to === 'string' && m.to &&
               isFinite(Number(m.amount)) && Number(m.amount) > 0 && Number(m.amount) <= 1e12; }))); /* v6.6 匯入標記驗證，舊備份無此欄位照常匯入 */
       });
-      var validCurrencies = !parsed.customCurrencies || (Array.isArray(parsed.customCurrencies) && parsed.customCurrencies.length <= 50 &&
+      var validCurrencies = !parsed.customCurrencies || (Array.isArray(parsed.customCurrencies) && parsed.customCurrencies.length <= 100 && /* v7.1 對齊伺服器 */
         parsed.customCurrencies.every(function(c){ return c && /^[A-Z]{3}$/.test(c.code) && typeof (c.name||'') === 'string' && String(c.name||'').length <= 30 && typeof (c.symbol||'') === 'string' && String(c.symbol||'').length <= 8; }));
-      if (!validTrip || !validCurrencies) throw new Error('bad shape'); /* v6.5 防 stored XSS */
+      var __impRecords = 0; parsed.trips.forEach(function (t) { __impRecords += (t.expenses || []).length + (t.topups || []).length; });
+      var validFav = !parsed.favoriteDestinations || (Array.isArray(parsed.favoriteDestinations) && parsed.favoriteDestinations.length <= 100 &&
+        parsed.favoriteDestinations.every(function (d) { return d && typeof d.name === 'string' && d.name && d.name.length <= 100 && !/[\r\n\u0000-\u001F\u202A-\u202E\u2066-\u2069]/.test(d.name); }));
+      var validDeleted = !parsed.deletedIds || (Array.isArray(parsed.deletedIds) && parsed.deletedIds.length <= 20000 &&
+        parsed.deletedIds.every(function (d) { return d && typeof d.id === 'string' && d.id && d.id.length <= 200; }));
+      /* v7.1 匯入前完整驗證（對齊伺服器上限）才取代本機；先在副本跑 normalize 不碰本機 */
+      if (parsed.trips.length > 100 || __impRecords > 20000 || !validTrip || !validCurrencies || !validFav || !validDeleted) throw new Error('bad shape');
+      normalizeState(JSON.parse(JSON.stringify(parsed)));
       var impTrips = parsed.trips.length;
       var impExp = 0; parsed.trips.forEach(function (t) { impExp += (t.expenses || []).length; });
       var curExp = 0; state.trips.forEach(function (t) { curExp += (t.expenses || []).length; });
@@ -5367,6 +5601,8 @@ function bindEvents() {
     try { $('tripNameInput').focus(); } catch (e) {}
   });
   $('tripSelect').addEventListener('change', function () {
+    var __expDateDirty = !!($('expDate') && $('expDate').dataset.dirty);
+    var __topDateDirty = !!($('topupDate') && $('topupDate').dataset.dirty);
     if (typeof clearFormDirty === 'function') clearFormDirty();
     state.activeTripId = $('tripSelect').value;
     cancelEditMode();
@@ -5378,6 +5614,8 @@ function bindEvents() {
     /* v6.1 切換行程清表單與篩選，避免半填消費存進另一趟、舊搜尋字讓明細看起來空白 */
     $('expAmount').value = ''; $('expNote').value = '';
     $('topupAmount').value = ''; $('topupNote').value = '';
+    if (!__expDateDirty) $('expDate').value = ''; /* v7.1 切行程重判未編輯日期 */
+    if (!__topDateDirty) $('topupDate').value = '';
     $('searchInput').value = ''; $('filterMember').value = ''; $('filterCategory').value = '';
     $('filterDateFrom').value = ''; $('filterDateTo').value = '';
     if (typeof resetExpenseListView === 'function') resetExpenseListView();
@@ -5427,7 +5665,14 @@ function bindEvents() {
     $(id).addEventListener('input', function () { clearTimeout(__searchTimer); __searchTimer = setTimeout(function () { resetExpenseListView(); renderExpenseList(); renderCategoryStats(); }, id === 'searchInput' ? 150 : 0); });
     $(id).addEventListener('change', function () { resetExpenseListView(); renderExpenseList(); renderCategoryStats(); });
   });
-  var __payerEl = $('expPayer'); if (__payerEl) __payerEl.addEventListener('change', function () { try { var __t = currentTrip(); if (__t && __payerEl.value && __payerEl.value !== 'pool') localStorage.setItem('ledger-self-' + __t.id, __payerEl.value); } catch (e) {} }); /* v7.0 記住本人 */
+  /* v7.1 付款人手動切換不推論本人；本人只由設定「我是哪一位」決定 */
+  var __selfSel = $('selfMemberSelect');
+  if (__selfSel) __selfSel.addEventListener('change', function () {
+    var __t = activeTrip();
+    setSelfMember(__t, __selfSel.value);
+    renderAll();
+    showToast(__selfSel.value ? '已設定本人，付款人與儲值人會預設你自己' : '已清除本人設定');
+  });
   $('clearFilterBtn').addEventListener('click', function () {
     $('searchInput').value = ''; $('filterMember').value = ''; $('filterCategory').value = '';
     $('filterDateFrom').value = ''; $('filterDateTo').value = '';
@@ -5466,6 +5711,8 @@ function bindEvents() {
     if (!$('topupForm').dataset.sanityOk) {
       var tw = sanityWarningsForDate($('topupDate').value || todayStr(), trip, '儲值')
         .concat(sanityWarningsForAmount(amt, '儲值'));
+      var __tdup = instantTopupDuplicateCheck({ date: $('topupDate').value || todayStr(), amount: amt, memberId: $('topupMember').value }, trip.topups, editingTopupId);
+      if (__tdup) tw.push(__tdup.msg);
       if (tw.length) {
         confirmWarnings(tw, '確認儲值', function () {
           $('topupForm').dataset.sanityOk = '1';
@@ -5492,10 +5739,12 @@ function bindEvents() {
       showToast(saveToastMessage('已儲存修改'));
       return;
     }
-    trip.topups.push({ id: uid(), updatedAt: Date.now(), date: $('topupDate').value || todayStr(), memberId: $('topupMember').value, amount: amt, note: ($('topupNote').value || '').trim() });
+    var __newTopup = { id: uid(), updatedAt: Date.now(), date: $('topupDate').value || todayStr(), memberId: $('topupMember').value, amount: amt, note: ($('topupNote').value || '').trim() };
+    trip.topups.push(__newTopup);
+    __justAddedRecordId = __newTopup.id; /* v7.1 剛新增儲值可見 */
     save(); renderAll();
     $('topupAmount').value = ''; $('topupNote').value = '';
-    showToast(saveToastMessage('已加入公款 ' + fmtThb(amt))); /* v6.6 離線已存本機待同步 */
+    showToast(saveToastMessage('已加入公款 ' + fmtThb(amt) + (trip.topups.length > 5 ? '（儲值明細先顯示前 5 筆，點「展開全部」看全部）' : '')));
   });
   $('cancelTopupEditBtn').addEventListener('click', function () {
     cancelEditTopup();
@@ -5773,7 +6022,10 @@ function bindEvents() {
           localStorage.removeItem(STORAGE_KEY + '-before-readonly-join');
           localStorage.removeItem('family-ledger-line-config');
           localStorage.removeItem(BACKUP_META_KEY);
-          localStorage.removeItem(STORAGE_KEY + '-pending-rotate'); /* v7.0 清除本機連預存換碼一起清 */
+          localStorage.removeItem(STORAGE_KEY + '-pending-rotate');
+          Object.keys(localStorage).forEach(function (k) { if (k.indexOf('ledger-self-') === 0) localStorage.removeItem(k); }); /* v7.1 一併清本人設定 */
+          try { sessionStorage.removeItem('ledger-pending-invite'); } catch (e2) {}
+          ['backendCode','ghToken','inviteLinkOutput','liffIdInput'].forEach(function (id) { var el = document.getElementById(id); if (el) el.value = ''; }); /* v7.1 表單碼欄位清空 */
           localStorage.removeItem(INSTALL_GUIDE_KEY);
           bumpSyncGeneration(); /* v6.5 清除後舊同步回應不復活 */
         } catch (e) {}
@@ -5845,8 +6097,7 @@ function bindEvents() {
 /* ---- 啟動 ---- */
 load();
 normalizeState(state);
-$('expDate').value = todayStr();
-$('topupDate').value = todayStr();
+/* v7.1 啟動不預填今天，renderAll 交給 defaultExpenseDate 依行程期間判斷 */
 bindEvents();
 bindSyncEvents();
 renderAll();
@@ -5900,6 +6151,9 @@ b.classList.toggle('off',!on);
 }
 
 /* ---- 結算文字（純文字，LINE 訊息用；幣種跟著目前行程走，不是寫死泰銖） ---- */
+function sanitizeShareField(v) { /* v7.1 換行/bidi/控制字元壓成空格，防偽造結算行 */
+  return String(v == null ? '' : v).replace(/[\r\n\u0000-\u001F\u007F\u202A-\u202E\u2066-\u2069]+/g, ' ').trim();
+}
 function buildSettlementText() {
 var trip = activeTrip();
 if (!trip) return '尚未建立旅程。';
@@ -5907,7 +6161,7 @@ var s = computeSettlement(trip);
 var pb = poolBalance(trip);
 var from = localCurrency(), to = homeCurrency();
 var lines = [];
-lines.push('結算｜' + trip.name + (trip.destination ? '（' + trip.destination + '）' : '') +
+lines.push('結算｜' + sanitizeShareField(trip.name) + (trip.destination ? '（' + sanitizeShareField(trip.destination) + '）' : '') +
   (trip.startDate ? ' ' + trip.startDate + (trip.endDate ? ' ～ ' + trip.endDate : '') : ''));
 lines.push('總支出 ' + fmtLocal(s.total) + (getRate() > 0 ? '（≈ ' + fmtHome(convertToHome(s.total)) + '）' : '（匯率未設定，暫不換算）')); /* v6.9 */
 lines.push('公款餘額 ' + fmtLocal(pb.balance) + '（儲值 ' + fmtLocal(pb.topup) + ' − 支出 ' + fmtLocal(pb.spent) + '）');
@@ -5915,15 +6169,15 @@ lines.push('— 每人（個人代墊）—');
 trip.members.concat(trip.deletedMembers || []).forEach(function (m) {
 var net = s.net[m.id] || 0;
 var label = net > 0.009? '應收回 ' + fmtLocal(net): (net < -0.009? '應補出 ' + fmtLocal(-net): '已打平');
-lines.push(memberName(trip, m.id) + '：已付 ' + fmtLocal(s.paid[m.id] || 0) + '／應付 ' + fmtLocal(s.owed[m.id] || 0) + '／' + label);
+lines.push(sanitizeShareField(memberName(trip, m.id)) + '：已付 ' + fmtLocal(s.paid[m.id] || 0) + '／應付 ' + fmtLocal(s.owed[m.id] || 0) + '／' + label);
 });
 lines.push('— 公款（分攤 − 儲值）—');
 trip.members.concat(trip.deletedMembers || []).forEach(function (m) {
 var share = (s.poolShare && s.poolShare[m.id]) || 0, top = (s.poolTopup && s.poolTopup[m.id]) || 0;
 var debt = (s.poolDebt && s.poolDebt[m.id]) || 0, credit = (s.poolCredit && s.poolCredit[m.id]) || 0;
-if (debt > 0.004) lines.push(memberName(trip, m.id) + '：應補公款 ' + fmtLocal(debt) + '（分攤 ' + fmtLocal(share) + ' − 儲值 ' + fmtLocal(top) + '）');
-else if (credit > 0.004) lines.push(memberName(trip, m.id) + '：公款應退 ' + fmtLocal(credit) + '（多儲值，結算時退回）');
-else if (share > 0.004 || top > 0.004) lines.push(memberName(trip, m.id) + '：公款已由儲值付清');
+if (debt > 0.004) lines.push(sanitizeShareField(memberName(trip, m.id)) + '：應補公款 ' + fmtLocal(debt) + '（分攤 ' + fmtLocal(share) + ' − 儲值 ' + fmtLocal(top) + '）');
+else if (credit > 0.004) lines.push(sanitizeShareField(memberName(trip, m.id)) + '：公款應退 ' + fmtLocal(credit) + '（多儲值，結算時退回）');
+else if (share > 0.004 || top > 0.004) lines.push(sanitizeShareField(memberName(trip, m.id)) + '：公款已由儲值付清');
 });
 lines.push('— 最少轉帳 —');
 if (!trip.expenses.length && !trip.topups.length) {
@@ -5933,23 +6187,23 @@ lines.push('已打平，不需要轉帳 🎉');
 } else {
 var __paySt = settlementPaidStatus(trip, s.transfers, (s.poolTransfers || []).concat(s.poolRefunds || []));
 var __unpaidNames = [];
-__paySt.unpaid.forEach(function (t) { var __n = t.from === '__pool__' ? '公款' : memberName(trip, t.from); /* v6.8 */ if (__unpaidNames.indexOf(__n) === -1) __unpaidNames.push(__n); });
+__paySt.unpaid.forEach(function (t) { var __n = t.from === '__pool__' ? '公款' : sanitizeShareField(memberName(trip, t.from)); /* v6.8 */ if (__unpaidNames.indexOf(__n) === -1) __unpaidNames.push(__n); });
 lines.push('已付款 ' + __paySt.paidCount + '/' + __paySt.total + ' 筆' + (__paySt.allPaid ? '，全部付清 🎉' : '；還沒付：' + __unpaidNames.join('、')));
 __paySt.current.forEach(function (t) {
-var fromName = t.from === '__pool__'? '公款': memberName(trip, t.from);
-var toName = t.to === '__pool__'? '公款': memberName(trip, t.to);
+var fromName = t.from === '__pool__'? '公款': sanitizeShareField(memberName(trip, t.from));
+var toName = t.to === '__pool__'? '公款': sanitizeShareField(memberName(trip, t.to));
 lines.push(fromName + ' → ' + toName + '：' + fmtLocal(t.amount) + (t.kind === 'pool' ? (t.from === '__pool__' ? '（公款退款）' : '（補公款）') : (getRate() > 0 ? '（≈ ' + fmtHome(convertToHome(t.amount)) + '）' : '（匯率未設定）')) + (t.paid ? '（已付款）' : '（未付款）'));
 });
 }
 lines.push(getRate() > 0 ? ('匯率 1 ' + from + ' = ' + getRate() + ' ' + to + ' · 旅遊分帳') : ('匯率尚未設定，暫不換算 ' + to + ' · 旅遊分帳'));
-return lines.join('\n').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, ''); /* v6.7 分享文字剝控制字元，防偽造結算行 */
+return lines.join('\n').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u202A-\u202E\u2066-\u2069]/g, ' '); /* v6.7 分享文字剝控制字元，防偽造結算行 */
 }
 function buildTripShareText() {
 var trip = activeTrip();
 if (!trip) return '旅遊分帳\n尚未建立旅程。App 連結：' + location.origin + location.pathname;
 var s = computeSettlement(trip);
-return '旅遊分帳｜' + trip.name + (trip.destination ? '（' + trip.destination + '）' : '') + '\n' +
-'成員 ' + trip.members.map(function (m) { return m.name;}).join('、') + '（共 ' + trip.members.length + ' 人）\n' +
+return '旅遊分帳｜' + sanitizeShareField(trip.name) + (trip.destination ? '（' + sanitizeShareField(trip.destination) + '）' : '') + '\n' +
+'成員 ' + trip.members.map(function (m) { return sanitizeShareField(m.name);}).join('、') + '（共 ' + trip.members.length + ' 人）\n' +
 '目前總支出 ' + fmtLocal(s.total) + '（≈ ' + fmtHome(convertToHome(s.total)) + '），' + trip.expenses.length + ' 筆消費。\n' +
 'App 連結：' + location.origin + location.pathname + '\n要加入同一本帳，請向管理人要邀請連結（這個連結不含邀請碼）。\n' +
 '（開啟雲端同步的團員會自動看到完整帳本；未開啟同步時資料只存各人手機，也可用 JSON 備份轉移）';
@@ -6010,14 +6264,19 @@ if (!lineProfile ||!lineProfile.displayName) { showToast('尚未取得 LINE 名�
 var trip = activeTrip();
 var name = lineProfile.displayName.trim().slice(0, 20);
 if (!name || name === '公款' || name === '公款錢包') { showToast('這個名字會跟公款錢包混淆，請到設定手動新增成員'); return; }
-if (trip.members.some(function (m) { return m.name === name;})) {
-showToast('成員裡已經有「' + name + '」了');
+var __existMe = trip.members.filter(function (m) { return m.name === name;})[0];
+if (__existMe) {
+if (typeof setSelfMember === 'function') setSelfMember(trip, __existMe.id); /* v7.1 LINE把我加入時設為本人 */
+renderAll();
+showToast('成員裡已經有「' + name + '」，已把你設為本人');
 return;
 }
 if (trip.members.length >= 20) { showToast('成員最多 20 位'); return;}
-trip.members.push({ id: uid(), name: name, updatedAt: Date.now()});
+var __me = { id: uid(), name: name, updatedAt: Date.now()};
+trip.members.push(__me);
+if (typeof setSelfMember === 'function') setSelfMember(trip, __me.id); /* v7.1 */
 save(); renderAll(); renderSharePreview();
-showToast('已把「' + name + '」加入成員');
+showToast('已把「' + name + '」加入成員，並設為本人');
 }
 
 /* ---- LIFF 初始化：LIFF ID 為空或不在 LINE 內，都不報錯 ---- */
@@ -6100,8 +6359,8 @@ lineStatusText('LIFF 初始化失敗（' + (err && err.message? err.message: '�
 function bindLineEvents() {
 function on(id, fn) { var el = document.getElementById(id); if (el) el.addEventListener('click', fn);}
 on('lineJoinBtn', addMeAsLineMember);
-on('lineShareTripBtn', function () { var c=loadSyncConfig(); if (c.backend.codes && c.backend.codes.member) { shareInviteLink('member'); } else { showToast('這是行程資訊分享，不含邀請；要邀團員請先在設定建立同步'); shareViaLine(buildTripShareText()); } }); /* v6.5 */
-on('lineShareTripBtn2', function () { var c=loadSyncConfig(); if (c.backend.codes && c.backend.codes.member) { shareInviteLink('member'); } else { showToast('這是行程資訊分享，不含邀請；要邀團員請先在設定建立同步'); shareViaLine(buildTripShareText()); } });
+on('lineShareTripBtn', function () { showToast('分享行程不含邀請碼；要邀團員記帳，請用設定裡的「傳邀請連結給團員（可記帳）」'); shareViaLine(buildTripShareText()); }); /* v7.1 分享與邀請分離，永遠不含邀請碼 */
+on('lineShareTripBtn2', function () { showToast('分享行程不含邀請碼；要邀團員記帳，請用設定裡的「傳邀請連結給團員（可記帳）」'); shareViaLine(buildTripShareText()); });
 function settleShareGuard(cb) {
 var pending = false;
 try { var sm = loadSyncMeta(); pending = !!(syncIsEnabled() && sm && sm.pendingSync); } catch (e) {}
