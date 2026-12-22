@@ -1,8 +1,8 @@
 'use strict';
-/* 旅遊分帳 Service Worker v8.7：離線冷啟動可開。
+/* 旅遊分帳 Service Worker v8.8：離線冷啟動可開。
    網路優先：有網路永遠拿最新版；離線才用快取的 app shell。
    同步 API（/api/）永不快取，帳本資料不進 Cache Storage。 */
-var CACHE = 'travel-ledger-shell-v8.7';
+var CACHE = 'travel-ledger-shell-v8.8';
 var SHELL = ['./', './index.html', './manifest.webmanifest', './icon.svg'];
 
 self.addEventListener('install', function (e) {
@@ -24,7 +24,7 @@ self.addEventListener('fetch', function (e) {
   if (!__isShell) return;
   e.respondWith(
     fetch(e.request).then(function (res) {
-      if (!res.ok) return caches.match('./index.html').then(function (hit) { return hit || res; }); /* v8.0 5xx 退回快取 shell */
+      if (!res.ok) { if (__path !== '/' && !/\/index\.html$/.test(__path)) return caches.match('.' + __path).then(function (hit) { return hit || res; }); return caches.match('./index.html').then(function (hit) { return hit || res; }); } /* v8.8 icon/manifest 5xx不回html冒充 */
       var copy = res.clone();
       var __key = __path === '/' ? './' : '.' + __path; /* v8.0 快取鍵剝 query，邀請參數不進 Cache Storage */
       e.waitUntil(caches.open(CACHE).then(function (c) { return c.put(__key, copy); }));
