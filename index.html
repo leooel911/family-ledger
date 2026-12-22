@@ -667,7 +667,7 @@ table.settle td,table.settle th{word-break:break-word;}
   <!-- ============ 設定 ============ -->
   <section class="tab-panel" id="tab-settings">
     <p class="settings-lead">常用設定在這裡，進階功能收在最下方。</p>
-    <p class="sub" id="appVersionNote" style="text-align:right;margin:0 4px 8px;">旅遊分帳 v6.9</p>
+    <p class="sub" id="appVersionNote" style="text-align:right;margin:0 4px 8px;">旅遊分帳 v7.0</p>
     <div class="card">
       <h2>行程</h2>
       <p class="sub" id="tripModeHint">目前行程，改好按「儲存行程」。</p>
@@ -750,7 +750,7 @@ table.settle td,table.settle th{word-break:break-word;}
     </details>
     <div class="card">
       <h2>同步與邀請</h2>
-      <p class="sub">傳邀請連結給團員，大家自動同步同一本帳，不用每次點同步。</p>
+      <p class="sub">傳邀請連結給團員，大家自動同步同一本帳（包含全部行程，不只目前這一趟），不用每次點同步。連結等同鑰匙，只傳給信任的人。</p> <!-- v7.0 同步範圍明示 -->
       <div class="sync-state" id="syncStateText">未開啟同步</div>
         <div id="inviteBox" style="margin-top:10px; display:none;">
           <button type="button" class="btn btn-primary" id="inviteMemberBtn">傳邀請連結給團員（可記帳）</button>
@@ -883,7 +883,7 @@ table.settle td,table.settle th{word-break:break-word;}
 </details>
   </section>
   <footer class="app-footer">
-    <a href="https://kavida-studio.vercel.app/" target="_blank" rel="noopener noreferrer">旅遊分帳 · Developed by KAVIDA</a> <span>v6.9</span>
+    <a href="https://kavida-studio.vercel.app/" target="_blank" rel="noopener noreferrer">旅遊分帳 · Developed by KAVIDA</a> <span>v7.0</span>
   </footer>
 </div>
 
@@ -909,9 +909,9 @@ table.settle td,table.settle th{word-break:break-word;}
    實測：Frankfurter 新網域為 api.frankfurter.dev/v1/latest，且不支援 THB 作基準幣、也不提供 TWD，THB→TWD 只能走 ER-API。 */
 var STORAGE_KEY = 'family-ledger-v1';
 var DEFAULT_RATE = 0.93; /* 僅 THB→TWD 無匯率紀錄時的備援預設 */
-var CURRENCIES = ['THB', 'TWD', 'USD', 'JPY', 'KRW', 'HKD', 'CNY', 'EUR', 'GBP', 'AUD', 'SGD', 'MYR', 'VND', 'PHP', 'IDR', 'CAD', 'NZD', 'CHF'];
-var CURRENCY_NAMES = { THB: '泰銖', TWD: '台幣', USD: '美元', JPY: '日圓', KRW: '韓元', HKD: '港幣', CNY: '人民幣', EUR: '歐元', GBP: '英鎊', AUD: '澳幣', SGD: '新幣', MYR: '馬幣', VND: '越南盾', PHP: '披索', IDR: '印尼盾', CAD: '加幣', NZD: '紐幣', CHF: '瑞士法郎' };
-var CURRENCY_SYMBOLS = { THB: '฿', TWD: 'NT$', USD: '$', JPY: '¥', KRW: '₩', HKD: 'HK$', CNY: '¥', EUR: '€', GBP: '£', AUD: 'A$', SGD: 'S$', MYR: 'RM', VND: '₫', PHP: '₱', IDR: 'Rp', CAD: 'CA$', NZD: 'NZ$', CHF: 'CHF ' };
+var CURRENCIES = ['THB', 'TWD', 'USD', 'JPY', 'KRW', 'HKD', 'CNY', 'EUR', 'GBP', 'AUD', 'SGD', 'MYR', 'VND', 'PHP', 'IDR', 'CAD', 'NZD', 'CHF', 'MOP', 'ISK', 'MXN', 'TRY', 'AED'] /* v7.0 澳門等不再靜默變台幣 */;
+var CURRENCY_NAMES = { THB: '泰銖', TWD: '台幣', USD: '美元', JPY: '日圓', KRW: '韓元', HKD: '港幣', CNY: '人民幣', EUR: '歐元', GBP: '英鎊', AUD: '澳幣', SGD: '新幣', MYR: '馬幣', VND: '越南盾', PHP: '披索', IDR: '印尼盾', CAD: '加幣', NZD: '紐幣', CHF: '瑞士法郎', MOP: '澳門幣', ISK: '冰島克朗', MXN: '墨西哥披索', TRY: '土耳其里拉', AED: '阿聯酋迪拉姆' };
+var CURRENCY_SYMBOLS = { THB: '฿', TWD: 'NT$', USD: '$', JPY: '¥', KRW: '₩', HKD: 'HK$', CNY: '¥', EUR: '€', GBP: '£', AUD: 'A$', SGD: 'S$', MYR: 'RM', VND: '₫', PHP: '₱', IDR: 'Rp', CAD: 'CA$', NZD: 'NZ$', CHF: 'CHF ', MOP: 'MOP ', ISK: 'kr ', MXN: 'MX$', TRY: '₺', AED: 'AED ' };
 var FX_SOURCES = { erapi: 'ER-API', frankfurter: 'Frankfurter（歐洲央行匯率，歐元交叉換算）' };
 /* ---- 自由編輯：自訂幣種與常用目的地（全部存在 localStorage，備份 JSON 會一起帶走） ---- */
 var DEFAULT_DESTINATIONS = []; /* 新使用者空白開始，不預填目的地 */
@@ -2173,7 +2173,7 @@ function confirmDeleteLegacyCandidate(tripId) {
       }
       if (syncOn && !state.trips.length) { /* v6.3 還有其他行程不登出整本帳 */
         legacyPresetSyncPending = false;
-        try { localStorage.removeItem(SYNC_CONFIG_KEY); localStorage.removeItem(SYNC_META_KEY); } catch (e) {}
+        try { localStorage.removeItem(SYNC_CONFIG_KEY); localStorage.removeItem(SYNC_META_KEY); localStorage.removeItem(STORAGE_KEY + '-pending-rotate'); } catch (e) {} /* v7.0 */
       }
       save(); renderAll();
       if (typeof renderSyncUI === 'function') renderSyncUI();
@@ -2228,7 +2228,7 @@ function createFirstTrip() {
   }
   if (legacyPresetSyncPending) {
     clearLegacyPresetLocalOnly(state);
-    try { localStorage.removeItem(SYNC_CONFIG_KEY); localStorage.removeItem(SYNC_META_KEY); } catch (e) {}
+    try { localStorage.removeItem(SYNC_CONFIG_KEY); localStorage.removeItem(SYNC_META_KEY); localStorage.removeItem(STORAGE_KEY + '-pending-rotate'); } catch (e) {} /* v7.0 */
   }
   var from = $('onboardLocalCurrency').value || 'TWD';
   var to = $('onboardHomeCurrency').value || 'TWD';
@@ -2362,7 +2362,7 @@ function renderExpenseFormOptions() {
     var __lp = null;
     try { var __lpr = JSON.parse(localStorage.getItem('ledger-last-payer') || 'null'); if (__lpr && __lpr.tripId === trip.id) __lp = __lpr.payer; } catch (e) {}
     if (__lp && (trip.members.some(function (m) { return m.id === __lp; }) || __lp === 'pool')) payerSel.value = __lp; /* v6.9 跨行程不沿用公款 */
-    else if (trip.members.length) payerSel.value = trip.members[0].id;
+    else { var __self=null; try{__self=localStorage.getItem('ledger-self-'+trip.id);}catch(e){} payerSel.value = (trip.members.some(function(m){return m.id===__self;}) ? __self : (trip.members[0]||{}).id || 'pool'); } /* v7.0 付款人預設本人 */
   } /* V4：付款人預設第一位成員，不預設公款（公款餘額 0 時每筆都要多按一次確認） */
   var chips = $('participantChips');
   var prevChips = {};
@@ -2401,6 +2401,7 @@ function renderExpenseFormOptions() {
     return '<option value="' + escHtml(m.id) + '">' + escHtml(m.name) + (isDel ? '（已刪除）' : '') + '</option>';
   }).join('');
   if (keepT && formMembers(trip, editingTop ? [editingTop.memberId] : []).some(function (m) { return m.id === keepT; })) topSel.value = keepT;
+  else { var __selfT=null; try{__selfT=localStorage.getItem('ledger-self-'+trip.id);}catch(e){} if (__selfT && formMembers(trip, []).some(function(m){return m.id===__selfT;})) topSel.value = __selfT; } /* v7.0 儲值人預設本人 */
   renderCustomSplitRows();
   document.querySelectorAll('.custom-split-input').forEach(function (inp) {
     var v = prevCustom[inp.getAttribute('data-member')];
@@ -3741,7 +3742,7 @@ async function shareInviteLink(role) {
   var link = buildInviteLink(code, role, location.origin + location.pathname);
   var out = document.getElementById('inviteLinkOutput');
   if (out) { out.value = link; out.style.display = 'block'; }
-  var text = '邀請你加入旅遊分帳（' + (role === 'readonly' ? '唯讀，只能看' : '團員，可記帳') + '）：' + link;
+  var text = '邀請你加入旅遊分帳（' + (role === 'readonly' ? '唯讀，只能看' : '團員，可記帳') + '，加入後看得到全部行程）：' + link; /* v7.0 */
   try {
     if (navigator.share) { await navigator.share({ title: '旅遊分帳邀請', text: text }); return; }
     throw new Error('no-share');
@@ -3835,12 +3836,12 @@ async function handleInviteLink() { /* v6.9 加入前伺服器預檢真實權限
     switchWarn += '\n\n目前連不上伺服器確認權限，連結標示權限僅供參考，加入後以伺服器確認為準。';
   }
   if (existingCfg.backend.code && existingCfg.backend.code !== invite.code) {
-    switchWarn = '\n\n注意：這支手機已經連著另一本帳，加入後會切換到這本，舊帳本的管理人邀請碼會被清除。';
+    switchWarn += '\n\n注意：這支手機已經連著另一本帳 /* v7.0 不覆寫權限警告 */，加入後會切換到這本，舊帳本的管理人邀請碼會被清除。';
   }
   if (existingMeta.pendingSync) switchWarn += '\n你有還沒上傳的離線紀錄，加入後會先合併再自動補傳，不會遺失。';
   if (typeof localLedgerIsFresh === 'function' && !localLedgerIsFresh(state)) switchWarn += '\n\n隱私提醒：這支手機已有自己的行程與紀錄。加入後本機資料會與這本帳合併並上傳，團員都看得到。私人帳不想分享請先取消，先匯出備份或清除本機再加入。'; /* v6.3 防私人帳外流 */
   showConfirm('加入這本帳？',
-    ('管理人邀請你加入旅遊分帳，連結標示權限：' + (invite.role === 'readonly' ? '唯讀（只能看，可匯出）' : '團員（可記帳、編輯、刪除與匯入）') + '，最終以伺服器確認為準。\n加入後會同步雲端帳本到這支手機。' + (invite.role === 'readonly' && !localLedgerIsFresh(state) ? '\n唯讀加入會以雲端取代本機畫面；本機原資料會先自動保留一份備份在本機。' : '') + switchWarn),
+    ('管理人邀請你加入旅遊分帳，連結標示權限：' + (invite.role === 'readonly' ? '唯讀（只能看，可匯出）' : '團員（可記帳、編輯、刪除）' /* v7.0 團員不能匯入取代 */) + '，最終以伺服器確認為準。\n加入後會同步雲端帳本到這支手機。' + (invite.role === 'readonly' && !localLedgerIsFresh(state) ? '\n唯讀加入會以雲端取代本機畫面；本機原資料會先自動保留一份備份在本機。' : '') + switchWarn),
     '加入這本帳',
     function () {
       var cfg = loadSyncConfig();
@@ -4483,6 +4484,13 @@ function saveSyncSettings() {
 /* 第一支手機：產生同步碼 → 填入 → 開啟同步 → 儲存 → create 上傳本機帳本。 */
 async function createBackendSyncCode() {
   var existing = loadSyncConfig();
+  if (!existing.backend.code && !createBackendSyncCode._scopeConfirmed && typeof state !== 'undefined' && state && (state.trips||[]).length) { /* v7.0 首次建立明示同步全部行程 */
+    showConfirm('建立同步並邀請團員', '建立後，這本帳的全部 ' + state.trips.length + ' 趟行程都會上傳雲端，團員加入後全部看得到，不只目前這一趟。私人行程不想分享，請先取消並刪除或匯出備份。確定建立嗎？', '建立同步', function () {
+      createBackendSyncCode._scopeConfirmed = true;
+      createBackendSyncCode().then(function () { createBackendSyncCode._scopeConfirmed = false; });
+    });
+    return;
+  }
   if (existing.backend.code && !createBackendSyncCode._confirmed) {
     showConfirm('已經有同步碼了', '這支手機已經連著一本帳。建立新同步碼會開一本新帳，與團員目前的帳分家，舊邀請碼會被覆寫。確定要建立新帳嗎？', '建立新帳', function () {
       createBackendSyncCode._confirmed = true;
@@ -5414,10 +5422,12 @@ function bindEvents() {
   document.addEventListener('focusin', function (e) {
     if (e.target && e.target.tagName === 'SELECT') hideToast();
   });
+  var __searchTimer = null; /* v7.0 搜尋 debounce，大帳本打字不卡 */
   ['searchInput', 'filterMember', 'filterCategory', 'filterDateFrom', 'filterDateTo', 'sortSelect'].forEach(function (id) {
-    $(id).addEventListener('input', function () { resetExpenseListView(); renderExpenseList(); renderCategoryStats(); });
+    $(id).addEventListener('input', function () { clearTimeout(__searchTimer); __searchTimer = setTimeout(function () { resetExpenseListView(); renderExpenseList(); renderCategoryStats(); }, id === 'searchInput' ? 150 : 0); });
     $(id).addEventListener('change', function () { resetExpenseListView(); renderExpenseList(); renderCategoryStats(); });
   });
+  var __payerEl = $('expPayer'); if (__payerEl) __payerEl.addEventListener('change', function () { try { var __t = currentTrip(); if (__t && __payerEl.value && __payerEl.value !== 'pool') localStorage.setItem('ledger-self-' + __t.id, __payerEl.value); } catch (e) {} }); /* v7.0 記住本人 */
   $('clearFilterBtn').addEventListener('click', function () {
     $('searchInput').value = ''; $('filterMember').value = ''; $('filterCategory').value = '';
     $('filterDateFrom').value = ''; $('filterDateTo').value = '';
@@ -5763,6 +5773,7 @@ function bindEvents() {
           localStorage.removeItem(STORAGE_KEY + '-before-readonly-join');
           localStorage.removeItem('family-ledger-line-config');
           localStorage.removeItem(BACKUP_META_KEY);
+          localStorage.removeItem(STORAGE_KEY + '-pending-rotate'); /* v7.0 清除本機連預存換碼一起清 */
           localStorage.removeItem(INSTALL_GUIDE_KEY);
           bumpSyncGeneration(); /* v6.5 清除後舊同步回應不復活 */
         } catch (e) {}
@@ -5785,7 +5796,7 @@ function bindEvents() {
   if (__legacyBtn) __legacyBtn.addEventListener('click', function () {
     showConfirm('清除舊預設，空白開始？', '只清除這支手機的舊版迪士尼預設行程（0 筆消費、0 筆儲值），並移除本機同步碼。雲端帳本不受影響，不會同步刪除團員資料；之後可用邀請連結重新加入。', '一鍵清除舊預設', function () {
       var removed = clearLegacyPresetLocalOnly(state);
-      try { localStorage.removeItem(SYNC_CONFIG_KEY); localStorage.removeItem(SYNC_META_KEY); } catch (e) {}
+      try { localStorage.removeItem(SYNC_CONFIG_KEY); localStorage.removeItem(SYNC_META_KEY); localStorage.removeItem(STORAGE_KEY + '-pending-rotate'); } catch (e) {} /* v7.0 */
       save(); renderAll();
       if (typeof renderSyncUI === 'function') renderSyncUI();
       showToast(removed ? '已清除舊預設，回到空白開始（雲端帳本不受影響）' : '沒有找到舊預設行程');
