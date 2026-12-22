@@ -2278,8 +2278,8 @@ function keepLegacyCandidate() {
   if (legacyPresetSyncPending) {
     legacyPresetSyncPending = false;
     renderAll();
-    if (typeof handleInviteLink === 'function' && !handleInviteLink() &&
-        typeof initSyncOnOpen === 'function') initSyncOnOpen();
+    if (typeof handleInviteLink === 'function' && typeof initSyncOnOpen === 'function')
+      handleInviteLink().then(function (__handled) { if (!__handled) initSyncOnOpen(); }); /* v7.8 async 接線 */
   } else {
     renderAll();
   }
@@ -2305,7 +2305,8 @@ function confirmDeleteLegacyCandidate(tripId) {
       }
       if (syncOn && !state.trips.length) { /* v6.3 還有其他行程不登出整本帳 */
         legacyPresetSyncPending = false;
-        try { localStorage.removeItem(SYNC_CONFIG_KEY); localStorage.removeItem(SYNC_META_KEY); localStorage.removeItem(STORAGE_KEY + '-pending-rotate'); } catch (e) {} /* v7.0 */
+        try { localStorage.removeItem(SYNC_CONFIG_KEY); localStorage.removeItem(SYNC_META_KEY); localStorage.removeItem(STORAGE_KEY + '-pending-rotate');
+          localStorage.removeItem(STORAGE_KEY + '-pending-intent'); /* v7.8 換碼新碼一併清 */ } catch (e) {} /* v7.0 */
       }
       save(); renderAll();
       if (typeof renderSyncUI === 'function') renderSyncUI();
@@ -3627,6 +3628,12 @@ function normalizeState(s) {
   ['version','rate','trips','activeTripId','deletedIds','customCurrencies','favoriteDestinations','updatedAt'].length; /* v6.7 allowlist 見下 */
   Object.keys(s).forEach(function (k) { if (['version','rate','trips','activeTripId','deletedIds','customCurrencies','favoriteDestinations','updatedAt'].indexOf(k) === -1) delete s[k]; });
   if (!Array.isArray(s.deletedIds)) s.deletedIds = [];
+  /* v7.8 墓碑去重（保留最新）＋舊版非法 kind 正規化，避免後台整包拒絕 */
+  (function () { var __tm = {}; s.deletedIds.forEach(function (d) { if (!d || !d.id) return;
+    if (d.kind === 'currency') d.kind = 'customCurrency';
+    if (['trip','member','expense','topup','settlementPaid','customCurrency','favoriteDestination'].indexOf(d.kind) === -1) delete d.kind;
+    var __old = __tm[d.id]; if (!__old || (Number(d.updatedAt) || 0) >= (Number(__old.updatedAt) || 0)) __tm[d.id] = d; });
+    s.deletedIds = Object.keys(__tm).map(function (k) { return __tm[k]; }); })();
   if (!s.updatedAt) s.updatedAt = now;
   if (!Array.isArray(s.trips)) s.trips = [];
   var __strip69 = function (o, keys) { if (o && typeof o === 'object') Object.keys(o).forEach(function (k) { if (keys.indexOf(k) === -1) delete o[k]; }); };
@@ -4293,10 +4300,11 @@ var __origSave = save;
 save = function () {
   try { normalizeState(state); } catch (e) {}
   try { state.updatedAt = Date.now(); } catch (e) {}
-  __origSave();
-  if (__syncInternal || __syncHoldNextSave) { __syncHoldNextSave = false; return; }
+  var __saveOk = __origSave(); /* v7.8 落盤成敗必須回傳，否則同步假報儲存不足 */
+  if (__syncInternal || __syncHoldNextSave) { __syncHoldNextSave = false; return __saveOk; }
   __syncDirtyGen++; /* v6.3 */
   scheduleSync();
+  return __saveOk;
 };
 function scheduleSync() {
   if (!syncIsEnabled()) return;
@@ -5587,7 +5595,7 @@ function importJsonFile(file) {
           (t.settlementPaid || []).forEach(function (m) { if (!importedIds[m.id]) restoreTomb.push({ id: m.id, kind: 'settlementPaid', updatedAt: __nowImp }); });
           (t.members || []).concat(t.deletedMembers || []).forEach(function (m) { if (!importedIds[m.id]) restoreTomb.push({ id: m.id, kind: 'member', updatedAt: __nowImp }); });
         });
-        (state.customCurrencies || []).forEach(function (c) { if (!importedCurr[c.code]) restoreTomb.push({ id: 'currency:' + c.code, kind: 'currency', updatedAt: __nowImp }); });
+        (state.customCurrencies || []).forEach(function (c) { if (!importedCurr[c.code]) restoreTomb.push({ id: 'currency:' + c.code, kind: 'customCurrency', updatedAt: __nowImp }); });
         (state.favoriteDestinations || []).forEach(function (d) { if (d.id && !importedFav[d.id]) restoreTomb.push({ id: d.id, kind: 'favoriteDestination', updatedAt: __nowImp }); });
         state = parsed;
         state.deletedIds = (Array.isArray(state.deletedIds) ? state.deletedIds : []).concat(restoreTomb);
@@ -6366,20 +6374,21 @@ function bindEvents() {
     state.trips.forEach(function (t) { allExp += (t.expenses || []).length; allTop += (t.topups || []).length; allMem += (t.members || []).length; });
     showConfirm('清除全部資料？', '會刪除全部 ' + state.trips.length + ' 個行程、' + allExp + ' 筆消費、' + allTop + ' 筆公款儲值、' + allMem + ' 位成員與預算，無法復原。開啟同步的話，雲端與團員手機的帳本也會同步刪除；同步設定仍保留，之後新建行程會回到同一雲端帳本。\n請確認已先匯出 JSON 備份。', '繼續', function () {
     showConfirm('確定清除全部資料？', '這是最後確認：全部行程、消費、儲值、成員與預算都會刪除，同步時雲端也刪除，無法復原。', '確定清除全部資料', function () { /* v6.9 兩段確認 */
-      var __oldIds = [];
+      var __oldIds = []; var __oldTombs = []; var __pushTomb = function (id, kind) { if (id) __oldTombs.push({ id: id, kind: kind, updatedAt: Date.now() }); };
+      (state.deletedIds || []).forEach(function (d) { __pushTomb(d.id, d.kind); }); /* v7.8 既有墓碑保留 */
       state.trips.forEach(function (t) {
-        __oldIds.push(t.id);
-        (t.expenses || []).forEach(function (e) { __oldIds.push(e.id); });
-        (t.topups || []).forEach(function (x) { __oldIds.push(x.id); });
-        (t.members || []).forEach(function (m) { __oldIds.push(m.id); });
-        (t.settlementPaid || []).forEach(function (m) { __oldIds.push(m.id); });
+        __pushTomb(t.id, 'trip');
+        (t.expenses || []).forEach(function (e) { __pushTomb(e.id, 'expense'); });
+        (t.topups || []).forEach(function (x) { __pushTomb(x.id, 'topup'); });
+        (t.members || []).concat(t.deletedMembers || []).forEach(function (m) { __pushTomb(m.id, 'member'); });
+        (t.settlementPaid || []).forEach(function (m) { __pushTomb(m.id, 'settlementPaid'); });
       });
-      (state.customCurrencies || []).forEach(function (c) { __oldIds.push('currency:' + c.code); });
-      (state.favoriteDestinations || []).forEach(function (d) { __oldIds.push(d.id); });
+      (state.customCurrencies || []).forEach(function (c) { __pushTomb('currency:' + c.code, 'customCurrency'); });
+      (state.favoriteDestinations || []).forEach(function (d) { __pushTomb(d.id, 'favoriteDestination'); });
       try { localStorage.removeItem('ledger-last-payer'); localStorage.removeItem('ledger-last-category'); } catch (e) {}
       localStorage.removeItem(STORAGE_KEY);
       state = emptyState();
-      state.deletedIds = __oldIds.map(function (id) { return { id: id, kind: 'any', updatedAt: Date.now() }; });
+      state.deletedIds = __oldTombs; normalizeState(state); /* v7.8 合法 kind＋去重，後台才收 */
       state.updatedAt = Date.now();
       save(); renderAll();
       showToast('已清除全部資料，回到空白開始（雲端將同步刪除）');
@@ -6408,7 +6417,7 @@ if (legacyPresetCleanedCount) {
 }
 if (legacyPresetSyncPending) showToast('這台裝置留有舊資料，請在上方卡片選擇清除或保留');
 fetchFxRate(activeTrip()); /* 打開 App 就自動抓最新匯率；抓不到保留上次匯率並提示 */
-if (!legacyPresetSyncPending && !handleInviteLink()) initSyncOnOpen(); /* 邀請連結確認後才同步；舊預設待清除時先不拉雲端，避免預設被拉回 */
+if (!legacyPresetSyncPending) handleInviteLink().then(function (__handled) { if (!__handled) initSyncOnOpen(); }); /* v7.8 async 接線：無邀請也要 initSyncOnOpen 補建立離線同步碼 */
 </script>
 <script id="line">
 'use strict';
