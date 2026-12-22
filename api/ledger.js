@@ -1,0 +1,503 @@
+'use strict';
+/* 家族同步後台：Vercel Node Function，儲存走 Neon Postgres（@neondatabase/serverless HTTP 查詢）。
+   API：一律 POST /api/ledger，JSON body { action:'create'|'pull'|'push'|'rotate', code, codes?, newCodes?, state?, baseVersion? }
+   權限：管理人碼可寫/邀請/換碼，團員碼可記帳，唯讀碼只能 pull、push 回 403。
+   同步碼只放 body，絕不放 URL（避免進 log / 瀏覽紀錄）。
+   伺服器不存明文碼：
+     Postgres room_key = ledger:v1:<sha256(roomId)>，帳本紀錄存 JSONB，
+     紀錄含三角色 salt 與 verifier = sha256(salt + secret)，比對用 timingSafeEqual。
+   併發：version 欄位 + JSONB 紀錄；push 用 SQL CAS（UPDATE ... WHERE version = 期望值，
+   衝突重讀重合併，最多 3 次，仍衝突回 409 讓客戶端重試）。
+   錯誤一律 JSON { error:'...' }；不回 stack、不 log 碼 / state。
+   環境變數（只寫名稱，值由 Vercel Marketplace 連接 Neon 時自動注入）：
+     DATABASE_URL（備援 POSTGRES_URL；DATABASE_URL_UNPOOLED 只供 migration，本程式不用） */
+const crypto = require('crypto');
+const { parseSyncCode } = require('../lib/code');
+const { mergeLedger, normalizeState } = require('../lib/merge');
+
+const MAX_BODY_BYTES = 1000000;
+const MAX_TRIPS = 100;
+const MAX_RECORDS = 20000; // 全部行程的消費 + 儲值總數上限
+const MAX_MEMBERS_PER_TRIP = 200;
+const MAX_DELETED_IDS = 20000;
+const RATE_LIMIT_MAX = 120; // 每分鐘、每 IP + room
+const RATE_LIMIT_WINDOW_SEC = 60;
+const CAS_MAX_ATTEMPTS = 3;
+
+function sha256Hex(text) {
+  return crypto.createHash('sha256').update(String(text), 'utf8').digest('hex');
+}
+function roomKey(roomId) {
+  return 'ledger:v1:' + sha256Hex(roomId);
+}
+function verifierFor(salt, secret) {
+  return sha256Hex(salt + secret);
+}
+function secretMatches(record, secret) {
+  if (!record || typeof record.salt !== 'string' || typeof record.verifier !== 'string') return false;
+  const expected = Buffer.from(record.verifier, 'hex');
+  const actual = Buffer.from(verifierFor(record.salt, secret), 'hex');
+  if (expected.length !== actual.length || expected.length === 0) return false;
+  return crypto.timingSafeEqual(expected, actual);
+}
+function makeRoleVerifier(secret) {
+  const salt = crypto.randomBytes(16).toString('hex');
+  return { salt, verifier: verifierFor(salt, secret) };
+}
+function roleSecretMatches(entry, secret) {
+  if (!entry || typeof entry.salt !== 'string' || typeof entry.verifier !== 'string') return false;
+  const expected = Buffer.from(entry.verifier, 'hex');
+  const actual = Buffer.from(verifierFor(entry.salt, secret), 'hex');
+  return expected.length === actual.length && expected.length > 0 && crypto.timingSafeEqual(expected, actual);
+}
+/* 回傳 'admin'|'member'|'readonly'|null。舊 v5 紀錄（單一 verifier）視為管理人，相容升級。 */
+function roleOf(record, secret) {
+  if (!record) return null;
+  if (record.roles && typeof record.roles === 'object') {
+    for (const role of ['admin', 'member', 'readonly']) {
+      if (roleSecretMatches(record.roles[role], secret)) return role;
+    }
+    return null;
+  }
+  return secretMatches(record, secret) ? 'admin' : null;
+}
+/* 驗證一組角色碼：同 roomId、三碼 secret 互不相同、admin 與主 code 一致（create 時）。 */
+function parseRoleCodes(codes, roomId, adminSecret) {
+  if (!codes || typeof codes !== 'object') return null;
+  const out = {};
+  const secrets = new Set();
+  for (const role of ['admin', 'member', 'readonly']) {
+    const parsed = parseSyncCode(codes[role]);
+    if (!parsed || parsed.roomId !== roomId || secrets.has(parsed.secret)) return null;
+    secrets.add(parsed.secret);
+    out[role] = parsed;
+  }
+  if (adminSecret && out.admin.secret !== adminSecret) return null;
+  return out;
+}
+function fail(status, error, extra) {
+  return { status, body: Object.assign({ error }, extra || {}) };
+}
+
+/* ---------- 儲存層介面：get / cas / incrExpire（mock 與 Neon 同介面） ---------- */
+/* cas(key, expectedVersion, value)：expectedVersion=null 表示「不存在才寫」；
+   整數表示「現有紀錄 version 相同才寫」。回傳是否寫入成功。 */
+function createMemoryStore(options) {
+  const opts = options || {};
+  const data = new Map();
+  const counters = new Map();
+  const nowFn = typeof opts.now === 'function' ? opts.now : Date.now;
+  return {
+    _data: data,
+    async get(key) {
+      return data.has(key) ? data.get(key) : null;
+    },
+    async cas(key, expectedVersion, value) {
+      const current = data.has(key) ? data.get(key) : null;
+      if (expectedVersion === null) {
+        if (current !== null) return false;
+      } else {
+        if (current === null) return false;
+        let parsed;
+        try { parsed = JSON.parse(current); } catch (e) { return false; }
+        if (!parsed || parsed.version !== expectedVersion) return false;
+      }
+      data.set(key, value);
+      return true;
+    },
+    async incrExpire(key, windowSec) {
+      const now = nowFn();
+      let entry = counters.get(key);
+      if (!entry || entry.expiresAt <= now) {
+        entry = { count: 0, expiresAt: now + windowSec * 1000 };
+        counters.set(key, entry);
+      }
+      entry.count += 1;
+      return entry.count;
+    },
+    dump() {
+      return Array.from(data.entries()).map(function (kv) { return kv[0] + '=' + kv[1]; }).join('\n');
+    },
+  };
+}
+
+/* Neon Postgres 儲存：兩張表，第一次查詢時自動建立（CREATE TABLE IF NOT EXISTS），
+   不需 Cc 手跑 migration。帳本一房一列：record JSONB 存完整紀錄（含三角色 verifier
+   與 state），version 欄位鏡像 record.version 供 SQL CAS；rate limit 一鍵一列。 */
+const NEON_SCHEMA_SQL = [
+  'CREATE TABLE IF NOT EXISTS family_ledger_rooms (' +
+    'room_key text PRIMARY KEY, ' +
+    'version bigint NOT NULL, ' +
+    'record jsonb NOT NULL, ' +
+    'updated_at timestamptz NOT NULL DEFAULT now())',
+  'CREATE TABLE IF NOT EXISTS family_ledger_rate_limits (' +
+    'rate_key text PRIMARY KEY, ' +
+    'window_start timestamptz NOT NULL, ' +
+    'count integer NOT NULL)',
+];
+
+function createNeonStore(env, sqlImpl) {
+  const source = env || {};
+  const connectionString = source.DATABASE_URL || source.POSTGRES_URL || '';
+  if (!connectionString && !sqlImpl) return null;
+  let sql = sqlImpl || null;
+  let schemaReady = null;
+  function getSql() {
+    if (!sql) {
+      // 延遲載入：本機測試注入 mock 時不需安裝套件；Vercel 部署依 package.json 安裝。
+      const neon = require('@neondatabase/serverless').neon;
+      sql = neon(connectionString);
+    }
+    return sql;
+  }
+  async function query(text, params) {
+    const client = getSql();
+    const rows = await client.query(text, params || []);
+    return Array.isArray(rows) ? rows : [];
+  }
+  async function ensureSchema() {
+    if (!schemaReady) {
+      schemaReady = (async function () {
+        for (const statement of NEON_SCHEMA_SQL) await query(statement, []);
+      })().catch(function (err) {
+        schemaReady = null; // 下次請求重試，不把暫時失敗永久快取
+        throw err;
+      });
+    }
+    return schemaReady;
+  }
+  return {
+    async get(key) {
+      await ensureSchema();
+      const rows = await query(
+        'SELECT record FROM family_ledger_rooms WHERE room_key = $1',
+        [key]
+      );
+      if (!rows.length || rows[0].record == null) return null;
+      return typeof rows[0].record === 'string'
+        ? rows[0].record
+        : JSON.stringify(rows[0].record);
+    },
+    async cas(key, expectedVersion, value) {
+      await ensureSchema();
+      let version = 0;
+      try { version = Number(JSON.parse(value).version) || 0; } catch (e) { return false; }
+      if (expectedVersion === null) {
+        const rows = await query(
+          'INSERT INTO family_ledger_rooms (room_key, version, record) ' +
+          'VALUES ($1, $2, $3::jsonb) ON CONFLICT (room_key) DO NOTHING RETURNING room_key',
+          [key, version, value]
+        );
+        return rows.length === 1;
+      }
+      const rows = await query(
+        'UPDATE family_ledger_rooms SET version = $2, record = $3::jsonb, updated_at = now() ' +
+        'WHERE room_key = $1 AND version = $4 RETURNING room_key',
+        [key, version, value, expectedVersion]
+      );
+      return rows.length === 1;
+    },
+    async incrExpire(key, windowSec) {
+      await ensureSchema();
+      const rows = await query(
+        'INSERT INTO family_ledger_rate_limits (rate_key, window_start, count) ' +
+        'VALUES ($1, now(), 1) ' +
+        'ON CONFLICT (rate_key) DO UPDATE SET ' +
+        'count = CASE WHEN family_ledger_rate_limits.window_start <= now() - ($2 || \' seconds\')::interval ' +
+        'THEN 1 ELSE family_ledger_rate_limits.count + 1 END, ' +
+        'window_start = CASE WHEN family_ledger_rate_limits.window_start <= now() - ($2 || \' seconds\')::interval ' +
+        'THEN now() ELSE family_ledger_rate_limits.window_start END ' +
+        'RETURNING count',
+        [key, String(windowSec)]
+      );
+      return rows.length ? Number(rows[0].count) || 0 : 0;
+    },
+  };
+}
+
+/* ---------- 輸入驗證 ---------- */
+function validateState(state) {
+  if (!state || typeof state !== 'object' || Array.isArray(state)) {
+    return '帳本格式錯誤：state 必須是物件';
+  }
+  if (!Array.isArray(state.trips)) return '帳本格式錯誤：trips 必須是陣列';
+  if (state.trips.length > MAX_TRIPS) return '帳本太大了：行程數超過上限';
+  if (state.deletedIds !== undefined && !Array.isArray(state.deletedIds)) {
+    return '帳本格式錯誤：deletedIds 必須是陣列';
+  }
+  if (Array.isArray(state.deletedIds) && state.deletedIds.length > MAX_DELETED_IDS) {
+    return '帳本太大了：刪除紀錄超過上限';
+  }
+  let records = 0;
+  for (let i = 0; i < state.trips.length; i++) {
+    const trip = state.trips[i];
+    if (!trip || typeof trip !== 'object' || Array.isArray(trip)) {
+      return '帳本格式錯誤：行程必須是物件';
+    }
+    const lists = ['members', 'deletedMembers', 'expenses', 'topups'];
+    for (let j = 0; j < lists.length; j++) {
+      const value = trip[lists[j]];
+      if (value !== undefined && !Array.isArray(value)) {
+        return '帳本格式錯誤：' + lists[j] + ' 必須是陣列';
+      }
+    }
+    if (Array.isArray(trip.members) && trip.members.length > MAX_MEMBERS_PER_TRIP) {
+      return '帳本太大了：單一行程成員數超過上限';
+    }
+    records += (Array.isArray(trip.expenses) ? trip.expenses.length : 0);
+    records += (Array.isArray(trip.topups) ? trip.topups.length : 0);
+    if (records > MAX_RECORDS) return '帳本太大了：消費與儲值總數超過上限';
+  }
+  return '';
+}
+
+/* ---------- 核心處理（可注入 store / env / ip，測試不連網） ---------- */
+async function handleLedgerRequest(input, deps) {
+  const options = deps || {};
+  const store = options.store || createNeonStore(options.env || process.env, options.sqlImpl);
+  if (!store) {
+    return fail(503, '家族同步後台尚未設定完成（儲存服務未連接），請先完成後台設定再試');
+  }
+  const rateMax = Number(options.rateLimitMax) > 0 ? Number(options.rateLimitMax) : RATE_LIMIT_MAX;
+
+  let body = input && input.body;
+  if (typeof body === 'string' || Buffer.isBuffer(body)) {
+    const byteLength = Buffer.isBuffer(body) ? body.length : Buffer.byteLength(body, 'utf8');
+    if (byteLength > MAX_BODY_BYTES) return fail(413, '傳送的帳本太大了（超過 1MB），請先匯出備份再聯絡管理者');
+    try { body = JSON.parse(Buffer.isBuffer(body) ? body.toString('utf8') : body); }
+    catch (e) { return fail(400, '請求格式錯誤：不是有效的 JSON'); }
+  } else if (body && typeof body === 'object') {
+    if (Buffer.byteLength(JSON.stringify(body), 'utf8') > MAX_BODY_BYTES) {
+      return fail(413, '傳送的帳本太大了（超過 1MB），請先匯出備份再聯絡管理者');
+    }
+  } else {
+    return fail(400, '請求格式錯誤：缺少內容');
+  }
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    return fail(400, '請求格式錯誤：內容必須是物件');
+  }
+  const action = body.action;
+  if (action !== 'create' && action !== 'pull' && action !== 'push' && action !== 'rotate') {
+    return fail(400, '請求格式錯誤：不支援的動作');
+  }
+  const parsed = parseSyncCode(body.code);
+  if (!parsed) {
+    return fail(400, '同步碼格式或檢查碼錯誤，請檢查是否打錯字（注意沒有 0、O、1、I、L）');
+  }
+  if (action === 'create' && body.codes !== undefined && !parseRoleCodes(body.codes, parsed.roomId, parsed.secret)) {
+    return fail(400, '角色碼格式錯誤：管理人／團員／唯讀碼必須是同一本帳且互不相同');
+  }
+  if (action === 'rotate' && !parseRoleCodes(body.newCodes, parsed.roomId, null)) {
+    return fail(400, '新角色碼格式錯誤：必須是同一本帳且互不相同');
+  }
+  if (action === 'create' || action === 'push') {
+    const stateError = validateState(body.state);
+    if (stateError) return fail(400, stateError);
+  }
+
+  const key = roomKey(parsed.roomId);
+  const ip = String((input && input.ip) || 'unknown');
+  const rateKey = 'ratelimit:v1:' + sha256Hex(ip + ':' + sha256Hex(parsed.roomId));
+  let rateCount;
+  try {
+    rateCount = await store.incrExpire(rateKey, RATE_LIMIT_WINDOW_SEC);
+  } catch (e) {
+    return fail(502, '儲存服務暫時無法連線，請稍後再試');
+  }
+  if (rateCount > rateMax) {
+    return fail(429, '同步太頻繁了，請等一分鐘再試');
+  }
+
+  try {
+    if (action === 'create') return await createRoom(store, key, parsed, body.state, body.codes);
+    if (action === 'pull') return await pullRoom(store, key, parsed);
+    if (action === 'rotate') return await rotateRoom(store, key, parsed, body.newCodes);
+    return await pushRoom(store, key, parsed, body.state);
+  } catch (e) {
+    return fail(502, '儲存服務暫時無法連線，請稍後再試');
+  }
+}
+
+async function readRecord(store, key) {
+  const raw = await store.get(key);
+  if (raw == null) return null;
+  try {
+    const record = JSON.parse(raw);
+    return (record && typeof record === 'object') ? record : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+async function createRoom(store, key, parsed, state, codes) {
+  const existing = await readRecord(store, key);
+  if (existing) {
+    if (!roleOf(existing, parsed.secret)) return fail(401, '同步碼錯誤，無法存取這個帳本');
+    return fail(409, '這個同步碼的帳本已經建立了，請改用「加入／立即同步」，不要重複建立');
+  }
+  const parsedCodes = codes ? parseRoleCodes(codes, parsed.roomId, parsed.secret) : null;
+  const roles = parsedCodes ? {
+    admin: makeRoleVerifier(parsedCodes.admin.secret),
+    member: makeRoleVerifier(parsedCodes.member.secret),
+    readonly: makeRoleVerifier(parsedCodes.readonly.secret),
+  } : { admin: makeRoleVerifier(parsed.secret) };
+  const cleanState = normalizeState(JSON.parse(JSON.stringify(state)));
+  const now = Date.now();
+  const record = { v: 2, roles, version: 1, state: cleanState, createdAt: now, updatedAt: now };
+  const written = await store.cas(key, null, JSON.stringify(record));
+  if (!written) {
+    const raced = await readRecord(store, key);
+    if (raced && !roleOf(raced, parsed.secret)) return fail(401, '同步碼錯誤，無法存取這個帳本');
+    return fail(409, '這個同步碼的帳本已經建立了，請改用「加入／立即同步」，不要重複建立');
+  }
+  return { status: 200, body: { ok: true, state: cleanState, version: 1, role: 'admin' } };
+}
+
+async function pullRoom(store, key, parsed) {
+  const record = await readRecord(store, key);
+  if (!record) {
+    return fail(404, '這個同步碼的帳本尚未建立（第一支手機請先按「建立新同步碼」；家人加入請確認同步碼是否正確）', { empty: true });
+  }
+  const role = roleOf(record, parsed.secret);
+  if (!role) return fail(401, '同步碼錯誤，無法存取這個帳本');
+  return { status: 200, body: { ok: true, state: record.state, version: record.version, role } };
+}
+
+async function pushRoom(store, key, parsed, incomingState) {
+  for (let attempt = 0; attempt < CAS_MAX_ATTEMPTS; attempt++) {
+    const record = await readRecord(store, key);
+    if (!record) {
+      return fail(404, '這個同步碼的帳本尚未建立（第一支手機請先按「建立新同步碼」；家人加入請確認同步碼是否正確）', { empty: true });
+    }
+    const role = roleOf(record, parsed.secret);
+    if (!role) return fail(401, '同步碼錯誤，無法存取這個帳本');
+    if (role === 'readonly') {
+      return fail(403, '唯讀權限：你只能看這本帳，不能修改或上傳。需要記帳請向管理人要團員邀請。', { role });
+    }
+    const merged = mergeLedger(record.state, incomingState);
+    const next = Object.assign({}, record, {
+      v: record.roles ? 2 : 1,
+      version: (Number(record.version) || 0) + 1,
+      state: merged,
+      createdAt: record.createdAt || Date.now(),
+      updatedAt: Date.now(),
+    });
+    const written = await store.cas(key, record.version, JSON.stringify(next));
+    if (written) {
+      return { status: 200, body: { ok: true, state: merged, version: next.version, role } };
+    }
+    /* CAS 衝突：別人剛寫入，重讀、重合併、再試 */
+  }
+  return fail(409, '剛好有人同時在同步，請再按一次「立即同步」');
+}
+
+/* 管理人換碼：舊管理人/團員/唯讀邀請立即失效，雲端帳本資料原封不動。 */
+async function rotateRoom(store, key, parsed, newCodes) {
+  const parsedCodes = parseRoleCodes(newCodes, parsed.roomId, null);
+  if (!parsedCodes) return fail(400, '新角色碼格式錯誤：必須是同一本帳且互不相同');
+  for (let attempt = 0; attempt < CAS_MAX_ATTEMPTS; attempt++) {
+    const record = await readRecord(store, key);
+    if (!record) return fail(404, '這個同步碼的帳本尚未建立', { empty: true });
+    const role = roleOf(record, parsed.secret);
+    if (!role) return fail(401, '同步碼錯誤，無法存取這個帳本');
+    if (role !== 'admin') {
+      return fail(403, '只有管理人可以換同步碼或撤銷邀請。', { role });
+    }
+    const next = {
+      v: 2,
+      roles: {
+        admin: makeRoleVerifier(parsedCodes.admin.secret),
+        member: makeRoleVerifier(parsedCodes.member.secret),
+        readonly: makeRoleVerifier(parsedCodes.readonly.secret),
+      },
+      version: (Number(record.version) || 0) + 1,
+      state: record.state,
+      createdAt: record.createdAt || Date.now(),
+      updatedAt: Date.now(),
+    };
+    const written = await store.cas(key, record.version, JSON.stringify(next));
+    if (written) return { status: 200, body: { ok: true, state: next.state, version: next.version, role: 'admin', rotated: true } };
+  }
+  return fail(409, '剛好有人同時在同步，請再試一次換碼');
+}
+
+/* ---------- Vercel handler ---------- */
+function clientIp(req) {
+  const headers = (req && req.headers) || {};
+  const forwarded = headers['x-forwarded-for'];
+  if (typeof forwarded === 'string' && forwarded.trim()) return forwarded.split(',')[0].trim();
+  if (typeof headers['x-real-ip'] === 'string' && headers['x-real-ip'].trim()) {
+    return headers['x-real-ip'].trim();
+  }
+  if (req && req.socket && req.socket.remoteAddress) return req.socket.remoteAddress;
+  return 'unknown';
+}
+
+function readRawBody(req) {
+  return new Promise(function (resolve, reject) {
+    const chunks = [];
+    let total = 0;
+    let tooLarge = false;
+    req.on('data', function (chunk) {
+      total += chunk.length;
+      if (total > MAX_BODY_BYTES) { tooLarge = true; return; }
+      chunks.push(chunk);
+    });
+    req.on('end', function () {
+      resolve({ tooLarge, raw: tooLarge ? '' : Buffer.concat(chunks).toString('utf8') });
+    });
+    req.on('error', reject);
+  });
+}
+
+async function handler(req, res) {
+  function send(status, payload) {
+    res.statusCode = status;
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-store');
+    res.end(JSON.stringify(payload));
+  }
+  if (!req || req.method !== 'POST') {
+    send(405, { error: '只接受 POST 請求' });
+    return;
+  }
+  const declared = Number(req.headers && req.headers['content-length']);
+  if (declared > MAX_BODY_BYTES) {
+    send(413, { error: '傳送的帳本太大了（超過 1MB），請先匯出備份再聯絡管理者' });
+    return;
+  }
+  let body = req.body;
+  if (body === undefined || body === null || body === '') {
+    try {
+      const read = await readRawBody(req);
+      if (read.tooLarge) {
+        send(413, { error: '傳送的帳本太大了（超過 1MB），請先匯出備份再聯絡管理者' });
+        return;
+      }
+      body = read.raw;
+    } catch (e) {
+      send(400, { error: '請求格式錯誤：讀不到內容' });
+      return;
+    }
+  }
+  const result = await handleLedgerRequest(
+    { body, ip: clientIp(req) },
+    { env: process.env }
+  );
+  send(result.status, result.body);
+}
+
+module.exports = handler;
+module.exports.default = handler;
+module.exports.config = { api: { bodyParser: false } };
+module.exports.handleLedgerRequest = handleLedgerRequest;
+module.exports.createMemoryStore = createMemoryStore;
+module.exports.createNeonStore = createNeonStore;
+module.exports.NEON_SCHEMA_SQL = NEON_SCHEMA_SQL;
+module.exports.validateState = validateState;
+module.exports.roleOf = roleOf;
+module.exports.parseRoleCodes = parseRoleCodes;
+module.exports.roomKey = roomKey;
+module.exports.MAX_BODY_BYTES = MAX_BODY_BYTES;
+module.exports.RATE_LIMIT_MAX = RATE_LIMIT_MAX;
+module.exports.CAS_MAX_ATTEMPTS = CAS_MAX_ATTEMPTS;
