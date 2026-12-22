@@ -1016,6 +1016,8 @@ async function pushAction(store, key, parsed, action, body) {
       const hash = sha256Hex(sub.endpoint);
       const clean = { endpoint: sub.endpoint, keys: { p256dh: String(sub.keys.p256dh), auth: String(sub.keys.auth) }, hash, at: Date.now() };
       const idx = subs.findIndex(function (x) { return x && x.hash === hash; });
+      const __oldSub = idx >= 0 ? subs[idx] : null;
+      if (__oldSub && __oldSub.keys && __oldSub.keys.p256dh === clean.keys.p256dh && __oldSub.keys.auth === clean.keys.auth) return { status: 200, body: { ok: true, configured: !!cfg, subscribed: true, count: subs.length, role } }; /* v9.1 同裝置同金鑰重訂閱無操作,不 bump 版本;金鑰變了照常更新 */
       if (idx >= 0) subs[idx] = clean; else { if (subs.length >= 20) return fail(429, '推播裝置已達上限，請先在舊裝置關閉推播'); subs.push(clean); } /* v8.5 不擠掉他人 */
       const next = Object.assign({}, rec, { version: (Number(rec.version) || 0) + 1, updatedAt: Date.now(), pushSubs: subs });
       fitRecordBytes(next);
@@ -1035,6 +1037,7 @@ async function pushAction(store, key, parsed, action, body) {
       const __beforeSubs = Array.isArray(rec.pushSubs) ? rec.pushSubs : [];
       const subs = __beforeSubs.filter(function(x){return x&&x.hash!==hash;});
       const __removed = subs.length !== __beforeSubs.length; /* v8.8 後台原本有無訂閱誠實回報 */
+      if (!__removed) return { status: 200, body: { ok: true, unsubscribed: true, removed: false, count: subs.length, role } }; /* v9.1 無此訂閱的退訂是無操作,不 bump 版本害全團重拉帳本 */
       const next = Object.assign({}, rec, { version: (Number(rec.version)||0)+1, updatedAt: Date.now(), pushSubs: subs });
       fitRecordBytes(next);
       if (await store.cas(key, rec.version, JSON.stringify(next))) return { status: 200, body: { ok: true, unsubscribed: true, removed: __removed, count: subs.length, role } }; /* v8.8 */
@@ -1078,6 +1081,13 @@ async function pushAction(store, key, parsed, action, body) {
     try { const cur = await loadRoom(store, key, parsed.secret);
       if (!cur.error) { const rec=cur.record; const next=Object.assign({},rec,{version:(Number(rec.version)||0)+1,updatedAt:Date.now(),pushSubs:(rec.pushSubs||[]).filter(function(x){return dead.indexOf(x.hash)===-1;})});
         fitRecordBytes(next); await store.cas(key, rec.version, JSON.stringify(next)); }
+    } catch(e){}
+  }
+  if (sent === 0 && results.length > 0) { /* v9.1 全數送失敗不耗每日配額與冷卻,前端待辦可補推;只退自己 claim 的那一格 */
+    try { const cur = await loadRoom(store, key, parsed.secret);
+      if (!cur.error) { const rec = cur.record; const q = rec.pushQuota;
+        if (q && q.day === today && q.lastAt === nowMs && q.count > 0) { const next = Object.assign({}, rec, { version: (Number(rec.version)||0)+1, updatedAt: Date.now(), pushQuota: { day: today, count: q.count-1, lastAt: 0 } });
+          fitRecordBytes(next); await store.cas(key, rec.version, JSON.stringify(next)); } }
     } catch(e){}
   }
   return { status: 200, body: { ok: true, configured: true, sent, failed: results.length - sent } }; /* v9.0 推播成敗誠實回報 */
