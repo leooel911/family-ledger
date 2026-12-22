@@ -27,6 +27,42 @@ const MAX_SETTLEMENT_MARKS = 20000;
 const CREATE_RATE_LIMIT_MAX = 5; /* v6.9 免費額度保護 */ // v6.3 每分鐘每 IP 建立房間上限，防換 roomId 灌爆免費額度
 const RATE_LIMIT_WINDOW_SEC = 60;
 const CAS_MAX_ATTEMPTS = 3;
+const MEMBER_PUSH_MAX_NEW_RECORDS = 100; /* v7.1 團員單次新增配額，管理人不受限 */
+const MEMBER_PUSH_MAX_GROWTH_BYTES = 256 * 1024;
+const SNAPSHOT_KEEP_RECENT = 3;
+const SNAPSHOT_PROTECT_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
+/* v7.1 快照時間制保留：最近 3 代＋7 天內最早一代不被分批破壞擠掉。
+   舊格式條目可能缺 at：首次整理時補上現在時間（相容舊格式，保護期自整理起算）。 */
+function normalizePrevEntry(entry, now) {
+  if (!entry || typeof entry !== 'object' || !entry.state) return null;
+  const at = Number(entry.at) > 0 ? Number(entry.at) : now;
+  return Object.assign({}, entry, { at });
+}
+function retainPrevList(entries, now) {
+  const ts = Number(now) > 0 ? Number(now) : Date.now();
+  const list = (Array.isArray(entries) ? entries : []).map(function (e) { return normalizePrevEntry(e, ts); }).filter(Boolean);
+  const kept = list.slice(0, SNAPSHOT_KEEP_RECENT);
+  let earliest = null;
+  list.forEach(function (e) {
+    if (ts - e.at <= SNAPSHOT_PROTECT_WINDOW_MS && (!earliest || e.at < earliest.at)) earliest = e;
+  });
+  if (earliest && kept.indexOf(earliest) === -1) kept.push(earliest);
+  return kept;
+}
+function collectStateIds(state) {
+  const ids = new Map();
+  const add = function (id, kind) { if (typeof id === 'string' && id && !ids.has(id)) ids.set(id, kind); };
+  ((state && state.trips) || []).forEach(function (t) {
+    add(t.id, 'trip');
+    (t.members || []).concat(t.deletedMembers || []).forEach(function (m) { add(m.id, 'member'); });
+    (t.expenses || []).forEach(function (r) { add(r.id, 'expense'); });
+    (t.topups || []).forEach(function (r) { add(r.id, 'topup'); });
+    (t.settlementPaid || []).forEach(function (r) { add(r.id, 'settlementPaid'); });
+  });
+  ((state && state.customCurrencies) || []).forEach(function (c) { if (c && c.code) add('currency:' + String(c.code).toUpperCase(), 'customCurrency'); });
+  ((state && state.favoriteDestinations) || []).forEach(function (d) { if (d) add(d.id, 'favoriteDestination'); });
+  return ids;
+}
 
 function sha256Hex(text) {
   return crypto.createHash('sha256').update(String(text), 'utf8').digest('hex');
@@ -120,6 +156,10 @@ function createMemoryStore(options) {
     },
     async incrExpire(key, windowSec) {
       const now = nowFn();
+      /* v7.1 限流表定期清理：累積過多時掃掉已過期列，不無限成長 */
+      if (counters.size > 1000) {
+        counters.forEach(function (v, k) { if (v.expiresAt <= now) counters.delete(k); });
+      }
       let entry = counters.get(key);
       if (!entry || entry.expiresAt <= now) {
         entry = { count: 0, expiresAt: now + windowSec * 1000 };
@@ -128,6 +168,7 @@ function createMemoryStore(options) {
       entry.count += 1;
       return entry.count;
     },
+    _counters: counters,
     dump() {
       return Array.from(data.entries()).map(function (kv) { return kv[0] + '=' + kv[1]; }).join('\n');
     },
@@ -155,6 +196,7 @@ function createNeonStore(env, sqlImpl) {
   if (!connectionString && !sqlImpl) return null;
   let sql = sqlImpl || null;
   let schemaReady = null;
+  let rateLimitCalls = 0; /* v7.1 */
   function getSql() {
     if (!sql) {
       // 延遲載入：本機測試注入 mock 時不需安裝套件；Vercel 部署依 package.json 安裝。
@@ -212,6 +254,11 @@ function createNeonStore(env, sqlImpl) {
     },
     async incrExpire(key, windowSec) {
       await ensureSchema();
+      /* v7.1 限流表定期清理舊列（每 100 次清一天前），失敗不擋同步 */
+      rateLimitCalls += 1;
+      if (rateLimitCalls % 100 === 0) {
+        try { await query("DELETE FROM family_ledger_rate_limits WHERE window_start < now() - interval '1 day'", []); } catch (e) {}
+      }
       const rows = await query(
         'INSERT INTO family_ledger_rate_limits (rate_key, window_start, count) ' +
         'VALUES ($1, now(), 1) ' +
@@ -571,7 +618,7 @@ async function pullRoom(store, key, parsed, sinceVersion) {
     return { status: 200, body: { ok: true, unchanged: true, version: record.version, role } };
   }
   const body = { ok: true, state: record.state, version: record.version, role };
-  if (role === 'admin' && record.prev && record.prev.state) { body.hasPrev = true; body.prevAt = record.prev.at || null; }
+  if (role === 'admin' && record.prev && record.prev.state) { body.hasPrev = true; body.prevAt = record.prev.at || null; body.prevCount = retainPrevList(Array.isArray(record.prevList) ? record.prevList : [record.prev]).length; }
   return { status: 200, body };
 }
 
@@ -593,19 +640,31 @@ async function restoreRoom(store, key, parsed) {
     if (!record.prev || !record.prev.state) return fail(409, '目前沒有可回復的上一版雲端備份');
     const restored = normalizeState(JSON.parse(JSON.stringify(record.prev.state)));
     if (validateState(restored)) return fail(409, '上一版雲端備份格式異常，無法回復，請匯出目前帳本後聯絡管理者'); /* v6.9 */
-    const __now = Date.now(), __restoredIds = new Set();
+    const __now = Date.now();
+    /* v7.1 回復權威化：所有集合時間提升；快照後才新增的 id 補墓碑，舊裝置推回不復活 */
+    const __restoredIds = collectStateIds(restored);
     (restored.trips || []).forEach(function (t) {
-      t.updatedAt = __now; __restoredIds.add(t.id);
+      t.updatedAt = __now;
       ['members','deletedMembers','expenses','topups','settlementPaid'].forEach(function (k) {
-        (t[k] || []).forEach(function (r) { r.updatedAt = __now; __restoredIds.add(r.id); });
+        (t[k] || []).forEach(function (r) { r.updatedAt = __now; });
       });
     });
-    restored.deletedIds = (restored.deletedIds || []).filter(function (d) { return !__restoredIds.has(d.id); }); /* v6.9 舊裝置墓碑不推翻回復 */
+    (restored.customCurrencies || []).forEach(function (c) { c.updatedAt = __now; });
+    (restored.favoriteDestinations || []).forEach(function (d) { d.updatedAt = __now; });
+    const __currentIds = collectStateIds(record.state);
+    const __extraTomb = [];
+    __currentIds.forEach(function (kind, id) {
+      if (!__restoredIds.has(id)) __extraTomb.push({ id, kind, updatedAt: __now });
+    });
+    restored.deletedIds = (restored.deletedIds || [])
+      .filter(function (d) { return !__restoredIds.has(d.id); }) /* v6.9 舊裝置墓碑不推翻回復 */
+      .map(function (d) { return Object.assign({}, d, { updatedAt: __now }); })
+      .concat(__extraTomb);
     restored.updatedAt = __now;
     const __swap = { state: record.state, at: __now, reason: 'restore-swap' };
-    /* v7.0 回復逐代往回走：取最舊順序下一代，換下的目前版排到最後，三代都到得了 */
+    /* v7.0 回復逐代往回走；v7.1 保留改時間制（最近3代＋7天內最早一代） */
     const __rest = Array.isArray(record.prevList) ? record.prevList.slice(1) : [];
-    const __prevList = __rest.concat([__swap]).slice(0, 3);
+    const __prevList = retainPrevList(__rest.concat([__swap]), __now);
     const next = Object.assign({}, record, {
       version: (Number(record.version) || 0) + 1,
       state: restored,
@@ -638,6 +697,16 @@ async function pushRoom(store, key, parsed, incomingState) {
     const __stripUpd = function (st) { const c = JSON.parse(JSON.stringify(st)); delete c.updatedAt; return JSON.stringify(c); }; /* v7.0 只跳 updatedAt 不算變更 */
     if (__stripUpd(merged) === __stripUpd(normalizeState(JSON.parse(JSON.stringify(record.state))))) {
       return { status: 200, body: { ok: true, unchanged: true, state: record.state, version: record.version, role } }; /* v6.9 無變更不寫入不遞增版本 */
+    }
+    /* v7.1 團員新增配額：單次新增筆數/成長位元組上限，防灌爆；管理人不受限 */
+    if (role === 'member') {
+      const __beforeAllIds = collectStateIds(record.state);
+      let __newCount = 0;
+      collectStateIds(merged).forEach(function (kind, id) { if (!__beforeAllIds.has(id)) __newCount++; });
+      const __growth = Buffer.byteLength(JSON.stringify(merged), 'utf8') - Buffer.byteLength(JSON.stringify(record.state), 'utf8');
+      if (__newCount > MEMBER_PUSH_MAX_NEW_RECORDS || __growth > MEMBER_PUSH_MAX_GROWTH_BYTES) {
+        return fail(403, '這次新增的紀錄太多了（一次最多新增 ' + MEMBER_PUSH_MAX_NEW_RECORDS + ' 筆）。請分批同步：先同步一部分，再繼續記；大量匯入請請管理人操作。', { role });
+      }
     }
     const beforeCount = countRecords(record.state);
     const afterCount = countRecords(merged);
@@ -701,14 +770,14 @@ async function pushRoom(store, key, parsed, incomingState) {
     if (destructive) {
       /* v6.9 快照多代保留 3 代，連續破壞不覆寫原版；大帳本也存，不靜默跳過 */
       const snap = { state: record.state, at: Date.now(), reason: memberEditedExisting ? 'before-edit' : 'before-delete' };
-      const prevList = [snap].concat(Array.isArray(record.prevList) ? record.prevList : (record.prev ? [record.prev] : [])).slice(0, 3);
+      const prevList = retainPrevList([snap].concat(Array.isArray(record.prevList) ? record.prevList : (record.prev ? [record.prev] : [])), snap.at); /* v7.1 時間制保留 */
       next.prevList = prevList;
       next.prev = prevList[0];
     }
     const written = await store.cas(key, record.version, JSON.stringify(next));
     if (written) {
       const body = { ok: true, state: merged, version: next.version, role };
-      if (role === 'admin' && next.prev && next.prev.state) { body.hasPrev = true; body.prevAt = next.prev.at; }
+      if (role === 'admin' && next.prev && next.prev.state) { body.hasPrev = true; body.prevAt = next.prev.at; body.prevCount = (next.prevList || []).length; }
       return { status: 200, body };
     }
     /* CAS 衝突：別人剛寫入，重讀、重合併、再試 */
@@ -839,3 +908,7 @@ module.exports.RATE_LIMIT_MAX = RATE_LIMIT_MAX;
 module.exports.CREATE_RATE_LIMIT_MAX = CREATE_RATE_LIMIT_MAX;
 module.exports.clampFutureTimestamps = clampFutureTimestamps;
 module.exports.CAS_MAX_ATTEMPTS = CAS_MAX_ATTEMPTS;
+module.exports.retainPrevList = retainPrevList;
+module.exports.collectStateIds = collectStateIds;
+module.exports.MEMBER_PUSH_MAX_NEW_RECORDS = MEMBER_PUSH_MAX_NEW_RECORDS;
+module.exports.MEMBER_PUSH_MAX_GROWTH_BYTES = MEMBER_PUSH_MAX_GROWTH_BYTES;
