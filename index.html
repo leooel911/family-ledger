@@ -695,7 +695,7 @@ header.app-head .btn-ghost{color:#FBF4E8;background:rgba(255,255,255,.14);border
   <!-- ============ 設定 ============ -->
   <section class="tab-panel" id="tab-settings">
     <p class="settings-lead">常用設定在這裡，進階功能收在最下方。</p>
-    <p class="sub" id="appVersionNote" style="text-align:right;margin:0 4px 8px;">旅遊分帳 v7.8</p>
+    <p class="sub" id="appVersionNote" style="text-align:right;margin:0 4px 8px;">旅遊分帳 v7.9</p>
     <div class="card">
       <h2>行程</h2>
       <p class="sub" id="tripModeHint">目前行程，改好按「儲存行程」。</p>
@@ -925,7 +925,7 @@ header.app-head .btn-ghost{color:#FBF4E8;background:rgba(255,255,255,.14);border
 </details>
   </section>
   <footer class="app-footer">
-    <a href="https://kavida-studio.vercel.app/" target="_blank" rel="noopener noreferrer">旅遊分帳 · Developed by KAVIDA</a> <span>v7.8</span>
+    <a href="https://kavida-studio.vercel.app/" target="_blank" rel="noopener noreferrer">旅遊分帳 · Developed by KAVIDA</a> <span>v7.9</span>
   </footer>
 </div>
 
@@ -2880,7 +2880,7 @@ function renderExpenseList() {
     return;
   }
   var groups = groupExpensesByDate(list, sort);
-  var expanded = __expExpandedDates || defaultExpandedDates(groups, filtering);
+  var expanded = filtering ? defaultExpandedDates(groups, true) : (__expExpandedDates || defaultExpandedDates(groups, false)); /* v7.9 篩選強制展開所有日期組，不被先前手動收合藏住結果；不覆寫使用者收合紀錄，清除篩選恢復 */
   var win = expenseListWindow(groups, expanded, __expVisibleLimit);
   var html = '';
   var cappedTotal = 0, expandedTotal = 0;
@@ -4423,6 +4423,13 @@ function restoreFormInputs(snap) {
 function clearFormDirty() { document.querySelectorAll('[data-dirty]').forEach(function (el) { delete el.dataset.dirty; }); } /* v6.7 儲存/切行程後清 dirty，遠端修改不被舊欄位蓋回 */
 var __syncGeneration = 0; /* v6.5 換碼切帳清除後舊請求回應作廢 */
 function bumpSyncGeneration() { __syncGeneration++; }
+function rememberPrevInfo(r) { /* v7.9 快照指紋：記住管理人看到的那一代，回復時核對不換錯代 */
+  if (!r || r.hasPrev === undefined) return;
+  var __m = loadSyncMeta(); __m.hasPrev = !!r.hasPrev;
+  __m.prevAt = r.hasPrev ? (r.prevAt || null) : null;
+  __m.prevFingerprint = r.hasPrev ? (r.prevFingerprint || '') : '';
+  saveSyncMeta(__m);
+}
 function applyRemoteState(remoteState, version, role, opts) { /* v6.8 opts.forceReplace：回復上一版權威取代，不被本機墓碑合併抵銷 */
   var __hadLocalRecords = !localLedgerIsFresh(state);
   var __newRecs = __hadLocalRecords ? newRemoteRecords(state, remoteState) : [];
@@ -4557,7 +4564,7 @@ async function pullFromCloud() {
         saveSyncMeta(m1);
         return { status: 'unchanged', version: r.version };
       }
-      if (r.hasPrev !== undefined) { var __mp = loadSyncMeta(); __mp.hasPrev = !!r.hasPrev; saveSyncMeta(__mp); }
+      rememberPrevInfo(r); /* v7.9 */
       applyRemoteState(r.state, r.version, r.role);
       return { status: 'ok', version: r.version };
     } catch (err) {
@@ -4629,6 +4636,7 @@ async function backendPush(cfg) {
         baseVersion: meta.backendVersion
       });
       if (__gen2 !== __syncGeneration || loadSyncConfig().backend.code !== __code2) return; /* v6.5 舊房間回應不寫回 */
+      rememberPrevInfo(r); /* v7.9 推播後快照可能更新，指紋跟著更新 */
       var __pushedSaved = applyRemoteState(r.state, r.version, r.role); /* 以伺服器回傳的合併結果為準，再合併本機 */
       if (!__pushedSaved) return; /* v7.2b 落盤失敗：保留 pendingSync 與舊 version，applyRemoteState 已警示 */
       var done = loadSyncMeta();
@@ -5091,8 +5099,11 @@ function bindSyncEvents() {
         var __pendR = loadPendingIntent('restore'); /* v7.5 同意圖重試同鍵 */
         var __idemR = __pendR ? __pendR.key : newIdempotencyKey();
         var __expV = __pendR ? __pendR.expectedVersion : (loadSyncMeta().version || '');
-        savePendingIntent({ action: 'restore', key: __idemR, expectedVersion: __expV, createdAt: __pendR ? __pendR.createdAt : Date.now() });
-        var rr = await backendLedgerRequest('restore', cfgR, { idempotencyKey: __idemR, expectedVersion: __expV }); /* v7.5 */
+        var __prevAtR = __pendR ? (__pendR.prevAt || null) : (loadSyncMeta().prevAt || null); /* v7.9 快照指紋核對 */
+        var __prevFpR = __pendR ? (__pendR.prevFingerprint || '') : (loadSyncMeta().prevFingerprint || '');
+        savePendingIntent({ action: 'restore', key: __idemR, expectedVersion: __expV, prevAt: __prevAtR, prevFingerprint: __prevFpR, createdAt: __pendR ? __pendR.createdAt : Date.now() });
+        var rr = await backendLedgerRequest('restore', cfgR, { idempotencyKey: __idemR, expectedVersion: __expV, prevAt: __prevAtR, prevFingerprint: __prevFpR }); /* v7.5/v7.9 */
+        rememberPrevInfo(rr); /* v7.9 回復後下一代指紋更新 */
         clearPendingIntent('restore');
         applyRemoteState(rr.state, rr.version, rr.role, { forceReplace: true }); /* v6.8 */
         setSyncStatus('已回復上一代雲端快照', 'ok');
@@ -6317,6 +6328,7 @@ function bindEvents() {
           localStorage.removeItem('family-ledger-line-config');
           localStorage.removeItem(BACKUP_META_KEY);
           localStorage.removeItem(STORAGE_KEY + '-pending-rotate');
+          localStorage.removeItem(STORAGE_KEY + '-pending-intent'); /* v7.9 清除本機連待辦意圖一起清，多分頁不復活 */
           Object.keys(localStorage).forEach(function (k) { if (k.indexOf('ledger-self-') === 0) localStorage.removeItem(k); }); /* v7.1 一併清本人設定 */
           try { sessionStorage.removeItem('ledger-pending-invite'); } catch (e2) {}
           ['backendCode','ghToken','inviteLinkOutput','liffIdInput'].forEach(function (id) { var el = document.getElementById(id); if (el) el.value = ''; }); /* v7.1 表單碼欄位清空 */
@@ -6715,9 +6727,29 @@ initLine();
 /* v6.7 多分頁同步：另一分頁改了本機帳本，這裡跟著更新，不互相覆蓋 */
 window.addEventListener('storage', function (e) {
   try {
+    /* v7.9 多分頁清除同步：另一分頁清除本機/同步碼，這裡立刻跟著停同步回空白，不用舊記憶體狀態復活上傳 */
+    if (e.key === null) { /* localStorage.clear() */
+      bumpSyncGeneration(); state = emptyState(); renderAll();
+      if (typeof renderSyncUI === 'function') renderSyncUI();
+      showToast('另一分頁已清除本機資料，這裡同步回到空白（雲端帳本不受影響）');
+      return;
+    }
+    if (e.key === SYNC_CONFIG_KEY || e.key === SYNC_META_KEY) {
+      bumpSyncGeneration(); /* 舊同步請求回應作廢 */
+      if (typeof renderSyncUI === 'function') renderSyncUI();
+      if (!e.newValue) showToast('另一分頁已清除同步設定，這裡同步已停止（雲端帳本不受影響）');
+      return;
+    }
+    if (e.key === STORAGE_KEY && !e.newValue) {
+      bumpSyncGeneration(); state = emptyState(); renderAll();
+      if (typeof renderSyncUI === 'function') renderSyncUI();
+      showToast('另一分頁已清除本機資料，這裡同步回到空白（雲端帳本不受影響）');
+      return;
+    }
     if (e.key === STORAGE_KEY && e.newValue && e.newValue !== JSON.stringify(state)) {
       state = normalizeState(JSON.parse(e.newValue));
       renderAll();
+      if (typeof renderSyncUI === 'function') renderSyncUI();
     }
   } catch (err) {}
 });
