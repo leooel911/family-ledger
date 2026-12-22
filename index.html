@@ -283,6 +283,10 @@ select:focus,input:focus,textarea:focus{box-shadow:0 0 0 3px rgba(199,154,91,.25
     <button type="button" class="btn btn-ghost" id="onboardSampleBtn">用範例試試（範例可刪除）</button>
     <p class="sub" style="margin-top:10px;">收到團員邀請連結的人不用建立，點邀請連結加入就會直接看到雲端帳本。</p>
     <p class="sub" id="legacyCleanNote" style="display:none;margin-top:10px;"></p>
+    <div id="legacySyncPrompt" style="display:none;margin-top:12px;">
+      <p class="sub">這支手機還留著舊版內建的迪士尼預設行程（0 筆消費、0 筆儲值）。同步開啟中，不會默默刪除雲端；按下面只清這支手機的預設並移除本機同步碼，雲端帳本不受影響，之後可用邀請連結重新加入。</p>
+      <button type="button" class="btn btn-primary" id="clearLegacyPresetBtn">一鍵清除舊預設，空白開始</button>
+    </div>
   </section>
 
   <nav class="tabs" aria-label="功能分頁">
@@ -467,6 +471,7 @@ select:focus,input:focus,textarea:focus{box-shadow:0 0 0 3px rgba(199,154,91,.25
 
   <!-- ============ 設定 ============ -->
   <section class="tab-panel" id="tab-settings">
+    <p class="sub" id="appVersionNote" style="text-align:right;margin:0 4px 8px;">旅遊分帳 v5.3.3</p>
     <div class="card">
       <h2>行程管理</h2>
       <p class="sub">可以開多個行程（例如不同次出遊），上方選單切換。</p>
@@ -1017,49 +1022,29 @@ function emptyState() {
     customCurrencies: [], favoriteDestinations: [] };
 }
 function defaultState() { return emptyState(); }
-/* v5.3.2：清除「未動過的舊版內建預設」。
-   舊版點開就塞預設行程與名單，存在已開啟過的手機本機；新版程式碼已無預設，
-   但本機舊資料還在，看起來仍有預設名單。判斷保守，指紋全中才清：
-   預設行程名＋預設成員組合＋預設預算（或零預算）＋無消費無儲值無刪除成員
-   ＋日期未填（或起訖同日）＋主題未改＋匯率非手動。
-   有任何消費/儲值/改名/改日期/改成員/改預算，一律保留，過去有效紀錄不刪。
+/* v5.3.3：清除舊版內建預設（放寬判斷，修 v5.3.2 指紋過嚴漏清）。
+   截圖證實：舊版自動配色已把 theme（粉色櫻花）寫入預設行程，
+   v5.3.2 因 t.theme 有值就不清；預算分類/目的地斜線空格/日期任一不同也漏清。
+   核心判斷改為：預設成員組合完全相同＋無消費無儲值無刪除成員
+   ＋行程名/目的地含迪士尼或為預設名 → 舊內建預設，不論 theme、預算、匯率模式、日期。
+   成員被改名/增刪、或有任何消費/儲值，才視為使用者真實編輯，一律保留。
    成員指紋用跳脫碼寫，避免把舊名單當內建資料出貨。 */
 var LEGACY_PRESET_MEMBERS = ['\u61b2\u54e5', '\u8431', '\u5c0f\u5be6'];
 var legacyPresetCleanedCount = 0;
+var legacyPresetSyncPending = false;
 function isUntouchedLegacyPresetTrip(t) {
   if (!t || typeof t !== 'object') return false;
   if ((t.expenses || []).length || (t.topups || []).length || (t.deletedMembers || []).length) return false;
   var names = (t.members || []).map(function (m) { return m && m.name; });
   if (names.length !== LEGACY_PRESET_MEMBERS.length) return false;
   for (var i = 0; i < names.length; i++) if (names[i] !== LEGACY_PRESET_MEMBERS[i]) return false;
-  if (t.theme) return false;
-  if (t.fx && t.fx.mode === 'manual') return false;
-  var budget = t.budget || { total: 0, byCategory: {} };
-  var cats = budget.byCategory || {};
-  var catKeys = Object.keys(cats);
-  var isTokyoBudget = Number(budget.total) === 155000 && catKeys.length === 5 &&
-    Number(cats['\u4ea4\u901a']) === 15000 && Number(cats['\u4f4f\u5bbf']) === 60000 &&
-    Number(cats['\u8cfc\u7269']) === 20000 && Number(cats['\u9580\u7968']) === 30000 &&
-    Number(cats['\u9910\u98f2']) === 30000;
-  var isZeroBudget = Number(budget.total) === 0 && catKeys.every(function (k) { return Number(cats[k]) === 0; });
   var name = (t.name || '').trim(), dest = (t.destination || '').trim();
-  var noDates = !t.startDate && !t.endDate;
-  var sameDay = t.startDate && t.startDate === t.endDate;
-  if (isTokyoBudget) {
-    return noDates && (name === '\u6771\u4eac\u8fea\u58eb\u5c3c' || name === '\u6211\u7684\u65c5\u7a0b') &&
-      (dest === '' || dest === '\u6771\u4eac\u8fea\u58eb\u5c3c\u6a02\u5712 / \u8fea\u58eb\u5c3c\u6d77\u6d0b' || dest === '\u6771\u4eac\u8fea\u58eb\u5c3c');
-  }
-  if (isZeroBudget) {
-    return dest === '' && (noDates || sameDay) &&
-      (name === '\u5bb6\u65cf\u65c5\u904a\u884c' || name === '\u6211\u7684\u65c5\u7a0b');
-  }
+  var presetNames = ['\u6771\u4eac\u8fea\u58eb\u5c3c', '\u6211\u7684\u65c5\u7a0b', '\u5bb6\u65cf\u65c5\u904a\u884c'];
+  if (presetNames.indexOf(name) !== -1) return true;
+  if (name.indexOf('\u8fea\u58eb\u5c3c') !== -1 || dest.indexOf('\u8fea\u58eb\u5c3c') !== -1) return true;
   return false;
 }
-function cleanupLegacyPresetTrips(s) {
-  if (!s || !Array.isArray(s.trips) || !s.trips.length) return 0;
-  /* 同步開啟時不自動清：雲端同一趟可能已被團員編輯，自動刪除會誤刪有效紀錄。
-     邀請加入既有帳本時本機預設會被雲端取代；要空白重來用設定裡的本機清除。 */
-  try { if (typeof syncIsEnabled === 'function' && syncIsEnabled()) return 0; } catch (e) {}
+function removeLegacyPresetTrips(s) {
   var before = s.trips.length;
   s.trips = s.trips.filter(function (t) { return !isUntouchedLegacyPresetTrip(t); });
   var removed = before - s.trips.length;
@@ -1068,12 +1053,31 @@ function cleanupLegacyPresetTrips(s) {
     s.activeTripId = s.trips.length ? s.trips[0].id : null;
   }
   delete s.tokyoDisneyAddedV2;
-  /* 只剩預設時，舊版自動塞的常用目的地一併清掉，回到真正空白 */
   if (!s.trips.length && Array.isArray(s.favoriteDestinations)) {
     var favNames = s.favoriteDestinations.map(function (d) { return d && d.name; }).sort().join(',');
     if (favNames === ['\u6771\u4eac\u8fea\u58eb\u5c3c', '\u6e05\u9081'].sort().join(',')) s.favoriteDestinations = [];
   }
   return removed;
+}
+/* 同步開啟時使用者按一鍵清除：只清本機預設，不寫墓碑、不刪雲端。 */
+function clearLegacyPresetLocalOnly(s) {
+  if (!s || !Array.isArray(s.trips)) return 0;
+  var removed = removeLegacyPresetTrips(s);
+  if (removed) legacyPresetSyncPending = false;
+  return removed;
+}
+function cleanupLegacyPresetTrips(s) {
+  legacyPresetSyncPending = false;
+  if (!s || !Array.isArray(s.trips) || !s.trips.length) return 0;
+  var syncOn = false;
+  try { syncOn = typeof syncIsEnabled === 'function' && syncIsEnabled(); } catch (e) {}
+  if (syncOn) {
+    /* 同步開啟且本機只有這一趟無紀錄預設：不默默刪雲端，
+       標記待確認，畫面優先顯示空白引導＋一鍵清除提示。 */
+    if (s.trips.length === 1 && isUntouchedLegacyPresetTrip(s.trips[0])) legacyPresetSyncPending = true;
+    return 0;
+  }
+  return removeLegacyPresetTrips(s);
 }
 function load() {
   try {
@@ -1349,12 +1353,14 @@ function filteredExpenses(trip) {
 }
 
 function renderOnboarding() {
-  var empty = !state.trips.length;
+  var empty = !state.trips.length || legacyPresetSyncPending;
   var card = $('onboardingCard');
   if (card) card.style.display = empty ? 'block' : 'none';
   document.querySelectorAll('.tabs, .tab-panel').forEach(function (el) { el.style.display = empty ? 'none' : ''; });
   var tripRow = document.querySelector('.trip-row');
   if (tripRow) tripRow.style.display = empty ? 'none' : '';
+  var prompt = $('legacySyncPrompt');
+  if (prompt) prompt.style.display = legacyPresetSyncPending ? 'block' : 'none';
   if (!empty) return;
   ['onboardLocalCurrency', 'onboardHomeCurrency'].forEach(function (id) {
     var sel = $(id); if (!sel) return;
@@ -1381,6 +1387,10 @@ function createFirstTrip() {
     if (names[i] === '公款' || names[i] === '公款錢包') { showToast('「' + names[i] + '」會跟公款錢包混淆，請換一個名字'); return; }
     if (seen[names[i]]) { showToast('成員「' + names[i] + '」重複了'); return; }
     seen[names[i]] = true;
+  }
+  if (legacyPresetSyncPending) {
+    clearLegacyPresetLocalOnly(state);
+    try { localStorage.removeItem(SYNC_CONFIG_KEY); localStorage.removeItem(SYNC_META_KEY); } catch (e) {}
   }
   var from = $('onboardLocalCurrency').value || 'TWD';
   var to = $('onboardHomeCurrency').value || 'TWD';
@@ -3930,6 +3940,16 @@ function bindEvents() {
       });
     });
   });
+  var __legacyBtn = $('clearLegacyPresetBtn');
+  if (__legacyBtn) __legacyBtn.addEventListener('click', function () {
+    showConfirm('清除舊預設，空白開始？', '只清除這支手機的舊版迪士尼預設行程（0 筆消費、0 筆儲值），並移除本機同步碼。雲端帳本不受影響，不會同步刪除團員資料；之後可用邀請連結重新加入。', '一鍵清除舊預設', function () {
+      var removed = clearLegacyPresetLocalOnly(state);
+      try { localStorage.removeItem(SYNC_CONFIG_KEY); localStorage.removeItem(SYNC_META_KEY); } catch (e) {}
+      save(); renderAll();
+      if (typeof renderSyncUI === 'function') renderSyncUI();
+      showToast(removed ? '已清除舊預設，回到空白開始（雲端帳本不受影響）' : '沒有找到舊預設行程');
+    });
+  });
   $('loadSampleBtn').addEventListener('click', loadSampleData);
   $('createFirstTripBtn').addEventListener('click', createFirstTrip);
   $('onboardSampleBtn').addEventListener('click', loadSampleData);
@@ -3973,8 +3993,9 @@ if (legacyPresetCleanedCount) {
   }
   showToast('已清除舊版範例預設，回到空白開始');
 }
+if (legacyPresetSyncPending) showToast('偵測到舊版迪士尼預設，請按一鍵清除回到空白開始');
 fetchFxRate(activeTrip()); /* 打開 App 就自動抓最新匯率；抓不到保留上次匯率並提示 */
-if (!handleInviteLink()) initSyncOnOpen(); /* 邀請連結：確認加入後才同步，避免未確認就拉雲端 */
+if (!legacyPresetSyncPending && !handleInviteLink()) initSyncOnOpen(); /* 邀請連結確認後才同步；舊預設待清除時先不拉雲端，避免預設被拉回 */
 </script>
 <script id="line">
 'use strict';
