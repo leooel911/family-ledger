@@ -1001,7 +1001,7 @@ async function pushAction(store, key, parsed, action, body) {
   if (action === 'pushConfig') {
     return { status: 200, body: { ok: true, configured: !!cfg, publicKey: cfg ? cfg.publicKey : null, role } };
   }
-  if (role === 'readonly') return fail(403, '唯讀權限不能設定推播', { role });
+  if (role === 'readonly' && action !== 'pushUnsubscribe') return fail(403, '唯讀權限不能設定推播', { role }); /* v9.0 唯讀可退訂自己裝置(降權後不卡死),訂閱/推播仍擋 */
   if (action === 'pushSubscribe') {
     if (!cfg) return { status: 200, body: { ok: true, configured: false, subscribed: false, note: '推播後台尚未設定，未存訂閱', role } }; /* v8.5 */
     const sub = body && body.subscription;
@@ -1080,7 +1080,7 @@ async function pushAction(store, key, parsed, action, body) {
         fitRecordBytes(next); await store.cas(key, rec.version, JSON.stringify(next)); }
     } catch(e){}
   }
-  return { status: 200, body: { ok: true, configured: true, sent } };
+  return { status: 200, body: { ok: true, configured: true, sent, failed: results.length - sent } }; /* v9.0 推播成敗誠實回報 */
 }
 
 async function pullRoom(store, key, parsed, sinceVersion) {
