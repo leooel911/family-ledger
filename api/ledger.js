@@ -27,6 +27,15 @@ const MAX_SETTLEMENT_MARKS = 20000;
 const CREATE_RATE_LIMIT_MAX = 5; /* v6.9 免費額度保護 */ // v6.3 每分鐘每 IP 建立房間上限，防換 roomId 灌爆免費額度
 const GLOBAL_CREATE_RATE_LIMIT_MAX = 30; /* v7.2b 全域每分鐘建房上限：分散 IP 也不能灌爆免費額度 */
 const GLOBAL_CREATE_DAILY_LIMIT_MAX = 1000; /* v7.2b 全域每日建房上限（固定窗） */
+/* v8.1 建房總量預算：只算「間數」擋不住每間塞滿 3.8MB（1000 間/日 × 3.8MB 遠超
+   Neon 免費 1GB 儲存）。改同時算位元組：全域每日新建帳本總量 64MiB、單一 IP
+   每日 8MiB／50 間。家人正常建房只有幾 KB～幾百 KB，額度遠高於正常使用；
+   分散 IP 灌房先撞全域位元組預算，單一 IP 先撞自己的預算、燒不掉全域。
+   依據：OWASP API4 Unrestricted Resource Consumption（額度要涵蓋儲存量，
+   不只請求數）；Neon 免費方案 1GB 儲存／5GB egress（README-後台設定）。 */
+const GLOBAL_CREATE_DAILY_BYTES_MAX = 64 * 1024 * 1024;
+const CREATE_DAILY_BYTES_PER_IP_MAX = 8 * 1024 * 1024;
+const CREATE_DAILY_PER_IP_MAX = 50;
 const MAX_ID_LENGTH = 500; /* v7.2b 所有 id 上限統一（與既有已付款標記上限一致，舊紀錄不因變嚴被磚化） */
 const TOMBSTONE_WARN_RATIO = 0.8;
 const MAX_RECORD_BYTES = 12 * 1024 * 1024; /* v7.3 record 總量上限，快照不無限放大 OWASP API4 */
@@ -222,7 +231,8 @@ function createMemoryStore(options) {
       data.set(key, value);
       return true;
     },
-    async incrExpire(key, windowSec) {
+    async incrExpire(key, windowSec, amount) { /* v8.1 amount：位元組預算以量計，不只次數 */
+      const amt = Number.isInteger(amount) && amount > 0 ? amount : 1;
       const now = nowFn();
       /* v7.1 限流表定期清理：累積過多時掃掉已過期列，不無限成長 */
       if (counters.size > 1000) {
@@ -233,7 +243,7 @@ function createMemoryStore(options) {
         entry = { count: 0, expiresAt: now + windowSec * 1000 };
         counters.set(key, entry);
       }
-      entry.count += 1;
+      entry.count += amt;
       return entry.count;
     },
     _counters: counters,
@@ -335,7 +345,8 @@ function createNeonStore(env, sqlImpl) {
       );
       return rows.length === 1;
     },
-    async incrExpire(key, windowSec) {
+    async incrExpire(key, windowSec, amount) { /* v8.1 amount 走參數 $3，不拼 SQL */
+      const amt = Number.isInteger(amount) && amount > 0 ? amount : 1;
       await ensureSchema();
       /* v7.1 限流表定期清理舊列（每 100 次清一天前），失敗不擋同步 */
       rateLimitCalls += 1;
@@ -344,14 +355,14 @@ function createNeonStore(env, sqlImpl) {
       }
       const rows = await query(
         'INSERT INTO family_ledger_rate_limits (rate_key, window_start, count) ' +
-        'VALUES ($1, now(), 1) ' +
+        'VALUES ($1, now(), $3::integer) ' +
         'ON CONFLICT (rate_key) DO UPDATE SET ' +
         'count = CASE WHEN family_ledger_rate_limits.window_start <= now() - ($2 || \' seconds\')::interval ' +
-        'THEN 1 ELSE family_ledger_rate_limits.count + 1 END, ' +
+        'THEN $3::integer ELSE family_ledger_rate_limits.count + $3::integer END, ' +
         'window_start = CASE WHEN family_ledger_rate_limits.window_start <= now() - ($2 || \' seconds\')::interval ' +
         'THEN now() ELSE family_ledger_rate_limits.window_start END ' +
         'RETURNING count',
-        [key, String(windowSec)]
+        [key, String(windowSec), amt]
       );
       return rows.length ? Number(rows[0].count) || 0 : 0;
     },
@@ -628,19 +639,37 @@ async function handleLedgerRequest(input, deps) {
     return fail(503, '家族同步後台尚未設定完成（儲存服務未連接），請先完成後台設定再試');
   }
   const rateMax = Number(options.rateLimitMax) > 0 ? Number(options.rateLimitMax) : RATE_LIMIT_MAX;
+  const ip = normalizeIpForRateLimit((input && input.ip) || 'unknown'); /* v7.2b IPv6 /64 正規化 */
 
+  /* v8.1 限流順序（便宜、總量先行，貴的後行；OWASP API4）：
+     1) body 大小（不解析先擋，4MB 上限）
+     2) 全域每 IP 限流 —— 在 JSON 解析／動作／同步碼格式檢查之前，
+        格式錯誤的請求也計入總量，不能用壞格式無限打；同時全域先於
+        per-room，換 roomId 亂打不會先在限流表製造一堆 per-room 列。
+     3) JSON 解析與格式檢查（便宜）
+     4) per-room 限流（需要 roomId）
+     5) 便宜 schema 檢查、建房每 IP 每分鐘
+     6) 身分驗證與完整 schema（createRoom/pushRoom 內，scrypt 在預算檢查之後） */
   let body = input && input.body;
   if (typeof body === 'string' || Buffer.isBuffer(body)) {
     const byteLength = Buffer.isBuffer(body) ? body.length : Buffer.byteLength(body, 'utf8');
     if (byteLength > MAX_BODY_BYTES) return fail(413, '傳送的帳本太大了（超過 4MB），請先匯出備份再聯絡管理者');
-    try { body = JSON.parse(Buffer.isBuffer(body) ? body.toString('utf8') : body); }
-    catch (e) { return fail(400, '請求格式錯誤：不是有效的 JSON'); }
   } else if (body && typeof body === 'object') {
     if (Buffer.byteLength(JSON.stringify(body), 'utf8') > MAX_BODY_BYTES) {
       return fail(413, '傳送的帳本太大了（超過 4MB），請先匯出備份再聯絡管理者');
     }
   } else {
     return fail(400, '請求格式錯誤：缺少內容');
+  }
+  let globalCount;
+  try {
+    globalCount = await store.incrExpire('ratelimit:global:v1:' + sha256Hex(ip), RATE_LIMIT_WINDOW_SEC);
+  } catch (e) { return fail(502, '儲存服務暫時無法連線，請稍後再試'); }
+  const globalMax = Number(options.globalRateLimitMax) > 0 ? Number(options.globalRateLimitMax) : GLOBAL_RATE_LIMIT_MAX;
+  if (globalCount > globalMax) return fail429('同步太頻繁了，請等一分鐘再試', RATE_LIMIT_WINDOW_SEC);
+  if (typeof body === 'string' || Buffer.isBuffer(body)) {
+    try { body = JSON.parse(Buffer.isBuffer(body) ? body.toString('utf8') : body); }
+    catch (e) { return fail(400, '請求格式錯誤：不是有效的 JSON'); }
   }
   if (!body || typeof body !== 'object' || Array.isArray(body)) {
     return fail(400, '請求格式錯誤：內容必須是物件');
@@ -662,7 +691,6 @@ async function handleLedgerRequest(input, deps) {
   const idempotencyKey = parseIdempotencyKey(body.idempotencyKey); /* v7.5 */
   if (idempotencyKey === false) return fail(400, '請求格式錯誤：冪等鍵格式異常，請重新整理後再試');
   const key = roomKey(parsed.roomId);
-  const ip = normalizeIpForRateLimit((input && input.ip) || 'unknown'); /* v7.2b IPv6 /64 正規化 */
   const rateKey = 'ratelimit:v1:' + sha256Hex(ip + ':' + sha256Hex(parsed.roomId));
   let rateCount;
   try {
@@ -673,12 +701,6 @@ async function handleLedgerRequest(input, deps) {
   if (rateCount > rateMax) {
     return fail429('同步太頻繁了，請等一分鐘再試', RATE_LIMIT_WINDOW_SEC);
   }
-  let globalCount;
-  try {
-    globalCount = await store.incrExpire('ratelimit:global:v1:' + sha256Hex(ip), RATE_LIMIT_WINDOW_SEC);
-  } catch (e) { return fail(502, '儲存服務暫時無法連線，請稍後再試'); }
-  const globalMax = Number(options.globalRateLimitMax) > 0 ? Number(options.globalRateLimitMax) : GLOBAL_RATE_LIMIT_MAX;
-  if (globalCount > globalMax) return fail429('同步太頻繁了，請等一分鐘再試', RATE_LIMIT_WINDOW_SEC);
   /* v7.2b 未驗證前只做便宜檢查（body 大小已在解析前擋、陣列長度上限先行）；
      完整 schema 驗證移到身分驗證後（push/createRoom 內），錯誤碼行為見 v72b 測試。 */
   if (action === 'create' || action === 'push') {
@@ -696,11 +718,14 @@ async function handleLedgerRequest(input, deps) {
   }
 
   try {
-    if (action === 'create') return await createRoom(store, key, parsed, body.state, body.codes, options);
+    /* v8.1 ackOnlyOk：新版前端宣告「合併結果與我送出的相同時，只回確認不回整本帳」，
+       省 Neon egress；舊版前端不帶此旗標，行為完全不變（回全量）。 */
+    const ackOnlyOk = body.ackOnlyOk === true;
+    if (action === 'create') return await createRoom(store, key, parsed, body.state, body.codes, Object.assign({}, options, { ip, ackOnlyOk }));
     if (action === 'pull') return await pullRoom(store, key, parsed, body.sinceVersion);
     if (action === 'rotate') return await rotateRoom(store, key, parsed, body.newCodes, idempotencyKey);
     if (action === 'restore') return await restoreRoom(store, key, parsed, idempotencyKey, body);
-    return await pushRoom(store, key, parsed, body.state);
+    return await pushRoom(store, key, parsed, body.state, ackOnlyOk);
   } catch (e) {
     return fail(502, '儲存服務暫時無法連線，請稍後再試');
   }
@@ -811,6 +836,17 @@ function clampFutureTimestamps(state) {
   });
   return state;
 }
+/* v8.1 全量回應預算：push/create 成功時若伺服器最終 state 與客戶端送出的
+   正規化結果完全一致（除頂層 updatedAt），客戶端本來就有這本帳，回傳整本
+   只是燒 Neon egress（免費 5GB/月）。新版前端帶 ackOnlyOk 才省略 state，
+   只回 { ackOnly:true, version, role }；只要有任何差異（遠端有新紀錄、
+   時間戳被夾限、未知欄位被剝除）就照舊回全量，不假裝相同。
+   依據：HTTP 條件式請求精神（RFC 9110 §13，unchanged 已用 sinceVersion）；
+   OWASP API4 回應大小也要有預算。 */
+function stateEqualsForAck(a, b) {
+  const strip = function (st) { const c = JSON.parse(JSON.stringify(st)); delete c.updatedAt; return JSON.stringify(c); };
+  return strip(a) === strip(b);
+}
 async function createRoom(store, key, parsed, state, codes, options) { options = options || {};
   const existingInfo = await readRecordInfo(store, key);
   if (existingInfo.record || existingInfo.corrupt) {
@@ -823,20 +859,32 @@ async function createRoom(store, key, parsed, state, codes, options) { options =
   if (stateError) return fail(400, stateError);
   const parsedCodes = parseRoleCodes(codes, parsed.roomId, parsed.secret);
   if (!parsedCodes) return fail(400, '角色碼格式錯誤：管理人／團員／唯讀碼必須是同一本帳且互不相同');
+  const cleanState = normalizeState(clampFutureTimestamps(JSON.parse(JSON.stringify(state))));
+  const cleanBytes = Buffer.byteLength(JSON.stringify(cleanState), 'utf8');
+  if (cleanBytes > MAX_MERGED_BYTES) return fail(413, '帳本太大了，無法建立同步。請先匯出備份，刪除舊行程後再試。');
+  /* v8.1 建房預算順序：驗證與存在檢查都過了才扣預算（v7.3），且預算檢查
+     在 scrypt 產生 verifier 之前——舊順序先跑 3 次 scrypt 才查全域預算，
+     分散 IP 可繞過全域預算燒 CPU。順序：全域每分鐘（擋爆發）→ 單一 IP
+     每日間數/位元組（單一來源先撞自己的額度，燒不掉全域）→ 全域每日
+     間數 → 全域每日位元組（總量預算，保護免費儲存）。 */
+  try {
+    const __gm = Number(options.globalCreateRateLimitMax) > 0 ? Number(options.globalCreateRateLimitMax) : GLOBAL_CREATE_RATE_LIMIT_MAX;
+    if (await store.incrExpire('ratelimit:create-global:v1:minute', RATE_LIMIT_WINDOW_SEC) > __gm) return fail429('目前建立帳本的人太多了，請等一分鐘再試', RATE_LIMIT_WINDOW_SEC);
+    const __ipHash = sha256Hex(String(options.ip || 'unknown'));
+    const __ipDayMax = Number(options.createDailyPerIpMax) > 0 ? Number(options.createDailyPerIpMax) : CREATE_DAILY_PER_IP_MAX;
+    if (await store.incrExpire('ratelimit:create-ip:v1:day:' + __ipHash, 86400) > __ipDayMax) return fail429('你今天建立帳本的數量已達上限，請明天再試。已建立的帳本不受影響，紀錄也都還在本機。', 86400);
+    const __ipBytesMax = Number(options.createDailyBytesPerIpMax) > 0 ? Number(options.createDailyBytesPerIpMax) : CREATE_DAILY_BYTES_PER_IP_MAX;
+    if (await store.incrExpire('ratelimit:create-ip-bytes:v1:day:' + __ipHash, 86400, cleanBytes) > __ipBytesMax) return fail429('你今天建立的帳本總量已達上限，請明天再試。已建立的帳本不受影響，紀錄也都還在本機。', 86400);
+    const __gd = Number(options.globalCreateDailyLimitMax) > 0 ? Number(options.globalCreateDailyLimitMax) : GLOBAL_CREATE_DAILY_LIMIT_MAX;
+    if (await store.incrExpire('ratelimit:create-global:v1:day', 86400) > __gd) return fail429('今天建立帳本的數量已達上限，請明天再試', 86400);
+    const __gb = Number(options.globalCreateDailyBytesMax) > 0 ? Number(options.globalCreateDailyBytesMax) : GLOBAL_CREATE_DAILY_BYTES_MAX;
+    if (await store.incrExpire('ratelimit:create-global-bytes:v1:day', 86400, cleanBytes) > __gb) return fail429('今天新建帳本的總量已達上限，請明天再試。已建立的帳本不受影響，紀錄也都還在本機。', 86400);
+  } catch (e) { return fail(502, '儲存服務暫時無法連線，請稍後再試'); }
   const roles = {
     admin: makeRoleVerifier(parsedCodes.admin.secret),
     member: makeRoleVerifier(parsedCodes.member.secret),
     readonly: makeRoleVerifier(parsedCodes.readonly.secret),
   };
-  const cleanState = normalizeState(clampFutureTimestamps(JSON.parse(JSON.stringify(state))));
-  if (Buffer.byteLength(JSON.stringify(cleanState), 'utf8') > MAX_MERGED_BYTES) return fail(413, '帳本太大了，無法建立同步。請先匯出備份，刪除舊行程後再試。');
-  /* v7.3 驗證與存在檢查都過了才扣全域預算 */
-  try {
-    const __gm = Number(options.globalCreateRateLimitMax) > 0 ? Number(options.globalCreateRateLimitMax) : GLOBAL_CREATE_RATE_LIMIT_MAX;
-    if (await store.incrExpire('ratelimit:create-global:v1:minute', RATE_LIMIT_WINDOW_SEC) > __gm) return fail429('目前建立帳本的人太多了，請等一分鐘再試', RATE_LIMIT_WINDOW_SEC);
-    const __gd = Number(options.globalCreateDailyLimitMax) > 0 ? Number(options.globalCreateDailyLimitMax) : GLOBAL_CREATE_DAILY_LIMIT_MAX;
-    if (await store.incrExpire('ratelimit:create-global:v1:day', 86400) > __gd) return fail429('今天建立帳本的數量已達上限，請明天再試', 86400);
-  } catch (e) { return fail(502, '儲存服務暫時無法連線，請稍後再試'); }
   const now = Date.now();
   const record = { v: 2, roles, version: 1, state: cleanState, createdAt: now, updatedAt: now };
   const written = await store.cas(key, null, JSON.stringify(record));
@@ -844,6 +892,9 @@ async function createRoom(store, key, parsed, state, codes, options) { options =
     const loaded = await loadRoom(store, key, parsed.secret);
     if (loaded.error) return loaded.error;
     return fail(409, '這個同步碼的帳本已經建立了，請改用「加入／立即同步」，不要重複建立');
+  }
+  if (options.ackOnlyOk && stateEqualsForAck(cleanState, normalizeState(JSON.parse(JSON.stringify(state))))) {
+    return { status: 200, body: Object.assign({ ok: true, ackOnly: true, version: 1, role: 'admin' }, tombstoneWarningFields(cleanState)) }; /* v8.1 不回整本帳 */
   }
   return { status: 200, body: Object.assign({ ok: true, state: cleanState, version: 1, role: 'admin' }, tombstoneWarningFields(cleanState)) };
 }
@@ -953,7 +1004,7 @@ async function restoreRoom(store, key, parsed, idempotencyKey, body) {
   return fail(409, '剛好有人同時在同步，請再試一次回復');
 }
 
-async function pushRoom(store, key, parsed, incomingState) {
+async function pushRoom(store, key, parsed, incomingState, ackOnlyOk) { /* v8.1 ackOnlyOk 見 stateEqualsForAck */
   for (let attempt = 0; attempt < CAS_MAX_ATTEMPTS; attempt++) {
     const loaded = await loadRoom(store, key, parsed.secret);
     if (loaded.error) return loaded.error;
@@ -965,7 +1016,8 @@ async function pushRoom(store, key, parsed, incomingState) {
     /* v7.2b 身分驗證後才做完整 schema 驗證（未驗證前只有便宜檢查） */
     const incomingError = validateState(incomingState);
     if (incomingError) return fail(400, incomingError);
-    const merged = mergeLedger(record.state, clampFutureTimestamps(JSON.parse(JSON.stringify(incomingState))));
+    const __incomingClean = normalizeState(clampFutureTimestamps(JSON.parse(JSON.stringify(incomingState))));
+    const merged = mergeLedger(record.state, __incomingClean);
     /* v6.8 合併結果用同一套 validator 重驗，超限不寫入，避免存得下卻再也推不上去 */
     const mergedError = validateState(merged);
     if (mergedError) return fail(413, '帳本合併後超過上限，無法再同步。請先匯出備份，刪除舊行程或舊紀錄後再試。');
@@ -974,7 +1026,9 @@ async function pushRoom(store, key, parsed, incomingState) {
     }
     const __stripUpd = function (st) { const c = JSON.parse(JSON.stringify(st)); delete c.updatedAt; return JSON.stringify(c); }; /* v7.0 只跳 updatedAt 不算變更 */
     if (__stripUpd(merged) === __stripUpd(normalizeState(JSON.parse(JSON.stringify(record.state))))) {
-      return { status: 200, body: Object.assign({ ok: true, unchanged: true, state: record.state, version: record.version, role }, tombstoneWarningFields(record.state)) }; /* v6.9 無變更不寫入不遞增版本 */
+      /* v6.9 無變更不寫入不遞增版本；v8.1 新版前端不回整本帳（它本來就有） */
+      if (ackOnlyOk) return { status: 200, body: Object.assign({ ok: true, unchanged: true, ackOnly: true, version: record.version, role }, tombstoneWarningFields(record.state)) };
+      return { status: 200, body: Object.assign({ ok: true, unchanged: true, state: record.state, version: record.version, role }, tombstoneWarningFields(record.state)) };
     }
     /* v7.1 團員新增配額：單次新增筆數/成長位元組上限，防灌爆；管理人不受限 */
     let __memberQuotaNext = null;
@@ -1085,6 +1139,13 @@ async function pushRoom(store, key, parsed, incomingState) {
     }
     fitRecordBytes(next); const written = await store.cas(key, record.version, JSON.stringify(next)); /* v7.3 */
     if (written) {
+      /* v8.1 合併結果與客戶端送出的完全一致（遠端無新東西）只回確認；
+         有差異照舊回全量，客戶端以伺服器合併結果為準，不假裝相同。 */
+      if (ackOnlyOk && stateEqualsForAck(merged, __incomingClean)) {
+        const ackBody = Object.assign({ ok: true, ackOnly: true, version: next.version, role }, tombstoneWarningFields(merged));
+        if (role === 'admin') Object.assign(ackBody, prevInfoFields(next));
+        return { status: 200, body: ackBody };
+      }
       const body = Object.assign({ ok: true, state: merged, version: next.version, role }, tombstoneWarningFields(merged));
       if (role === 'admin') Object.assign(body, prevInfoFields(next)); /* v7.9 */
       return { status: 200, body };
@@ -1246,6 +1307,10 @@ module.exports.tombstoneWarningFields = tombstoneWarningFields;
 module.exports.validateRecordStructure = validateRecordStructure;
 module.exports.GLOBAL_CREATE_RATE_LIMIT_MAX = GLOBAL_CREATE_RATE_LIMIT_MAX;
 module.exports.GLOBAL_CREATE_DAILY_LIMIT_MAX = GLOBAL_CREATE_DAILY_LIMIT_MAX;
+module.exports.GLOBAL_CREATE_DAILY_BYTES_MAX = GLOBAL_CREATE_DAILY_BYTES_MAX; /* v8.1 */
+module.exports.CREATE_DAILY_BYTES_PER_IP_MAX = CREATE_DAILY_BYTES_PER_IP_MAX;
+module.exports.CREATE_DAILY_PER_IP_MAX = CREATE_DAILY_PER_IP_MAX;
+module.exports.stateEqualsForAck = stateEqualsForAck;
 module.exports.MAX_ID_LENGTH = MAX_ID_LENGTH;
 module.exports.MAX_DELETED_IDS = MAX_DELETED_IDS;
 module.exports.fitRecordBytes = fitRecordBytes;
