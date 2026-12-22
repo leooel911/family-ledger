@@ -640,7 +640,7 @@ table.settle td,table.settle th{word-break:break-word;}
   <!-- ============ 設定 ============ -->
   <section class="tab-panel" id="tab-settings">
     <p class="settings-lead">常用設定在這裡，進階功能收在最下方。</p>
-    <p class="sub" id="appVersionNote" style="text-align:right;margin:0 4px 8px;">旅遊分帳 v6.3</p>
+    <p class="sub" id="appVersionNote" style="text-align:right;margin:0 4px 8px;">旅遊分帳 v6.4</p>
     <div class="card">
       <h2>行程</h2>
       <p class="sub" id="tripModeHint">目前行程，改好按「儲存行程」。</p>
@@ -746,11 +746,14 @@ table.settle td,table.settle th{word-break:break-word;}
       <label style="display:flex; align-items:center; gap:8px; font-size:1rem;">
         <input type="checkbox" id="syncEnabled" style="width:auto; min-height:24px;"> 開啟自動同步
       </label>
+      <div id="syncProviderRow" style="display:none;"><!-- v6.4 新使用者不顯示 GitHub 入口；已設定者才出現 -->
       <label for="syncProvider">同步方式</label>
       <select id="syncProvider">
         <option value="backend">雲端同步（邀請連結，推薦）</option>
-        <option value="github">GitHub（進階備援）</option>
+        <option value="github">GitHub（舊有備援，已設定者保留）</option>
       </select>
+      <div class="small" style="margin-top:6px;">這台裝置以前設定過 GitHub 同步，所以保留入口；新使用者只用雲端同步邀請連結。</div>
+      </div>
       <div id="backendBox">
         <label for="backendCode">同步碼 <span class="hint">第一支手機按下方按鈕建立；團員把同一組碼貼進來</span></label>
         <input type="password" id="backendCode" placeholder="XXXX-XXXX-XXXX-XXXX-XX" autocomplete="off" autocapitalize="characters" spellcheck="false" style="text-transform:uppercase; letter-spacing:1px;">
@@ -771,7 +774,7 @@ table.settle td,table.settle th{word-break:break-word;}
         </div>
         <label for="ghToken">GitHub Token（fine-grained，只給 Contents 讀寫）</label>
         <input type="password" id="ghToken" placeholder="留空表示沿用已儲存的 token" autocomplete="off">
-        <div class="small" style="margin-top:6px;">Token 只存本機，不進備份。</div>
+        <div class="small" style="margin-top:6px;">Token 只存本機，不進備份。建議 repo 設為 private，避免帳本公開。</div><div class="field-hint" id="ghHint" role="status" aria-live="polite"></div>
       </div>
       <div style="height:12px;"></div>
       <button type="button" class="btn btn-primary" id="syncSaveBtn" style="margin-bottom:8px;">儲存同步設定</button>
@@ -806,12 +809,15 @@ table.settle td,table.settle th{word-break:break-word;}
     <div class="card">
       <h2>LINE 分享</h2>
       <p class="sub">一般使用者不用設定這一區。</p>
-      <div class="small" id="lineStatusText">尚未設定 LIFF ID。未設定前，App 仍可正常使用。</div>
-      <label for="liffIdInput" style="margin-top:10px;">LIFF ID <span class="hint">在 LINE Developers 建立 LIFF App 後取得，只存這支手機</span></label>
+      <div class="small" id="lineStatusText">LINE 入口已內建，不用設定。</div>
+      <div id="liffTechBox" style="display:none;"><!-- v6.4 已內建 LIFF；只有以前自訂過才顯示 -->
+      <label for="liffIdInput" style="margin-top:10px;">自訂 LIFF ID <span class="hint">以前設定過才需要，只存這支手機</span></label>
       <input type="text" id="liffIdInput" placeholder="例如：2000123456-AbCdEfGh" autocomplete="off" autocapitalize="off" spellcheck="false">
+      <div class="field-hint" id="liffHint" role="status" aria-live="polite"></div>
       <div class="row" style="margin-top:8px;">
         <button type="button" class="btn btn-teak" id="liffSaveBtn">儲存 LIFF ID</button>
-        <button type="button" class="btn btn-ghost" id="liffClearBtn">清除 LIFF ID</button>
+        <button type="button" class="btn btn-ghost" id="liffClearBtn">清除自訂，改用內建</button>
+      </div>
       </div>
       <div class="row" style="margin-top:10px;">
         <button type="button" class="btn btn-line" id="lineShareTripBtn2">用 LINE 分享行程連結</button>
@@ -840,7 +846,7 @@ table.settle td,table.settle th{word-break:break-word;}
 </details>
   </section>
   <footer class="app-footer">
-    <a href="https://kavida-studio.vercel.app/" target="_blank" rel="noopener noreferrer">旅遊分帳 · Developed by KAVIDA</a> <span>v6.3</span>
+    <a href="https://kavida-studio.vercel.app/" target="_blank" rel="noopener noreferrer">旅遊分帳 · Developed by KAVIDA</a> <span>v6.4</span>
   </footer>
 </div>
 
@@ -1181,8 +1187,8 @@ function updateAdvSummary() {
   if (!el) return;
   var syncTxt = '同步：未開啟';
   try { if (typeof syncIsEnabled === 'function' && syncIsEnabled()) syncTxt = '同步：已開啟'; else { var c = JSON.parse(localStorage.getItem(SYNC_CONFIG_KEY) || 'null'); if (c && c.enabled) syncTxt = '同步：已勾選但未設定完成'; } } catch (e) {}
-  var liffTxt = 'LINE：未設定';
-  try { var l = JSON.parse(localStorage.getItem(LINE_CONFIG_KEY) || 'null'); if (l && l.liffId) liffTxt = 'LINE：已設定'; } catch (e) {}
+  var liffTxt = 'LINE：已內建'; /* v6.4 */
+  try { var l = JSON.parse(localStorage.getItem(LINE_CONFIG_KEY) || 'null'); if (l && l.liffId) liffTxt = 'LINE：自訂'; } catch (e) {}
   el.textContent = syncTxt + ' · ' + liffTxt;
 }
 function defaultTrip(name, memberNames) {
@@ -3334,7 +3340,7 @@ function updateSyncProviderLabel() {
   var opt = document.querySelector('#syncProvider option[value="github"]');
   if (!opt) return;
   var meta = loadSyncMeta();
-  opt.textContent = meta.githubConnectedOnce ? 'GitHub（進階備援，已接通）' : 'GitHub（進階備援）';
+  opt.textContent = meta.githubConnectedOnce ? 'GitHub（舊有備援，已接通）' : 'GitHub（舊有備援，已設定者保留）';
 }
 /* ---- 狀態顯示：同步中 / 已更新到 HH:MM / 失敗原因，絕不假裝成功 ---- */
 function renderSyncMetaLine() {
@@ -3519,11 +3525,33 @@ function renderSyncUI() {
   renderSyncMetaLine();
   if (typeof applyReadonlyMode === 'function') applyReadonlyMode();
 }
+function hasGithubConfig(cfg) { /* v6.4 已設定才保留入口，新使用者不顯示 */
+  cfg = cfg || loadSyncConfig();
+  return !!(cfg.github && (cfg.github.owner || cfg.github.repo || cfg.github.token));
+}
+function validateGithubInstant() { /* v6.4 即時偵錯：舊有 GitHub 設定不完整當下提示 */
+  var hint = document.getElementById('ghHint'); if (!hint) return;
+  var pv = document.getElementById('syncProvider');
+  if (!pv || pv.value !== 'github') { hint.textContent = ''; hint.className = 'field-hint'; return; }
+  var owner = (document.getElementById('ghOwner') || {}).value || '';
+  var repo = (document.getElementById('ghRepo') || {}).value || '';
+  var cfg = loadSyncConfig();
+  var tok = ((document.getElementById('ghToken') || {}).value || '').trim() || cfg.github.token;
+  var msg = '';
+  if (!owner.trim() || !repo.trim()) msg = 'GitHub Owner 與 Repo 都要填，缺一同步不會運作。';
+  else if (!tok) msg = '還缺 GitHub Token；只給 Contents 讀寫，repo 建議設 private。';
+  hint.textContent = msg;
+  hint.className = 'field-hint' + (msg ? ' show' : '');
+}
 function updateSyncProviderBoxes() {
   var pv = document.getElementById('syncProvider');
+  var legacy = hasGithubConfig(); /* v6.4 */
+  var row = document.getElementById('syncProviderRow'); if (row) row.style.display = legacy ? 'block' : 'none';
+  if (!legacy && pv) pv.value = 'backend';
   var p = pv ? pv.value : 'backend';
   var bb = document.getElementById('backendBox'); if (bb) bb.style.display = p === 'backend' ? 'block' : 'none';
-  var gh = document.getElementById('githubBox'); if (gh) gh.style.display = p === 'github' ? 'block' : 'none';
+  var gh = document.getElementById('githubBox'); if (gh) gh.style.display = (legacy && p === 'github') ? 'block' : 'none';
+  validateGithubInstant();
 }
 
 /* ---- 攔截 save()：任何新增 / 編輯 / 刪除 / 儲值後自動上傳（debounce 0.8 秒） ---- */
@@ -4132,6 +4160,10 @@ function bindSyncEvents() {
   renderSyncUI();
   var pv = document.getElementById('syncProvider');
   if (pv) pv.addEventListener('change', updateSyncProviderBoxes);
+  ['ghOwner','ghRepo','ghToken','ghPath','ghBranch'].forEach(function (id) { /* v6.4 即時偵錯 */
+    var el = document.getElementById(id);
+    if (el) el.addEventListener('input', validateGithubInstant);
+  });
   var saveBtn = document.getElementById('syncSaveBtn');
   if (saveBtn) saveBtn.addEventListener('click', saveSyncSettings);
   var testBtn = document.getElementById('syncTestBtn');
@@ -5147,12 +5179,10 @@ if (!legacyPresetSyncPending && !handleInviteLink()) initSyncOnOpen(); /* 邀請
 <script id="line">
 'use strict';
 /* ============ LINE LIFF 整合（最終版） ============
-★ LIFF ID 請在「設定 → LINE 分享」輸入，存在本機 localStorage（LINE_CONFIG_KEY），
-絕不寫進備份 JSON、絕不寫進程式碼。
-下面 LIFF_ID = '' 是空佔位（相容舊寫法）：設定頁有填就用設定頁的值；
-兩邊都沒有時，App 自動用瀏覽器模式正常運作，不會報錯。
+★ v6.4 LIFF ID 已內建（公開識別碼，不是密鑰），使用者不用設定。
+以前自訂過 LIFF ID 者仍優先用本機自訂值，設定區才會顯示。
 絕對不要把 Channel access token / Channel secret / 任何密碼貼進這個檔案。 */
-var LIFF_ID = ''; /* 空佔位：真正的值請在設定頁輸入 */
+var LIFF_ID = '2013115627-Fesi7ern'; /* v6.4 內建公開 LIFF ID */
 var LINE_CONFIG_KEY = 'family-ledger-line-config';
 var lineProfile = null; /* { displayName, userId, pictureUrl}，只在 LINE 內開啟且授權後才有 */
 var lineReady = false;
@@ -5305,11 +5335,14 @@ showToast('已把「' + name + '」加入成員');
 function initLine() {
 renderSharePreview();
 var input = document.getElementById('liffIdInput');
-if (input) input.value = loadLineConfig().liffId || '';
+var customLiff = loadLineConfig().liffId || '';
+if (input) input.value = customLiff;
+var tech = document.getElementById('liffTechBox');
+if (tech) tech.style.display = customLiff ? 'block' : 'none'; /* v6.4 新使用者不看技術設定 */
 var id = effectiveLiffId();
 if (!id) {
 setLineBadge('瀏覽器模式', false);
-lineStatusText('尚未設定 LIFF ID（設定頁輸入即可，不用改程式）。未設定前 App 仍可正常使用，分享會用系統分享或複製連結。');
+lineStatusText('LINE 入口已內建，不用設定。分享會用系統分享或複製連結。');
 return;
 }
 if (typeof liff === 'undefined') {
@@ -5368,19 +5401,28 @@ showConfirm('還沒同步完成', '有紀錄還沒同步（離線待傳或同步
 on('shareSettleLineBtn', function () { settleShareGuard(function () { shareViaLine(buildSettlementText()); });});
 on('copySettleBtn', function () { settleShareGuard(function () { copyText(buildSettlementText(), '結算文字已複製，請貼到 LINE'); });});
 on('copyLinkBtn', function () { copyText(location.href.split('#')[0], '行程連結已複製');});
+var liffInputEl = document.getElementById('liffIdInput');
+if (liffInputEl) liffInputEl.addEventListener('input', function () { /* v6.4 即時偵錯 */
+var v = (liffInputEl.value || '').trim();
+var hint = document.getElementById('liffHint');
+if (!hint) return;
+var bad = v && !/^\d{6,}-[A-Za-z0-9_-]+$/.test(v);
+hint.textContent = bad ? 'LIFF ID 格式看起來不對，應像 2013115627-AbCdEfGh；留空改用內建。' : '';
+hint.className = 'field-hint' + (bad ? ' show' : '');
+});
 on('liffSaveBtn', function () {
 var v = (document.getElementById('liffIdInput').value || '').trim();
 saveLineConfig({ liffId: v});
-showToast(v? 'LIFF ID 已儲存（只存本機）': '已清除 LIFF ID');
+showToast(v? 'LIFF ID 已儲存（只存本機）': '已清除自訂，改用內建 LINE 入口');
 initLine();
 });
 on('liffClearBtn', function () {
-showConfirm('清除 LIFF ID？', '只清除這支手機存的 LIFF ID，記帳資料不受影響。\n清除後分享會改用系統分享或複製。', '清除 LIFF ID', function () {
+showConfirm('清除自訂 LIFF ID？', '只清除這支手機的自訂值，改用內建 LINE 入口，記帳資料不受影響。', '清除自訂', function () {
 saveLineConfig({ liffId: ''});
 var input = document.getElementById('liffIdInput');
 if (input) input.value = '';
 initLine();
-showToast('已清除 LIFF ID');
+showToast('已清除自訂，改用內建 LINE 入口');
 });
 });
 }
