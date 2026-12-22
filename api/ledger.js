@@ -30,7 +30,13 @@ const GLOBAL_CREATE_DAILY_LIMIT_MAX = 1000; /* v7.2b 全域每日建房上限（
 const MAX_ID_LENGTH = 500; /* v7.2b 所有 id 上限統一（與既有已付款標記上限一致，舊紀錄不因變嚴被磚化） */
 const TOMBSTONE_WARN_RATIO = 0.8;
 const MAX_RECORD_BYTES = 12 * 1024 * 1024; /* v7.3 record 總量上限，快照不無限放大 OWASP API4 */
-function fitRecordBytes(next) { while (next.prevList && next.prevList.length > 1 && Buffer.byteLength(JSON.stringify(next), 'utf8') > MAX_RECORD_BYTES) { next.prevList.pop(); next.prev = next.prevList[0] || null; } return next; } /* v7.2b 墓碑達上限 80% 先警示，不等滿了才同步失敗 */
+function fitRecordBytes(next) { /* v7.4 裁中間代，保留最新/swap/最早受保護快照 */
+  while (next.prevList && next.prevList.length > 1 && Buffer.byteLength(JSON.stringify(next), 'utf8') > MAX_RECORD_BYTES) {
+    let idx = -1;
+    for (let i = next.prevList.length - 1; i >= 1; i--) { if (next.prevList[i].reason !== 'restore-swap') { idx = i; break; } }
+    if (idx < 0) idx = next.prevList.length - 1;
+    next.prevList.splice(idx, 1); next.prev = next.prevList[0] || null;
+  } return next; } /* v7.2b 墓碑達上限 80% 先警示，不等滿了才同步失敗 */
 const RATE_LIMIT_WINDOW_SEC = 60;
 const CAS_MAX_ATTEMPTS = 3;
 const MEMBER_PUSH_MAX_NEW_RECORDS = 100; /* v7.1 團員單次新增配額，管理人不受限 */
@@ -332,7 +338,7 @@ function validateState(state) {
       if (c && seenCurrencyCodes.has(c.code)) return '帳本格式錯誤：自訂幣種代碼重複';
       if (c) seenCurrencyCodes.add(c.code);
       if (!c || typeof c !== 'object' || !/^[A-Z]{3}$/.test(String(c.code || ''))) return '帳本格式錯誤：自訂幣種代碼異常';
-      if (/[<>&"']/.test(String(c.symbol || '')) || String(c.symbol || '').length > 8) return '帳本格式錯誤：幣種符號異常';
+      if (/[<>&"'\r\n\u0000-\u001F\u202A-\u202E\u2066-\u2069]/.test(String(c.symbol || '')) || String(c.symbol || '').length > 8) return '帳本格式錯誤：幣種符號異常';
       if (/[<>\r\n\u0000-\u001F\u202A-\u202E\u2066-\u2069]/.test(String(c.name || '')) || String(c.name || '').length > 30) return '帳本格式錯誤：幣種名稱異常';
     }
   }
@@ -348,14 +354,17 @@ function validateState(state) {
     }
   }
   if (Array.isArray(state.deletedIds)) {
+    const seenTomb = new Set(); const TOMB_KINDS = ['trip','member','expense','topup','settlementPaid','customCurrency','favoriteDestination'];
     for (const d of state.deletedIds) {
-      if (!d || typeof d !== 'object' || typeof d.id !== 'string' || !d.id || d.id.length > MAX_ID_LENGTH /* v7.2b id 上限統一 */) return '帳本格式錯誤：刪除紀錄異常';
+      if (!d || typeof d !== 'object' || typeof d.id !== 'string' || !d.id || d.id.length > MAX_ID_LENGTH) return '帳本格式錯誤：刪除紀錄異常';
+      if (seenTomb.has(d.id)) return '帳本格式錯誤：刪除紀錄重複'; seenTomb.add(d.id); /* v7.4 */
+      if (d.kind !== undefined && !TOMB_KINDS.includes(d.kind)) return '帳本格式錯誤：刪除紀錄類型異常';
       if (d.updatedAt !== undefined && typeof d.updatedAt !== 'number') return '帳本格式錯誤：刪除紀錄時間異常';
     }
   }
   if (state.updatedAt !== undefined && typeof state.updatedAt !== 'number') return '帳本格式錯誤：更新時間異常';
   if (state.rate !== undefined && (typeof state.rate !== 'number' || !isFinite(state.rate))) return '帳本格式錯誤：匯率異常';
-  if (state.activeTripId !== undefined && state.activeTripId !== null && typeof state.activeTripId !== 'string') return '帳本格式錯誤：目前行程異常';
+  if (state.activeTripId !== undefined && state.activeTripId !== null && (typeof state.activeTripId !== 'string' || state.activeTripId.length > MAX_ID_LENGTH)) return '帳本格式錯誤：目前行程異常';
   let records = 0;
   let totalMarks = 0;
   const seenTripIds = new Set(); const seenGlobalIds = new Set(); /* v6.9 全帳本 ID 唯一，墓碑不跨行程誤刪 */
@@ -394,7 +403,7 @@ function validateState(state) {
     seenTripIds.add(trip.id); seenGlobalIds.add(trip.id);
     if (trip.name !== undefined && (typeof trip.name !== 'string' || trip.name.length > 100 || /[\r\n\u0000-\u001F\u202A-\u202E\u2066-\u2069]/.test(trip.name))) return '帳本格式錯誤：行程名稱異常';
     if (trip.destination !== undefined && (typeof trip.destination !== 'string' || trip.destination.length > 100 || /[\r\n\u0000-\u001F\u202A-\u202E\u2066-\u2069]/.test(trip.destination))) return '帳本格式錯誤：目的地異常'; /* v6.9 */
-    if (trip.theme !== undefined && (typeof trip.theme !== 'string' || trip.theme.length > 50)) return '帳本格式錯誤：主題異常';
+    if (trip.theme !== undefined && (typeof trip.theme !== 'string' || trip.theme.length > 50 || /[\r\n\u0000-\u001F\u202A-\u202E\u2066-\u2069]/.test(trip.theme))) return '帳本格式錯誤：主題異常';
     for (const dk of ['startDate', 'endDate']) {
       if (trip[dk] !== undefined && trip[dk] !== '' && trip[dk] !== null && !isValidDateStr(trip[dk])) return '帳本格式錯誤：行程日期異常';
     }
@@ -418,8 +427,8 @@ function validateState(state) {
         if (trip.fx[ck] !== undefined && !/^[A-Z]{3}$/.test(String(trip.fx[ck]))) return '帳本格式錯誤：幣種異常';
       }
       if (trip.fx.rate !== undefined && (typeof trip.fx.rate !== 'number' || !isFinite(trip.fx.rate) || trip.fx.rate < 0 || trip.fx.rate > 1e6)) return '帳本格式錯誤：匯率異常';
-      if (trip.fx.source !== undefined && trip.fx.source !== null && typeof trip.fx.source !== 'string') return '帳本格式錯誤：匯率來源異常'; /* v6.9 */
-      if (trip.fx.error !== undefined && trip.fx.error !== null && typeof trip.fx.error !== 'string') return '帳本格式錯誤：匯率錯誤欄位異常';
+      if (trip.fx.source !== undefined && trip.fx.source !== null && (typeof trip.fx.source !== 'string' || trip.fx.source.length > 100 || /[\r\n\u0000-\u001F\u202A-\u202E\u2066-\u2069]/.test(trip.fx.source))) return '帳本格式錯誤：匯率來源異常'; /* v6.9 */
+      if (trip.fx.error !== undefined && trip.fx.error !== null && (typeof trip.fx.error !== 'string' || trip.fx.error.length > 200 || /[\r\n\u0000-\u001F\u202A-\u202E\u2066-\u2069]/.test(trip.fx.error))) return '帳本格式錯誤：匯率錯誤欄位異常';
       if (trip.fx.mode !== undefined && !['auto','manual'].includes(trip.fx.mode)) return '帳本格式錯誤：匯率模式異常';
     }
     if (Array.isArray(trip.deletedMembers) && trip.deletedMembers.length > 200) return '帳本格式錯誤：已刪除成員過多';
@@ -791,7 +800,9 @@ async function restoreRoom(store, key, parsed) {
     if (!record.prev || !record.prev.state) return fail(409, '目前沒有可回復的上一版雲端備份');
     const restored = normalizeState(JSON.parse(JSON.stringify(record.prev.state)));
     if (validateState(restored)) return fail(409, '上一版雲端備份格式異常，無法回復，請匯出目前帳本後聯絡管理者'); /* v6.9 */
-    const __now = Date.now();
+    let __maxAt = Date.now();
+    (function scan(o) { if (!o || typeof o !== 'object') return; if (typeof o.updatedAt === 'number' && o.updatedAt > __maxAt) __maxAt = o.updatedAt; Object.values(o).forEach(scan); })(record.state);
+    const __now = __maxAt + 1; /* v7.4 回復時間權威，未來時間戳不復活 */
     /* v7.1 回復權威化：所有集合時間提升；快照後才新增的 id 補墓碑，舊裝置推回不復活 */
     const __restoredIds = collectStateIds(restored);
     (restored.trips || []).forEach(function (t) {
@@ -812,6 +823,8 @@ async function restoreRoom(store, key, parsed) {
       .map(function (d) { return Object.assign({}, d, { updatedAt: __now }); })
       .concat(__extraTomb);
     restored.updatedAt = __now;
+    if (restored.deletedIds.length > MAX_DELETED_IDS) restored.deletedIds = restored.deletedIds.slice(-MAX_DELETED_IDS); /* v7.4 墓碑不超限磚化 */
+    if (validateState(restored)) return fail(409, '回復後帳本格式異常，無法回復，請匯出目前帳本後聯絡管理者');
     const __swap = { state: record.state, at: __now, reason: 'restore-swap' };
     /* v7.0 回復逐代往回走；v7.1 保留改時間制（最近3代＋7天內最早一代） */
     const __rest = Array.isArray(record.prevList) ? record.prevList.slice(1) : [];
@@ -824,7 +837,7 @@ async function restoreRoom(store, key, parsed) {
       updatedAt: __now,
     });
     fitRecordBytes(next); const written = await store.cas(key, record.version, JSON.stringify(next)); /* v7.3 */
-    if (written) return { status: 200, body: Object.assign({ ok: true, state: next.state, version: next.version, role, restored: true, hasPrev: true, prevAt: next.prev.at, prevCount: __prevList.length }, tombstoneWarningFields(next.state)) };
+    if (written) return { status: 200, body: Object.assign({ ok: true, state: next.state, version: next.version, role, restored: true, hasPrev: true, prevAt: next.prev.at, prevCount: next.prevList.length }, tombstoneWarningFields(next.state)) };
   }
   return fail(409, '剛好有人同時在同步，請再試一次回復');
 }
@@ -984,8 +997,7 @@ function clientIp(req) {
   if (typeof headers['x-vercel-forwarded-for'] === 'string' && headers['x-vercel-forwarded-for'].trim()) {
     return headers['x-vercel-forwarded-for'].split(',')[0].trim();
   }
-  const forwarded = headers['x-forwarded-for'];
-  if (typeof forwarded === 'string' && forwarded.trim()) return forwarded.split(',')[0].trim();
+  /* v7.4 不信任用戶端可偽造的 x-forwarded-for，只用平台 header OWASP API8 */
   if (req && req.socket && req.socket.remoteAddress) return req.socket.remoteAddress;
   return 'unknown';
 }
@@ -1076,3 +1088,5 @@ module.exports.MAX_ID_LENGTH = MAX_ID_LENGTH;
 module.exports.MAX_DELETED_IDS = MAX_DELETED_IDS;
 module.exports.fitRecordBytes = fitRecordBytes;
 module.exports.MAX_RECORD_BYTES = MAX_RECORD_BYTES;
+
+module.exports.clientIp = clientIp; /* v7.4 */
