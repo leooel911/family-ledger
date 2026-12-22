@@ -1,8 +1,8 @@
 'use strict';
-/* 旅遊分帳 Service Worker v8.3：離線冷啟動可開。
+/* 旅遊分帳 Service Worker v8.4：離線冷啟動可開。
    網路優先：有網路永遠拿最新版；離線才用快取的 app shell。
    同步 API（/api/）永不快取，帳本資料不進 Cache Storage。 */
-var CACHE = 'travel-ledger-shell-v8.3';
+var CACHE = 'travel-ledger-shell-v8.4';
 var SHELL = ['./', './index.html', './manifest.webmanifest', './icon.svg'];
 
 self.addEventListener('install', function (e) {
@@ -35,4 +35,22 @@ self.addEventListener('fetch', function (e) {
       });
     })
   );
+});
+
+self.addEventListener('push', function (event) {
+  var data = {};
+  try { data = event.data ? event.data.json() : {}; } catch (e) { data = { body: event.data ? event.data.text() : '' }; }
+  event.waitUntil(self.registration.showNotification(data.title || '旅遊分帳', {
+    body: data.body || '團員新增了一筆消費',
+    icon: '/icon.svg', badge: '/icon.svg',
+    data: { url: data.url || '/' }, tag: data.tag || 'ledger-new'
+  }));
+});
+self.addEventListener('notificationclick', function (event) {
+  event.notification.close();
+  var url = (event.notification.data && event.notification.data.url) || '/';
+  event.waitUntil(clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (list) {
+    for (var i = 0; i < list.length; i++) { if ('focus' in list[i]) return list[i].focus(); }
+    return clients.openWindow(url);
+  }));
 });

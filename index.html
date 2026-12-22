@@ -538,6 +538,8 @@ header.app-head .btn-ghost{color:#FBF4E8;background:rgba(255,255,255,.14);border
       </div>
     </div>
 
+    <div class="card" id="selfIdentityCard" style="display:none;"><h2>你是哪一位？</h2><p class="sub">點你的名字，之後誰記誰改誰刪會顯示你，付款人也預設你自己。只存這支手機。</p><div class="chip-row" id="selfIdentityChips"></div></div>
+    <div class="card" id="draftCard" style="display:none;"><h2>有未儲存草稿</h2><p class="sub" id="draftText"></p><div class="row"><button type="button" class="btn btn-primary" id="draftResumeBtn">繼續填</button><button type="button" class="btn btn-ghost" id="draftDiscardBtn">捨棄草稿</button></div></div>
     <div class="card">
       <h2 id="expFormTitle">新增消費</h2>
       <p class="sub" id="expFormSub">輸入金額後自動換算。</p>
@@ -624,9 +626,13 @@ header.app-head .btn-ghost{color:#FBF4E8;background:rgba(255,255,255,.14);border
       <div id="categoryStats"></div>
     </div>
     <div class="card">
+      <details id="recentChangesDetails"><summary>最近變更（誰新增／編輯／刪除）</summary>
+      <div id="recentChangesList" style="margin-top:8px;"></div></details>
+    </div>
+    <div class="card">
       <details id="deletedRecordsDetails"><summary>刪除紀錄（誰刪的、何時刪）</summary>
       <div id="deletedRecordsList" style="margin-top:8px;"></div></details>
-    </div> <!-- v8.3 刪除留紀錄 -->
+    </div> <!-- v8.4 刪除留紀錄 -->
   </section>
 
   <!-- ============ 結算 ============ -->
@@ -716,9 +722,9 @@ header.app-head .btn-ghost{color:#FBF4E8;background:rgba(255,255,255,.14);border
   <!-- ============ 設定 ============ -->
   <section class="tab-panel" id="tab-settings">
     <p class="settings-lead">常用設定在這裡，進階功能收在最下方。</p>
-    <p class="sub" id="appVersionNote" style="text-align:right;margin:0 4px 8px;">旅遊分帳 v8.3</p>
+    <p class="sub" id="appVersionNote" style="text-align:right;margin:0 4px 8px;">旅遊分帳 v8.4</p>
     <div class="card">
-      <h2>行程</h2>
+      <h2>這趟行程</h2>
       <p class="sub" id="tripModeHint">目前行程，改好按「儲存行程」。</p>
       <label for="tripNameInput">行程名稱</label>
       <input type="text" id="tripNameInput" maxlength="40" placeholder="例如：清邁之旅">
@@ -754,11 +760,12 @@ header.app-head .btn-ghost{color:#FBF4E8;background:rgba(255,255,255,.14);border
     </div>
 
     <div class="card">
-      <h2>成員</h2>
+      <h2>成員與我是誰</h2>
       <p class="sub">刪除成員後，歷史紀錄仍保留結算。</p>
       <label for="selfMemberSelect">我是哪一位 <span class="hint">付款人與儲值人預設本人，只存這支手機</span></label>
       <select id="selfMemberSelect"></select>
       <div class="field-hint" id="selfMemberHint" role="status" aria-live="polite"></div>
+      <details class="adv-details" style="margin-top:10px;"><summary>新增消費推播（免費，點開設定）</summary><div style="margin-top:8px;"><p class="sub" id="pushStatusText">需先加入主畫面並授權通知；只推重要新增，不洗版。LINE 內開啟無法推播，請用主畫面圖示開啟。</p><button type="button" class="btn btn-ghost btn-sm" id="pushEnableBtn">開啟推播通知</button></div></details>
       <div id="memberList"></div>
       <label for="memberNameInput">新增成員姓名</label>
       <div class="row">
@@ -801,7 +808,7 @@ header.app-head .btn-ghost{color:#FBF4E8;background:rgba(255,255,255,.14);border
 
     </details>
     <div class="card">
-      <h2>同步與邀請</h2>
+      <h2>邀請團員一起記帳</h2>
       <p class="sub">傳邀請連結給團員，大家自動同步同一本帳（包含全部行程，不只目前這一趟），不用每次點同步。連結等同鑰匙，只傳給信任的人。</p> <!-- v7.0 同步範圍明示 -->
       <div class="sync-state" id="syncStateText">未開啟同步</div>
       <div class="small" id="syncRoleText" style="margin-top:6px;font-weight:700;"></div>
@@ -843,7 +850,7 @@ header.app-head .btn-ghost{color:#FBF4E8;background:rgba(255,255,255,.14);border
           <details style="margin-top:10px;">
             <summary>進階權限（換碼撤銷）</summary>
             <div style="height:8px;"></div>
-            <button type="button" class="btn btn-ghost" id="inviteReadonlyBtn" style="display:none;">傳唯讀邀請（只能看）</button> <!-- v8.3 一般介面只留團員邀請，後台相容舊唯讀碼 -->
+            <button type="button" class="btn btn-ghost" id="inviteReadonlyBtn" style="display:none;">傳唯讀邀請（只能看）</button> <!-- v8.4 一般介面只留團員邀請，後台相容舊唯讀碼 -->
             <div style="height:8px;"></div>
             <button type="button" class="btn btn-ghost" id="rotateCodesBtn">換同步碼（撤銷舊邀請）</button>
             <button type="button" class="btn btn-ghost" id="restorePrevBtn" style="display:none;">回復上一版雲端備份（管理人）</button>
@@ -972,7 +979,7 @@ header.app-head .btn-ghost{color:#FBF4E8;background:rgba(255,255,255,.14);border
 </details>
   </section>
   <footer class="app-footer">
-    <a href="https://kavida-studio.vercel.app/" target="_blank" rel="noopener noreferrer">旅遊分帳 · Developed by KAVIDA</a> <span>v8.3</span>
+    <a href="https://kavida-studio.vercel.app/" target="_blank" rel="noopener noreferrer">旅遊分帳 · Developed by KAVIDA</a> <span>v8.4</span>
   </footer>
 </div>
 
@@ -1814,6 +1821,7 @@ function settlementPaidStatus(trip, transfers, poolTransfers) {
     t.key = k;
     t.paid = !!(marks[k] && marks[k].paid);
     t.paidAt = t.paid ? (marks[k].paidAt || marks[k].updatedAt || null) : null;
+    t.markedBy = marks[k] ? (marks[k].markedBy || '') : ''; t.markedAt = marks[k] ? (marks[k].updatedAt || null) : null; /* v8.4 誰打勾 */
     if (t.paid) { paidCount++; paidPair[t.kind + '|' + t.from + '|' + t.to] = true; }
     else unpaid.push(t);
   });
@@ -1842,6 +1850,7 @@ function toggleSettlementPaid(trip, kind, from, to, amount, now) {
   found.kind = kind || 'personal'; found.from = from; found.to = to; found.amount = round2(amount);
   found.paid = !found.paid;
   found.paidAt = found.paid ? ts : null;
+  found.markedBy = (typeof auditActorId==='function') ? auditActorId(trip) : ''; /* v8.4 誰打勾 */
   found.updatedAt = ts;
   return found;
 }
@@ -2233,7 +2242,7 @@ function validateInstant() {
     if (saveExp) saveExp.disabled = !!(expAmt && expAmt.level === 'hard');
     var copyLastBtn = $('copyLastExpenseBtn'); /* v8.2 沒有消費可複製時停用 */
     if (copyLastBtn) copyLastBtn.disabled = !(trip && trip.expenses && trip.expenses.length);
-    var __clp=$('copyLastPreview'); if(__clp){ var __le=(trip&&typeof lastExpenseForCopy==='function')?lastExpenseForCopy(trip):null; __clp.textContent=__le?('複製上一筆將帶入：'+(__le.date||'')+' '+(__le.note||__le.category||'消費')+' '+fmtThb(__le.amount)+'（只填表單，不直接儲存）'):''; } /* v8.3 複製預覽 */
+    var __clp=$('copyLastPreview'); if(__clp){ var __le=(trip&&typeof lastExpenseForCopy==='function')?lastExpenseForCopy(trip):null; __clp.textContent=__le?('複製上一筆將帶入：'+(__le.date||'')+' '+(__le.note||__le.category||'消費')+' '+fmtThb(__le.amount)+'（只填表單，不直接儲存）'):''; } /* v8.4 複製預覽 */
     if (typeof updatePoolWarn === 'function' && trip) updatePoolWarn();
     var topDate = setFieldHint('topupDateHint',
       (trip ? instantEmptyDateCheck($('topupDate') && $('topupDate').value, '儲值') : null) ||
@@ -2288,7 +2297,7 @@ function validateInstant() {
       ? { level: 'hard', msg: '平均分攤還沒有勾選任何成員，請至少勾選一位。' } : null;
     var expFormCheck = (splitCheck && splitCheck.level === 'hard') ? splitCheck : (partCheck || poolSelf || dupCheck || splitCheck);
     setFieldHint('expFormHint', expFormCheck, []);
-    updateSplitPreview(trip, expAmtRaw, splitMode, payerVal); /* v8.3 實用：儲存前每人分攤預覽 */
+    updateSplitPreview(trip, expAmtRaw, splitMode, payerVal); /* v8.4 實用：儲存前每人分攤預覽 */
     var __ash=$('auditSelfHint'); if(__ash) __ash.textContent=(trip&&selfMemberUnset(trip))?'尚未選「我是哪一位」：請到設定選本人，新增/編輯/刪除才會顯示是誰做的。':'';
     if (saveExp) saveExp.disabled = !expAmtRaw || !!((expAmt && expAmt.level === 'hard') || (expDate && expDate.level === 'hard') || (splitCheck && splitCheck.level === 'hard') || partCheck);
     var curSelCurrent = $('localCurrencySelect'); /* v6.9 匯率檢查永遠用目前行程，不被新增模式污染 */
@@ -2582,7 +2591,7 @@ function auditLineText(trip,r){
     txt+='｜編輯：'+memberName(trip,r.updatedBy)+' · '+auditTimeText(r.updatedAt);
   else if(!r.createdBy && r.updatedBy) txt+='｜編輯：'+memberName(trip,r.updatedBy)+' · '+auditTimeText(r.updatedAt);
   return txt;
-} /* v8.3 誰記誰改，舊紀錄誠實未知 */
+} /* v8.4 誰記誰改，舊紀錄誠實未知 */
 function renderDeletedRecords(){
   var box=$('deletedRecordsList'); if(!box||!state.trips.length) return;
   var trip=activeTrip();
@@ -2590,10 +2599,107 @@ function renderDeletedRecords(){
     .slice().sort(function(a,b){return (Number(b.updatedAt)||0)-(Number(a.updatedAt)||0);})
     .map(function(d){
       var who=d.deletedBy?memberName(trip,d.deletedBy):'未知（舊紀錄）';
-      return '<div class="small" style="padding:4px 0;border-bottom:1px solid var(--line);">'+escHtml(d.kind==='topup'?'儲值':'消費')+'「'+escHtml(d.label||'（舊紀錄無說明）')+'」'+(d.amount!=null?' '+fmtThb(d.amount):'')+'<br>刪除：'+escHtml(who)+' · '+auditTimeText(d.updatedAt)+'</div>';
+      var canRestore=!!(d.snapshot&&d.snapshot.id===d.id);
+      return '<div class="small" style="padding:4px 0;border-bottom:1px solid var(--line);">'+escHtml(d.kind==='topup'?'儲值':'消費')+'「'+escHtml(d.label||'（舊紀錄無說明）')+'」'+(d.amount!=null?' '+fmtThb(d.amount):'')+'<br>刪除：'+escHtml(who)+' · '+auditTimeText(d.updatedAt)+(canRestore?' <button type="button" class="btn btn-ghost btn-sm" data-restore-deleted="'+escHtml(d.id)+'">還原這筆</button>':'（舊紀錄無快照，無法還原）')+'</div>';
     });
   box.innerHTML=rows.length?collapsedRowsHtml('deletedRecords:'+trip.id,'刪除紀錄',rows,rows.length+' 筆',false):'<div class="empty">尚無刪除紀錄。</div>';
 }
+
+function restoreDeletedRecord(id){ /* v8.4 刪錯還原 */
+  if (typeof isReadonlyRole==='function'&&isReadonlyRole()){showToast('唯讀權限：不能還原。');return;}
+  var trip=activeTrip(); var d=null;
+  (state.deletedIds||[]).forEach(function(x){if(x.id===id)d=x;});
+  if(!d||!d.snapshot){showToast('這筆舊紀錄沒有快照，無法還原。');return;}
+  var rec=JSON.parse(JSON.stringify(d.snapshot));
+  rec.updatedAt=Date.now(); rec.updatedBy=auditActorId(trip);
+  var list=d.kind==='topup'?trip.topups:trip.expenses;
+  if(!list.some(function(x){return x.id===rec.id;})) list.push(rec);
+  state.deletedIds=(state.deletedIds||[]).filter(function(x){return x.id!==id;});
+  save(); renderAll(); showToast('已還原「'+(d.label||'')+'」，結算已更新');
+}
+function renderSelfIdentityCard(){ /* v8.4 本人身分不用進設定找 */
+  var card=$('selfIdentityCard'); if(!card||!state.trips.length) return;
+  var trip=activeTrip(); var show=selfMemberUnset(trip);
+  card.style.display=show?'':'none'; if(!show) return;
+  $('selfIdentityChips').innerHTML=trip.members.map(function(m){
+    return '<button type="button" class="chip" data-self-pick="'+escHtml(m.id)+'">'+escHtml(m.name)+'</button>';}).join('');
+}
+function renderRecentChanges(){ /* v8.4 最近變更活動流,由稽核欄位組裝 */
+  var box=$('recentChangesList'); if(!box||!state.trips.length) return;
+  var trip=activeTrip(); var ev=[];
+  (trip.expenses||[]).forEach(function(e){
+    ev.push({ts:Number(e.createdAt)||Number(e.updatedAt)||0,txt:(e.createdBy?memberName(trip,e.createdBy):'未知')+' 新增「'+(e.note||e.category||'消費')+'」'+fmtThb(e.amount)});
+    if(e.updatedBy&&(Number(e.updatedAt)||0)>(Number(e.createdAt)||0)+1000)
+      ev.push({ts:Number(e.updatedAt)||0,txt:memberName(trip,e.updatedBy)+' 編輯「'+(e.note||e.category||'消費')+'」'+fmtThb(e.amount)});
+  });
+  (trip.topups||[]).forEach(function(x){
+    ev.push({ts:Number(x.createdAt)||Number(x.updatedAt)||0,txt:(x.createdBy?memberName(trip,x.createdBy):'未知')+' 儲值 '+fmtThb(x.amount)});
+  });
+  (state.deletedIds||[]).filter(function(d){return (d.kind==='expense'||d.kind==='topup')&&(!d.tripId||d.tripId===trip.id);})
+    .forEach(function(d){ev.push({ts:Number(d.updatedAt)||0,txt:(d.deletedBy?memberName(trip,d.deletedBy):'未知')+' 刪除「'+(d.label||'')+'」'+(d.amount!=null?fmtThb(d.amount):'')});});
+  ev.sort(function(a,b){return b.ts-a.ts;});
+  var rows=ev.slice(0,50).map(function(x){return '<div class="small" style="padding:4px 0;border-bottom:1px solid var(--line);">'+escHtml(x.txt)+'<br>'+auditTimeText(x.ts)+'</div>';});
+  box.innerHTML=rows.length?collapsedRowsHtml('recentChanges:'+trip.id,'最近變更',rows,rows.length+' 則',false):'<div class="empty">尚無變更紀錄。</div>';
+}
+/* v8.4 記帳草稿:只存本機,不進同步 */
+function draftKey(){return 'ledger-draft-'+(state.trips.length?activeTrip().id:'none');}
+function saveExpenseDraft(){
+  try{var amt=$('expAmount').value,note=$('expNote').value;
+    if(!amt&&!note){localStorage.removeItem(draftKey());return;}
+    localStorage.setItem(draftKey(),JSON.stringify({date:$('expDate').value,amount:amt,note:note,category:$('expCategory').value,payer:$('expPayer').value,editingId:(typeof editingExpenseId!=='undefined'?editingExpenseId:null),ts:Date.now()}));
+  }catch(e){}
+}
+function clearExpenseDraft(){try{localStorage.removeItem(draftKey());}catch(e){} var c=$('draftCard'); if(c)c.style.display='none';}
+function renderDraftCard(){
+  var card=$('draftCard'); if(!card||!state.trips.length) return;
+  var raw=null; try{raw=localStorage.getItem(draftKey());}catch(e){}
+  if(!raw){card.style.display='none';return;}
+  var d; try{d=JSON.parse(raw);}catch(e){card.style.display='none';return;}
+  if(!d||(!d.amount&&!d.note)){card.style.display='none';return;}
+  /* 表單已有內容且與草稿相同時不重複提示 */
+  if($('expAmount').value===String(d.amount||'')&&$('expNote').value===String(d.note||'')){card.style.display='none';return;}
+  $('draftText').textContent='金額 '+(d.amount||'—')+'、說明「'+(d.note||'（無）')+'」，打一半切走不會遺失。';
+  card.style.display='';
+}
+function resumeExpenseDraft(){
+  var raw=null; try{raw=localStorage.getItem(draftKey());}catch(e){}
+  if(!raw) return; var d=JSON.parse(raw);
+  if(d.date)$('expDate').value=d.date; $('expAmount').value=d.amount||''; $('expNote').value=d.note||'';
+  if(d.category)$('expCategory').value=d.category; if(d.payer)$('expPayer').value=d.payer;
+  $('draftCard').style.display='none';
+  if(typeof validateInstant==='function')validateInstant();
+  showToast('草稿已帶回表單，確認後按儲存');
+}
+/* v8.4 免費網頁推播:需主畫面+授權+後台VAPID設定,未設定誠實顯示 */
+function pushSupported(){return ('serviceWorker' in navigator)&&('PushManager' in window)&&('Notification' in window);}
+function renderPushStatus(msg){
+  var el=$('pushStatusText'); if(!el) return;
+  if(msg){el.textContent=msg;return;}
+  if(!pushSupported()){el.textContent='這台裝置/瀏覽器不支援網頁推播（LINE 內開啟也不行）。請加入主畫面後用圖示開啟再試；應用程式內通知維持正常。';return;}
+  if(Notification.permission==='granted')el.textContent='推播已授權。只推重要新增（新消費），不洗版；可在手機通知設定關閉。';
+  else if(Notification.permission==='denied')el.textContent='通知已被拒絕，請到手機設定允許本網站通知後再開啟。';
+  else el.textContent='需先加入主畫面並授權通知；只推重要新增，不洗版。LINE 內開啟無法推播，請用主畫面圖示開啟。';
+}
+async function enableWebPush(){
+  if(!pushSupported()){renderPushStatus();showToast('此開啟方式不支援推播，請加入主畫面後用圖示開啟');return;}
+  var cfg=loadSyncConfig();
+  if(!(cfg.enabled&&cfg.backend&&isValidSyncCode(cfg.backend.code))){showToast('請先加入同步帳本，推播才知道要推哪一團');return;}
+  try{
+    var perm=await Notification.requestPermission();
+    if(perm!=='granted'){renderPushStatus();return;}
+    var reg=await navigator.serviceWorker.ready;
+    var conf=await backendLedgerRequest('pushConfig',cfg);
+    if(!conf||!conf.configured||!conf.publicKey){
+      renderPushStatus('推播後台尚未設定完成（需管理人完成免費推播金鑰設定），目前不會假裝推播；應用程式內通知維持正常。');
+      showToast('推播後台尚未設定，尚未開啟');return;
+    }
+    var sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:urlB64ToUint8Array(conf.publicKey)});
+    await backendLedgerRequest('pushSubscribe',cfg,{subscription:sub.toJSON()});
+    renderPushStatus('推播已開啟：團員新增消費時會通知你，只推重要新增。');
+    showToast('推播已開啟');
+  }catch(e){renderPushStatus('推播開啟失敗：'+(e&&e.message?e.message:e));}
+}
+function urlB64ToUint8Array(s){var p='='.repeat((4-s.length%4)%4);var b=(s+p).replace(/-/g,'+').replace(/_/g,'/');var raw=atob(b);var out=new Uint8Array(raw.length);for(var i=0;i<raw.length;i++)out[i]=raw.charCodeAt(i);return out;}
 function renderAll() {
   renderOnboarding();
   renderCorruptBackupBanner();
@@ -2612,7 +2718,7 @@ function renderAll() {
   renderExpenseFormOptions();
   renderExpenseList();
   renderCategoryStats();
-  renderDeletedRecords(); /* v8.3 */
+  renderDeletedRecords(); renderSelfIdentityCard(); renderRecentChanges(); renderDraftCard(); renderPushStatus(); /* v8.4 */
   renderSettlement();
   renderPool();
   renderBudget();
@@ -2745,7 +2851,7 @@ function renderExpenseFormOptions() {
   updateTwdHint();
 }
 
-function setChipOn(chip,on){ chip.classList.toggle('on',!!on); chip.setAttribute('aria-pressed',String(!!on)); } /* v8.3 視覺與讀屏同步 */
+function setChipOn(chip,on){ chip.classList.toggle('on',!!on); chip.setAttribute('aria-pressed',String(!!on)); } /* v8.4 視覺與讀屏同步 */
 function selectedParticipants() {
   var ids = [];
   document.querySelectorAll('#participantChips .chip.on').forEach(function (c) { ids.push(c.getAttribute('data-member')); });
@@ -2879,10 +2985,10 @@ function expenseCardHtml(trip, e) {
       '<div class="exp-meta">' + escHtml(e.date || '') + ' · ' + escHtml(e.category || '其他') + ' · ' + payerLabel + '</div>' +
       '<div class="exp-meta">分攤：' + escHtml((e.participants && e.participants.length ? e.participants.map(function (id) { return memberName(trip, id); }).join('、') : '全體成員')) + '</div>' + /* v6.9 唯讀也能核對分攤 */
       '<div style="margin-top:4px;"><span class="tag' + (e.payer === 'pool' ? ' pool' : '') + '">' + splitLabel(e) + '</span></div>' +
-      '<div class="exp-meta audit-line">' + escHtml(auditLineText(trip,e)) + '</div>' + /* v8.3 */
+      '<div class="exp-meta audit-line">' + escHtml(auditLineText(trip,e)) + '</div>' + /* v8.4 */
       '<div class="exp-actions">' +
         '<button type="button" class="edit-btn" aria-label="編輯：' + escHtml((e.date||'')+' '+(e.note||e.category||'消費')+' '+fmtThb(e.amount)) + '" data-edit="' + escHtml(e.id) + '">編輯</button>' +
-        '<button type="button" class="edit-btn" aria-label="複製：' + escHtml((e.date||'')+' '+(e.note||e.category||'消費')+' '+fmtThb(e.amount)) + '" data-exp-copy="' + escHtml(e.id) + '">複製</button>' + /* v8.3 按鈕名稱可辨識 */
+        '<button type="button" class="edit-btn" aria-label="複製：' + escHtml((e.date||'')+' '+(e.note||e.category||'消費')+' '+fmtThb(e.amount)) + '" data-exp-copy="' + escHtml(e.id) + '">複製</button>' + /* v8.4 按鈕名稱可辨識 */
         '<button type="button" class="del-btn" aria-label="刪除：' + escHtml((e.date||'')+' '+(e.note||e.category||'消費')+' '+fmtThb(e.amount)) + '" data-del="' + escHtml(e.id) + '">刪除</button>' +
       '</div></div>' +
     '<div class="exp-amt"><div class="thb">' + fmtThb(e.amount) + '</div><div class="twd">' + convText(e.amount) + '</div></div></div>';
@@ -3176,7 +3282,7 @@ function transferRowHtml(trip, t, readonly) {
     '<label class="transfer-paid"><input type="checkbox" data-settle-paid="1" data-settle-kind="' + escHtml(t.kind) +
     '" data-settle-from="' + escHtml(t.from) + '" data-settle-to="' + escHtml(t.to) +
     '" data-settle-amount="' + escHtml(String(t.amount)) + '"' + (t.paid ? ' checked' : '') + (readonly ? ' disabled' : '') +
-    '> 已付款' + (readonly ? '（唯讀不能改）' : '') + '</label></div>';
+    '> 已付款' + (readonly ? '（唯讀不能改）' : '') + '</label>' + (t.markedAt ? '<div class="small">' + escHtml(t.markedBy ? memberName(trip,t.markedBy) : '未知（舊紀錄）') + ' · ' + auditTimeText(t.markedAt) + (t.paid ? ' 標記已付' : ' 取消標記') + '</div>' : '') + '</div>';
 }
 function stalePaidHtml(trip, stale) {
   if (!stale || !stale.length) return '';
@@ -3856,7 +3962,7 @@ function normalizeState(s) {
   if (!s.updatedAt) s.updatedAt = now;
   if (!Array.isArray(s.trips)) s.trips = [];
   var __strip69 = function (o, keys) { if (o && typeof o === 'object') Object.keys(o).forEach(function (k) { if (keys.indexOf(k) === -1) delete o[k]; }); };
-  (s.deletedIds || []).forEach(function (d) { __strip69(d, ['id','kind','updatedAt','deletedBy','label','amount','tripId']); });
+  (s.deletedIds || []).forEach(function (d) { __strip69(d, ['id','kind','updatedAt','deletedBy','label','amount','tripId','snapshot']); });
   (s.customCurrencies || []).forEach(function (c) { __strip69(c, ['code','name','symbol','createdAt','updatedAt']); });
   (s.favoriteDestinations || []).forEach(function (d) { __strip69(d, ['id','name','createdAt','updatedAt']); });
   s.trips.forEach(function (t) {
@@ -3865,7 +3971,7 @@ function normalizeState(s) {
     (t.members || []).concat(t.deletedMembers || []).forEach(function (m) { __strip69(m, ['id','name','createdAt','updatedAt','deletedAt']); });
     (t.expenses || []).forEach(function (e) { __strip69(e, ['id','date','amount','category','note','payer','split','participants','custom','createdAt','updatedAt','done','checked','createdBy','updatedBy']); if (e && e.custom) __strip69(e.custom, ['type','values']); });
     (t.topups || []).forEach(function (x) { __strip69(x, ['id','date','amount','memberId','note','createdAt','updatedAt','createdBy','updatedBy']); });
-    (t.settlementPaid || []).forEach(function (m) { __strip69(m, ['id','kind','from','to','amount','paid','paidAt','createdAt','updatedAt']); });
+    (t.settlementPaid || []).forEach(function (m) { __strip69(m, ['id','kind','from','to','amount','paid','paidAt','createdAt','updatedAt','markedBy']); });
     syncEnsureRecord(t, now);
     if (typeof normalizeFx === 'function') { try { normalizeFx(t, s.rate); } catch (e) {} }
     if (typeof t.destination !== 'string') t.destination = '';
@@ -4253,7 +4359,7 @@ function validateInviteInputField(inputId, hintId, btnId) {
       input.removeAttribute('aria-invalid');
     }
     else if (inv.invalid && input.value.trim().length < 18 && input.value.indexOf('#')<0 && input.value.indexOf('join=')<0) {
-      hint.textContent = '貼上完整邀請連結或邀請碼後，按鈕會啟用。'; /* v8.3 輸入中不早報錯 */
+      hint.textContent = '貼上完整邀請連結或邀請碼後，按鈕會啟用。'; /* v8.4 輸入中不早報錯 */
       hint.className = 'field-hint show'; input.removeAttribute('aria-invalid');
     }
     else if (inv.invalid) {
@@ -4577,7 +4683,7 @@ function renderSyncUI() {
   var gb = document.getElementById('ghBranch'); if (gb && document.activeElement !== gb) gb.value = cfg.github.branch || SYNC_DEFAULT_BRANCH;
   updateSyncProviderBoxes();
   updateInviteUI();
-  var __hic=document.getElementById('homeInviteCard'); if(__hic){ var __joined=!!(cfg.enabled&&cfg.backend&&cfg.backend.code); var __hi=document.getElementById('homeInviteInput'); __hic.style.display=(__joined&&!(__hi&&__hi.value.trim()))?'none':''; } /* v8.3 已加入不常駐首屏，設定頁仍可加入另一本 */
+  var __hic=document.getElementById('homeInviteCard'); if(__hic){ var __joined=!!(cfg.enabled&&cfg.provider==='backend'&&cfg.backend&&isValidSyncCode(cfg.backend.code)); var __hi=document.getElementById('homeInviteInput'); if(__joined&&__hi) __hi.value=''; __hic.style.display=__joined?'none':''; var __sib=document.getElementById('settingsInviteBox'); if(__sib)__sib.style.display=__joined?'none':''; } /* v8.4 已加入:被邀請視窗與設定加入欄都不出現,換帳先清除同步碼後再加入 */
   updateSyncProviderLabel();
   renderSyncMetaLine();
   if (typeof applyReadonlyMode === 'function') applyReadonlyMode();
@@ -4798,7 +4904,7 @@ function markSyncFailure(err, prefix) {
   meta.lastError = (err && err.message) ? err.message : String(err);
   meta.pendingSync = true;
   /* v6.8 400/403/413 重推同一份不會成功：停自動重推，避免 pending 迴圈與誤判紀錄消失；手動同步或改資料後再試 */
-  if (err && [400, 403, 413].indexOf(err.status) >= 0) { meta.syncBlocked = true; meta.syncBlockedVersion = 'v8.3'; meta.syncBlockedAt = Date.now(); } /* v8.3 新版自動重試 */
+  if (err && [400, 403, 413].indexOf(err.status) >= 0) { meta.syncBlocked = true; meta.syncBlockedVersion = 'v8.4'; meta.syncBlockedAt = Date.now(); } /* v8.4 新版自動重試 */
   var __retryMs = 0;
   if (err && (err.status === 401 || err.status === 429)) __retryMs = notePollFailure(err.status, err.retryAfterSec); /* v7.7/v7.8 */
   saveSyncMeta(meta);
@@ -5368,7 +5474,7 @@ async function autoRefreshSync(reason) {
   __syncRefreshing = true;
   try {
     var meta = loadSyncMeta();
-    if (meta.syncBlocked && meta.syncBlockedVersion !== 'v8.3') { meta.syncBlocked = false; saveSyncMeta(meta); } /* v8.3 舊版被擋、新版開啟自動重試，不用手動刪紀錄 */
+    if (meta.syncBlocked && meta.syncBlockedVersion !== 'v8.4') { meta.syncBlocked = false; saveSyncMeta(meta); } /* v8.4 舊版被擋、新版開啟自動重試，不用手動刪紀錄 */
     if (meta.pendingSync && !meta.syncBlocked && loadSyncConfig().backend.role !== 'readonly') { /* v6.8 被拒不自動重推，改拉雲端 */
       await pushToCloud(); /* 有待傳先上傳，伺服器合併回傳含團員新紀錄 */
     } else {
@@ -5589,7 +5695,7 @@ function resetExpenseFormForNext() {
     r.checked = (r.value === 'avg');
     var pill = r.closest('.radio-pill'); if (pill) pill.classList.toggle('on', r.checked);
   });
-  document.querySelectorAll('#participantChips .chip').forEach(function (c) { setChipOn(c,true); }); /* v8.3 */
+  document.querySelectorAll('#participantChips .chip').forEach(function (c) { setChipOn(c,true); }); /* v8.4 */
   document.querySelectorAll('.custom-split-input').forEach(function (inp) { inp.value = ''; });
   if (typeof toggleSplitBoxes === 'function') toggleSplitBoxes();
   if (typeof validateInstant === 'function') validateInstant();
@@ -5607,10 +5713,10 @@ function doSaveExpense(d) {
     found.date = d.date; found.amount = d.amount; found.category = d.category;
     found.note = d.note; found.payer = d.payer; found.split = d.split;
     found.participants = d.participants; found.custom = d.custom;
-    found.updatedAt = Date.now(); found.updatedBy = auditActorId(trip) || found.updatedBy || ''; /* v8.3 */
+    found.updatedAt = Date.now(); found.updatedBy = auditActorId(trip) || found.updatedBy || ''; /* v8.4 */
     __saveMsg = '已儲存修改';
   } else {
-    d.id = uid(); d.createdAt = Date.now(); d.updatedAt = Date.now(); d.createdBy = auditActorId(trip); d.updatedBy = d.createdBy; /* v8.3 */
+    d.id = uid(); d.createdAt = Date.now(); d.updatedAt = Date.now(); d.createdBy = auditActorId(trip); d.updatedBy = d.createdBy; /* v8.4 */
     trip.expenses.push(d);
     __justAddedRecordId = d.id; __justAddedAt = Date.now(); if (!__expExpandedDates) __expExpandedDates = {}; __expExpandedDates[d.date] = true; /* v7.3 新增舊日期也展開該日，看得到結果 */
     var __allDates = {}; trip.expenses.forEach(function (x) { if (x.date) __allDates[x.date] = true; });
@@ -5620,7 +5726,8 @@ function doSaveExpense(d) {
     __saveMsg = '已新增消費 ' + fmtThb(d.amount) + (__sameDay > 5 ? '（同日共 ' + __sameDay + ' 筆，明細先顯示前 5 筆，點「展開其餘」看全部）' : '');
   }
   try { localStorage.setItem('ledger-last-payer', JSON.stringify({ tripId: trip.id, payer: d.payer })); localStorage.setItem('ledger-last-category', d.category); } catch (e) {} /* v6.9 付款人依行程記 */
-  save();
+  save(); clearExpenseDraft(); /* v8.4 儲存成功清草稿 */
+  if (!editingExpenseId) { try { var __pcfg=loadSyncConfig(); if (__pcfg.enabled&&__pcfg.backend&&isValidSyncCode(__pcfg.backend.code)) backendLedgerRequest('pushNotify',__pcfg).catch(function(){}); } catch(e){} } /* v8.4 新增消費重要推播,失敗不擋記帳 */
   if (__saveMsg) showToast(saveToastMessage(__saveMsg)); /* v6.6 離線明確顯示已存本機待同步 */
   cancelEditMode();
   renderAll();
@@ -5687,7 +5794,7 @@ function startEditExpense(id) {
   });
   document.querySelectorAll('#participantChips .chip').forEach(function (chip) {
     var on = (e.participants || []).indexOf(chip.getAttribute('data-member')) !== -1;
-    setChipOn(chip,on); /* v8.3 */
+    setChipOn(chip,on); /* v8.4 */
   });
   toggleSplitBoxes();
   if (e.split === 'custom' && e.custom) {
@@ -5738,7 +5845,7 @@ function copyExpenseToForm(id) {
   if (!copyExpenseToForm.__confirmed && (editingExpenseId || (($('expAmount')&&$('expAmount').value)||($('expNote')&&$('expNote').value.trim())))) {
     showConfirm('表單有未儲存內容','複製會覆寫目前填到一半的消費（或取消正在編輯的那筆，編輯內容不儲存）。確定覆寫？','確定複製覆寫',function(){ copyExpenseToForm.__confirmed=true; copyExpenseToForm(id); copyExpenseToForm.__confirmed=false; });
     return;
-  } /* v8.3 複製不默默覆寫未儲存 */
+  } /* v8.4 複製不默默覆寫未儲存 */
   if (editingExpenseId) cancelEditMode(); /* 複製是新增，原本編輯中那筆不動 */
   renderExpenseFormOptions();
   $('expDate').value = defaultExpenseDate(trip, todayStr());
@@ -5755,7 +5862,7 @@ function copyExpenseToForm(id) {
   var __partMissing = false;
   document.querySelectorAll('#participantChips .chip').forEach(function (chip) {
     var on = !(e.participants && e.participants.length) || e.participants.indexOf(chip.getAttribute('data-member')) !== -1;
-    setChipOn(chip,on); /* v8.3 */
+    setChipOn(chip,on); /* v8.4 */
   });
   (e.participants || []).forEach(function (pid) {
     if (!trip.members.some(function (m) { return m.id === pid; })) __partMissing = true;
@@ -5788,16 +5895,16 @@ function deleteExpense(id) {
   var e = null;
   trip.expenses.forEach(function (x) { if (x.id === id) e = x; });
   if (!e) return;
-  showConfirm('刪除這筆消費？', '「' + (e.note || '') + '」' + fmtThb(e.amount) + '（' + (e.date || '') + '，' + (e.payer === 'pool' ? '公款支付' : memberName(trip, e.payer) + ' 先付') + '）\n刪除後結算與公款餘額會跟著變，無法復原。同步後團員手機也會刪除這筆。', '刪除', function () {
+  showConfirm('刪除這筆消費？', '「' + (e.note || '') + '」' + fmtThb(e.amount) + '（' + (e.date || '') + '，' + (e.payer === 'pool' ? '公款支付' : memberName(trip, e.payer) + ' 先付') + '）\n刪除後結算與公款餘額會跟著變；刪錯可到下方「刪除紀錄」還原。同步後團員手機也會刪除這筆。', '刪除', function () {
     if (!state.deletedIds) state.deletedIds = [];
-    state.deletedIds.push({ id: id, kind: 'expense', updatedAt: Date.now(), deletedBy: auditActorId(trip), label: (e.note||e.category||'消費').slice(0,200), amount: Number(e.amount)||0, tripId: trip.id }); /* v8.3 誰刪除 */
+    state.deletedIds.push({ id: id, kind: 'expense', updatedAt: Date.now(), deletedBy: auditActorId(trip), label: (e.note||e.category||'消費').slice(0,200), amount: Number(e.amount)||0, tripId: trip.id, snapshot: JSON.parse(JSON.stringify(e)) }); /* v8.4 誰刪除+可還原快照 */
     trip.expenses = trip.expenses.filter(function (x) { return x.id !== id; });
     if (editingExpenseId === id) { /* v7.1 刪除正在編輯紀錄清空表單 */
       cancelEditMode(); $('expAmount').value = ''; $('expNote').value = '';
       if (typeof resetExpenseFormForNext === 'function') resetExpenseFormForNext();
     }
     save(); renderAll();
-    showToast('已刪除該筆消費');
+    showToast('已刪除該筆消費，刪錯可到「刪除紀錄」還原');
   });
 }
 
@@ -5817,11 +5924,11 @@ function deleteTopup(id) {
   var newBal = round2(poolBalance(trip).balance - (Number(x.amount) || 0));
   showConfirm('刪除這筆儲值？', memberName(trip, x.memberId) + ' 儲值 ' + fmtThb(x.amount) + '（' + (x.date || '') + '）\n刪除後公款餘額變成 ' + fmtThb(newBal) + (newBal < 0 ? '，會變成負數，代表有人要補公款。' : '。'), '刪除', function () {
     if (!state.deletedIds) state.deletedIds = [];
-    state.deletedIds.push({ id: id, kind: 'topup', updatedAt: Date.now(), deletedBy: auditActorId(trip), label: (memberName(trip,x.memberId)+' 儲值'+(x.note?' '+x.note:'')).slice(0,200), amount: Number(x.amount)||0, tripId: trip.id });
+    state.deletedIds.push({ id: id, kind: 'topup', updatedAt: Date.now(), deletedBy: auditActorId(trip), label: (memberName(trip,x.memberId)+' 儲值'+(x.note?' '+x.note:'')).slice(0,200), amount: Number(x.amount)||0, tripId: trip.id, snapshot: JSON.parse(JSON.stringify(x)) }); /* v8.4 可還原 */
     trip.topups = trip.topups.filter(function (t) { return t.id !== id; });
     if (editingTopupId === id) { cancelEditTopup(); $('topupAmount').value = ''; $('topupNote').value = ''; } /* v7.1 */
     save(); renderAll();
-    showToast('已刪除該筆儲值');
+    showToast('已刪除該筆儲值，刪錯可到「刪除紀錄」還原');
   });
 }
 
@@ -5957,10 +6064,10 @@ function exportJson() {
 }
 function exportCsv() {
   var trip = activeTrip();
-  var rows = [['日期', '說明', '分類', '金額(' + localCurrency() + ')', '金額(' + homeCurrency() + ')', '付款人', '分帳方式', '分攤成員']];
+  var rows = [['日期', '說明', '分類', '金額(' + localCurrency() + ')', '金額(' + homeCurrency() + ')', '付款人', '分帳方式', '分攤成員', '新增者', '新增時間', '編輯者', '編輯時間']] /* v8.4 CSV稽核欄 */;
   filteredExpenses(trip).forEach(function (e) {
     rows.push([e.date || '', e.note || '', e.category || '其他', Number(e.amount) || 0, getRate() > 0 ? thbToTwd(e.amount) : '匯率未設定', /* v6.9 不顯示假 0 */
-      e.payer === 'pool' ? '公款' : memberName(trip, e.payer), splitLabel(e), (e.participants || []).map(function (id) { return memberName(trip, id); }).join('、')]);
+      e.payer === 'pool' ? '公款' : memberName(trip, e.payer), splitLabel(e), (e.participants || []).map(function (id) { return memberName(trip, id); }).join('、'), e.createdBy?memberName(trip,e.createdBy):'未知（舊紀錄）', auditTimeText(e.createdAt||e.updatedAt), e.updatedBy?memberName(trip,e.updatedBy):'', e.updatedBy?auditTimeText(e.updatedAt):'']);
   });
   if (rows.length <= 1) { showToast('目前沒有可匯出的消費（篩選無結果），不下載空檔'); return; }
   var csv = '\uFEFF' + rows.map(function (r) {
@@ -6369,6 +6476,16 @@ function bindEvents() {
     __doSwitchTrip();
   });
   $('expForm').addEventListener('submit', function (e) { e.preventDefault(); submitExpenseForm(false); });
+  ['expAmount','expNote','expDate','expCategory','expPayer'].forEach(function(fid){var el=$(fid); if(el){el.addEventListener('input',saveExpenseDraft); el.addEventListener('change',saveExpenseDraft);}}); /* v8.4 草稿 */
+  var __dr=$('draftResumeBtn'); if(__dr)__dr.addEventListener('click',resumeExpenseDraft);
+  var __dd=$('draftDiscardBtn'); if(__dd)__dd.addEventListener('click',function(){clearExpenseDraft();showToast('草稿已捨棄');});
+  var __pe=$('pushEnableBtn'); if(__pe)__pe.addEventListener('click',enableWebPush);
+  document.addEventListener('click',function(ev){
+    var rb=ev.target.closest&&ev.target.closest('[data-restore-deleted]');
+    if(rb){restoreDeletedRecord(rb.getAttribute('data-restore-deleted'));return;}
+    var sp=ev.target.closest&&ev.target.closest('[data-self-pick]');
+    if(sp){var t=activeTrip(); setSelfMember(t,sp.getAttribute('data-self-pick')); renderAll(); showToast('已設定你是「'+memberName(t,sp.getAttribute('data-self-pick'))+'」');}
+  });
   $('copyLastExpenseBtn').addEventListener('click', function () { copyExpenseToForm(null); }); /* v8.2 */
   $('cancelEditBtn').addEventListener('click', function () {
     cancelEditMode();
