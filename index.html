@@ -468,7 +468,7 @@ button:disabled{opacity:.45;}
           <div id="customSplitRows" style="margin-top:8px;"></div>
           <div class="small" id="customSplitHint"></div>
         </div>
-        <div id="poolWarn"></div>
+        <div class="field-hint" id="expFormHint" role="status" aria-live="polite"></div><div id="poolWarn"></div>
         <div style="height:14px;"></div>
         <button type="submit" class="btn btn-primary" id="saveExpenseBtn">儲存消費</button>
       </form>
@@ -599,7 +599,7 @@ button:disabled{opacity:.45;}
   <!-- ============ 設定 ============ -->
   <section class="tab-panel" id="tab-settings">
     <p class="settings-lead">常用設定在這裡，進階功能收在最下方。</p>
-    <p class="sub" id="appVersionNote" style="text-align:right;margin:0 4px 8px;">旅遊分帳 v5.8</p>
+    <p class="sub" id="appVersionNote" style="text-align:right;margin:0 4px 8px;">旅遊分帳 v5.9</p>
     <div class="card">
       <h2>行程</h2>
       <label for="tripNameInput">行程名稱</label>
@@ -659,14 +659,14 @@ button:disabled{opacity:.45;}
         <div><label for="localCurrencyCustom">自訂當地幣種代碼 <span class="hint">3 個英文字母，例如 EUR</span></label><input type="text" id="localCurrencyCustom" maxlength="3" placeholder="留空表示用上方選單" style="text-transform:uppercase;"></div>
         <div><label for="homeCurrencyCustom">自訂回家幣種代碼</label><input type="text" id="homeCurrencyCustom" maxlength="3" placeholder="留空表示用上方選單" style="text-transform:uppercase;"></div>
       </div>
-      <div style="height:10px;"></div>
+      <div class="field-hint" id="currencyCodeHint" role="status" aria-live="polite"></div><div style="height:10px;"></div>
       <div class="row">
         <button type="button" class="btn btn-ghost" id="swapCurrencyBtn">⇄ 互換幣種</button>
         <button type="button" class="btn btn-teak" id="saveCurrencyBtn">儲存幣種</button>
       </div>
       <div id="fxStatusBox" class="fx-status" style="margin-top:12px;"></div>
       <label for="rateInput" id="rateInputLabel">1 THB ＝ 多少 TWD</label>
-      <input type="number" id="rateInput" min="0.0001" step="0.0001" inputmode="decimal">
+      <input type="number" id="rateInput" min="0.0001" step="0.0001" inputmode="decimal"><div class="field-hint" id="rateHint" role="status" aria-live="polite"></div>
       <div class="small" style="margin-top:6px;">換匯試算：<span id="rateTestFrom">฿2000</span> × <span id="rateEcho">0.93</span> ＝ <span id="rateTest">NT$1860</span></div>
       <div style="height:12px;"></div>
       <div class="row">
@@ -754,7 +754,7 @@ button:disabled{opacity:.45;}
         <div><label for="newCurrencySymbol">符號 <span class="hint">可留空</span></label><input type="text" id="newCurrencySymbol" maxlength="4" placeholder="例如 €"></div>
       </div>
       <div style="height:8px;"></div>
-      <button type="button" class="btn btn-teak" id="addCustomCurrencyBtn">新增自訂幣種</button>
+      <div class="field-hint" id="customCurrencyHint" role="status" aria-live="polite"></div><button type="button" class="btn btn-teak" id="addCustomCurrencyBtn">新增自訂幣種</button>
     </div>
 
 </details>
@@ -796,7 +796,7 @@ button:disabled{opacity:.45;}
 </details>
   </section>
   <footer class="app-footer">
-    <a href="https://kavida-studio.vercel.app/" target="_blank" rel="noopener noreferrer">旅遊分帳 · Developed by KAVIDA</a> <span>v5.8</span>
+    <a href="https://kavida-studio.vercel.app/" target="_blank" rel="noopener noreferrer">旅遊分帳 · Developed by KAVIDA</a> <span>v5.9</span>
   </footer>
 </div>
 
@@ -1583,6 +1583,7 @@ function showOnboardStep(n) {
     var home = $('onboardHomeCurrency');
     if (home && !home.dataset.touched && !home.value) home.value = 'TWD';
   }
+  if (typeof validateInstant === 'function') validateInstant();
 }
 function validateOnboardStep(n) {
   if (n === 1) {
@@ -1629,6 +1630,9 @@ function instantBudgetCheck(totalRaw, catValues) {
   }
   var sum = 0; (catValues || []).forEach(function (v) { sum += Math.round(Number(v) || 0); });
   total = Math.round(total);
+  if (total === 0 && sum > 0) {
+    return { level: 'warn', msg: '分類預算合計 ' + sum + '，但總預算未設定（0），兩邊不一致，請補總預算或清空分類。' };
+  }
   if (total > 0 && sum > 0 && sum !== total) {
     return { level: 'warn', msg: '分類預算合計 ' + sum + '，總預算 ' + total + '，差額 ' + Math.abs(sum - total) + '（分類比總預算' + (sum > total ? '多' : '少') + '）。改好兩邊才一致。' };
   }
@@ -1641,6 +1645,62 @@ function instantCurrencyCheck(destText, currentCode) {
   }
   return null;
 }
+/* v5.9 即時偵錯補齊：分攤、重複、匯率、幣種代碼、首次引導 */
+function instantSplitCheck(mode, type, amountRaw, values) {
+  if (mode !== 'custom') return null;
+  var vals = (values || []).map(function (v) { return Number(v) || 0; });
+  if ((values || []).some(function (v) { return v !== '' && Number(v) < 0; })) {
+    return { level: 'hard', msg: '自訂分攤不能是負數，請改好再儲存。' };
+  }
+  var sum = vals.reduce(function (a, b) { return a + b; }, 0);
+  var amt = Number(amountRaw) || 0;
+  if (amt > 0 && sum <= 0) return { level: 'hard', msg: '自訂分攤還沒有填任何數字，請至少填一位成員的分攤。' };
+  if (type === 'amount' && amt > 0 && Math.abs(Math.round((amt - sum) * 100) / 100) > 0.009) {
+    return { level: 'warn', msg: '自訂分攤合計與消費金額不一致，差額會自動補到最大份；打錯請現在改。' };
+  }
+  return null;
+}
+function instantDuplicateCheck(candidate, expenses, editingId) {
+  if (!candidate || !(Number(candidate.amount) > 0) || !candidate.date) return null;
+  var note = (candidate.note || '').trim();
+  var dup = (expenses || []).some(function (e) {
+    return e.id !== editingId && e.date === candidate.date &&
+      Math.abs((Number(e.amount) || 0) - Number(candidate.amount)) < 0.005 &&
+      e.payer === candidate.payer && ((e.note || '').trim() === note) && note !== '';
+  });
+  return dup ? { level: 'warn', msg: '同一天已有一筆相同金額、付款人與說明的消費，可能是重複記帳；確定是兩筆再儲存。' } : null;
+}
+function instantRateCheck(raw, localCode, homeCode) {
+  if (raw === '' || raw === null || raw === undefined) return null;
+  var v = Number(raw);
+  if (isNaN(v) || v <= 0) return { level: 'hard', msg: '匯率要大於 0，現在是 ' + raw + '，請改好再儲存。' };
+  if (localCode && homeCode && localCode === homeCode && v !== 1) {
+    return { level: 'hard', msg: '當地與回家幣種相同，匯率只能是 1，請改回 1。' };
+  }
+  if (v >= 10000 || v <= 0.00001) return { level: 'warn', msg: '匯率數字很極端，請確認小數點沒有打錯位。' };
+  return null;
+}
+function instantCurrencyCodeCheck(code, required) {
+  var c = (code || '').trim().toUpperCase();
+  if (!c) return required ? { level: 'hard', msg: '請填 3 個英文字母的幣種代碼，例如 EUR。' } : null;
+  if (!/^[A-Z]{3}$/.test(c)) return { level: 'hard', msg: '幣種代碼要剛好 3 個英文字母，現在是「' + c + '」，請改好再儲存。' };
+  return null;
+}
+function instantOnboardCheck(destination, memberNames) {
+  var names = (memberNames || []).map(function (x) { return (x || '').trim(); }).filter(Boolean);
+  if (destination !== null && destination !== undefined && !(destination || '').trim()) {
+    return { level: 'hard', msg: '請先填目的地，下一步才能繼續。' };
+  }
+  if (memberNames !== null && memberNames !== undefined) {
+    if (!names.length) return { level: 'hard', msg: '請填至少一位成員姓名。' };
+    if (names.length > 20) return { level: 'hard', msg: '成員最多 20 位，現在 ' + names.length + ' 位，請刪減。' };
+    var dup = names.filter(function (n, i) { return names.indexOf(n) !== i; })[0];
+    if (dup) return { level: 'hard', msg: '成員「' + dup + '」重複了，請刪掉一個。' };
+    var poolName = names.filter(function (n) { return n === '公款' || n === '公款錢包'; })[0];
+    if (poolName) return { level: 'hard', msg: '「' + poolName + '」會跟公款錢包混淆，請換一個名字。' };
+  }
+  return null;
+}
 function setFieldHint(id, check, fieldIds) {
   var el = $(id);
   if (el) {
@@ -1649,7 +1709,8 @@ function setFieldHint(id, check, fieldIds) {
   }
   (fieldIds || []).forEach(function (fid) {
     var f = $(fid);
-    if (f) f.classList.toggle('field-error', !!(check && check.level === 'hard'));
+    if (f) { f.classList.toggle('field-error', !!(check && check.level === 'hard'));
+      if (check && check.level === 'hard') f.setAttribute('aria-invalid', 'true'); else f.removeAttribute('aria-invalid'); }
   });
   return check;
 }
@@ -1697,7 +1758,48 @@ function validateInstant() {
     var dup = obNames.filter(function (n, i) { return obNames.indexOf(n) !== i; })[0];
     setFieldHint('onboardMemberHint',
       dup ? { level: 'hard', msg: '成員「' + dup + '」重複了，請刪掉一個。' } : null, ['onboardMembers']);
-    return { tripDate: tripDate, expDate: expDate, expAmt: expAmt, topAmt: topAmt, mem: mem, bud: bud, obDate: obDate };
+    /* v5.9：分攤/重複/公款自付即時提醒；硬錯誤停用儲存 */
+    var splitVals = [];
+    document.querySelectorAll('.custom-split-input').forEach(function (inp) { splitVals.push(inp.value); });
+    var splitMode = (typeof currentSplitMode === 'function') ? currentSplitMode() : 'avg';
+    var splitType = (typeof currentCustomType === 'function') ? currentCustomType() : 'ratio';
+    var splitCheck = instantSplitCheck(splitMode, splitType, expAmtRaw, splitVals);
+    var payerVal = $('expPayer') ? $('expPayer').value : '';
+    var poolSelf = (payerVal === 'pool' && splitMode === 'self')
+      ? { level: 'warn', msg: '付款人是公款又選「付款人自付」：公款不是個人，儲存後會改按全體平均分攤。' } : null;
+    var dupCheck = trip ? instantDuplicateCheck(
+      { date: $('expDate') && $('expDate').value, amount: expAmtRaw, payer: payerVal, note: $('expNote') && $('expNote').value },
+      trip.expenses, (typeof editingExpenseId !== 'undefined') ? editingExpenseId : null) : null;
+    var expFormCheck = (splitCheck && splitCheck.level === 'hard') ? splitCheck : (poolSelf || dupCheck || splitCheck);
+    setFieldHint('expFormHint', expFormCheck, []);
+    if (saveExp) saveExp.disabled = !!((expAmt && expAmt.level === 'hard') || (splitCheck && splitCheck.level === 'hard'));
+    var rateCheck = setFieldHint('rateHint',
+      instantRateCheck($('rateInput') && $('rateInput').value,
+        ($('localCurrencyCustom') && $('localCurrencyCustom').value.trim().toUpperCase()) || (curSel && curSel.value),
+        ($('homeCurrencyCustom') && $('homeCurrencyCustom').value.trim().toUpperCase()) || ($('homeCurrencySelect') && $('homeCurrencySelect').value)),
+      ['rateInput']);
+    var saveRate = $('saveRateBtn');
+    if (saveRate) saveRate.disabled = !!(rateCheck && rateCheck.level === 'hard');
+    var codeCheck = instantCurrencyCodeCheck($('localCurrencyCustom') && $('localCurrencyCustom').value, false) ||
+      instantCurrencyCodeCheck($('homeCurrencyCustom') && $('homeCurrencyCustom').value, false);
+    setFieldHint('currencyCodeHint', codeCheck, ['localCurrencyCustom', 'homeCurrencyCustom']);
+    var saveCur = $('saveCurrencyBtn');
+    if (saveCur) saveCur.disabled = !!(codeCheck && codeCheck.level === 'hard');
+    var newCodeCheck = instantCurrencyCodeCheck($('newCurrencyCode') && $('newCurrencyCode').value, false);
+    setFieldHint('customCurrencyHint', newCodeCheck, ['newCurrencyCode']);
+    var addCur = $('addCustomCurrencyBtn');
+    if (addCur) addCur.disabled = !!(newCodeCheck && newCodeCheck.level === 'hard');
+    /* v5.9：首次引導即時擋下一步，不等按了才跳提示 */
+    var obDest = instantOnboardCheck($('onboardDestination') && $('onboardDestination').value, null);
+    var obMem = instantOnboardCheck(null, obNames);
+    if (obMem) setFieldHint('onboardMemberHint', obMem, ['onboardMembers']);
+    var obNext = $('onboardNextBtn'), obCreate = $('createFirstTripBtn');
+    var step = (typeof __onboardStep !== 'undefined') ? __onboardStep : 1;
+    if (obNext) obNext.disabled = !!((step === 1 && ((obDest && obDest.level === 'hard') || (obDate && obDate.level === 'hard'))) ||
+      (step === 2 && obMem && obMem.level === 'hard'));
+    if (obCreate) obCreate.disabled = !!((obDest && obDest.level === 'hard') || (obDate && obDate.level === 'hard') || (obMem && obMem.level === 'hard'));
+    return { tripDate: tripDate, expDate: expDate, expAmt: expAmt, topAmt: topAmt, mem: mem, bud: bud, obDate: obDate,
+      splitCheck: splitCheck, dupCheck: dupCheck, rateCheck: rateCheck, codeCheck: codeCheck, obMem: obMem };
   } catch (e) { return null; }
 }
 function renderLegacyAndTripWarnings(onboardingEmpty) {
