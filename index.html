@@ -1549,26 +1549,60 @@ function computeSettlement(trip) {
 }
 
 function minTransfers(net) {
-  var creditors = [], debtors = [];
+  /* v6.5 真最少轉帳次數：把淨額分成最多組「組內總和為零」，每組人數-1 次，
+     總次數 = 非零人數 - 組數，這是數學上的最少（貪婪配對不一定最少）。
+     16 人以內用子集 DP 精確求解；超過用貪婪（成員上限 20，實務幾乎都精確）。 */
+  var people = [];
   Object.keys(net).forEach(function (id) {
-    var v = round2(net[id]); /* POOL-FIX v4.1：轉帳金額用 round2，不用 roundInt。
-      舊邏輯用 roundInt：100.5 元三人均攤（每人 33.5）的轉帳總額被算成 99，憑空少 1.5 元。 */
-    if (v > 0.004) creditors.push({ id: id, amount: v });
-    else if (v < -0.004) debtors.push({ id: id, amount: -v });
+    var cents = Math.round((Number(net[id]) || 0) * 100);
+    if (cents !== 0) people.push({ id: id, cents: cents });
   });
-  creditors.sort(function (a, b) { return b.amount - a.amount; });
-  debtors.sort(function (a, b) { return b.amount - a.amount; });
-  var out = [], i = 0, j = 0;
-  while (i < debtors.length && j < creditors.length) {
-    var d = debtors[i], c = creditors[j];
-    var amt = round2(Math.min(d.amount, c.amount));
-    out.push({ from: d.id, to: c.id, amount: amt });
-    d.amount = d.amount - amt;
-    c.amount = c.amount - amt;
-    if (d.amount <= 0.004) i++;
-    if (c.amount <= 0.004) j++;
+  if (!people.length) return [];
+  function settleGroup(group) {
+    var cred = group.filter(function (x) { return x.cents > 0; }).map(function (x) { return { id: x.id, amt: x.cents }; });
+    var debt = group.filter(function (x) { return x.cents < 0; }).map(function (x) { return { id: x.id, amt: -x.cents }; });
+    cred.sort(function (a, b) { return b.amt - a.amt; });
+    debt.sort(function (a, b) { return b.amt - a.amt; });
+    var out = [], i = 0, j = 0;
+    while (i < debt.length && j < cred.length) {
+      var amt = Math.min(debt[i].amt, cred[j].amt);
+      if (amt > 0) out.push({ from: debt[i].id, to: cred[j].id, amount: amt / 100 });
+      debt[i].amt -= amt; cred[j].amt -= amt;
+      if (debt[i].amt === 0) i++;
+      if (cred[j].amt === 0) j++;
+    }
+    return out;
   }
-  return out;
+  if (people.length > 16) return settleGroup(people);
+  var n = people.length, size = 1 << n;
+  var sum = new Array(size).fill(0);
+  for (var mask = 1; mask < size; mask++) {
+    var low = mask & -mask, bit = Math.log2(low);
+    sum[mask] = sum[mask ^ low] + people[bit].cents;
+  }
+  var dp = new Array(size).fill(-Infinity), choice = new Array(size).fill(0);
+  dp[0] = 0;
+  for (var m = 1; m < size; m++) {
+    var first = Math.log2(m & -m);
+    for (var sub = m; sub; sub = (sub - 1) & m) {
+      if (!(sub & (1 << first))) continue;
+      if (sum[sub] !== 0) continue;
+      var rest = m ^ sub;
+      if (dp[rest] + 1 > dp[m]) { dp[m] = dp[rest] + 1; choice[m] = sub; }
+    }
+  }
+  var full = size - 1, groups = [];
+  if (dp[full] === -Infinity) return settleGroup(people); /* 淨額總和不為零的異常資料，退回貪婪 */
+  var cur = full;
+  while (cur) {
+    var g = choice[cur], group = [];
+    for (var k = 0; k < n; k++) if (g & (1 << k)) group.push(people[k]);
+    groups.push(group);
+    cur ^= g;
+  }
+  var result = [];
+  groups.forEach(function (group) { result = result.concat(settleGroup(group)); });
+  return result;
 }
 </script>
 <script>
