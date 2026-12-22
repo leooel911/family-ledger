@@ -282,6 +282,7 @@ select:focus,input:focus,textarea:focus{box-shadow:0 0 0 3px rgba(199,154,91,.25
     <div style="height:8px;"></div>
     <button type="button" class="btn btn-ghost" id="onboardSampleBtn">用範例試試（範例可刪除）</button>
     <p class="sub" style="margin-top:10px;">收到團員邀請連結的人不用建立，點邀請連結加入就會直接看到雲端帳本。</p>
+    <p class="sub" id="legacyCleanNote" style="display:none;margin-top:10px;"></p>
   </section>
 
   <nav class="tabs" aria-label="功能分頁">
@@ -645,8 +646,10 @@ select:focus,input:focus,textarea:focus{box-shadow:0 0 0 3px rgba(199,154,91,.25
 
     <div class="card danger-zone">
       <h2>清除資料</h2>
-      <p class="sub">會刪除本機全部行程、消費、公款與預算。請先匯出 JSON 備份。</p>
-      <button type="button" class="btn btn-danger" id="clearDataBtn">清除全部資料</button>
+      <p class="sub">只清這支手機、回到空白開始，雲端帳本不受影響；同步碼會一併從本機移除，之後用邀請連結重新加入。請先匯出 JSON 備份。</p>
+      <button type="button" class="btn btn-ghost" id="clearLocalBtn" style="margin-bottom:8px;">清除本機資料重新開始</button>
+      <p class="sub">下面這個會刪除本機全部行程、消費、公款與預算，開啟同步時雲端也會同步刪除。請先匯出 JSON 備份。</p>
+      <button type="button" class="btn btn-danger" id="clearDataBtn">清除全部資料（含雲端同步刪除）</button>
     </div>
 </details>
   </section>
@@ -1014,6 +1017,64 @@ function emptyState() {
     customCurrencies: [], favoriteDestinations: [] };
 }
 function defaultState() { return emptyState(); }
+/* v5.3.2：清除「未動過的舊版內建預設」。
+   舊版點開就塞預設行程與名單，存在已開啟過的手機本機；新版程式碼已無預設，
+   但本機舊資料還在，看起來仍有預設名單。判斷保守，指紋全中才清：
+   預設行程名＋預設成員組合＋預設預算（或零預算）＋無消費無儲值無刪除成員
+   ＋日期未填（或起訖同日）＋主題未改＋匯率非手動。
+   有任何消費/儲值/改名/改日期/改成員/改預算，一律保留，過去有效紀錄不刪。
+   成員指紋用跳脫碼寫，避免把舊名單當內建資料出貨。 */
+var LEGACY_PRESET_MEMBERS = ['\u61b2\u54e5', '\u8431', '\u5c0f\u5be6'];
+var legacyPresetCleanedCount = 0;
+function isUntouchedLegacyPresetTrip(t) {
+  if (!t || typeof t !== 'object') return false;
+  if ((t.expenses || []).length || (t.topups || []).length || (t.deletedMembers || []).length) return false;
+  var names = (t.members || []).map(function (m) { return m && m.name; });
+  if (names.length !== LEGACY_PRESET_MEMBERS.length) return false;
+  for (var i = 0; i < names.length; i++) if (names[i] !== LEGACY_PRESET_MEMBERS[i]) return false;
+  if (t.theme) return false;
+  if (t.fx && t.fx.mode === 'manual') return false;
+  var budget = t.budget || { total: 0, byCategory: {} };
+  var cats = budget.byCategory || {};
+  var catKeys = Object.keys(cats);
+  var isTokyoBudget = Number(budget.total) === 155000 && catKeys.length === 5 &&
+    Number(cats['\u4ea4\u901a']) === 15000 && Number(cats['\u4f4f\u5bbf']) === 60000 &&
+    Number(cats['\u8cfc\u7269']) === 20000 && Number(cats['\u9580\u7968']) === 30000 &&
+    Number(cats['\u9910\u98f2']) === 30000;
+  var isZeroBudget = Number(budget.total) === 0 && catKeys.every(function (k) { return Number(cats[k]) === 0; });
+  var name = (t.name || '').trim(), dest = (t.destination || '').trim();
+  var noDates = !t.startDate && !t.endDate;
+  var sameDay = t.startDate && t.startDate === t.endDate;
+  if (isTokyoBudget) {
+    return noDates && (name === '\u6771\u4eac\u8fea\u58eb\u5c3c' || name === '\u6211\u7684\u65c5\u7a0b') &&
+      (dest === '' || dest === '\u6771\u4eac\u8fea\u58eb\u5c3c\u6a02\u5712 / \u8fea\u58eb\u5c3c\u6d77\u6d0b' || dest === '\u6771\u4eac\u8fea\u58eb\u5c3c');
+  }
+  if (isZeroBudget) {
+    return dest === '' && (noDates || sameDay) &&
+      (name === '\u5bb6\u65cf\u65c5\u904a\u884c' || name === '\u6211\u7684\u65c5\u7a0b');
+  }
+  return false;
+}
+function cleanupLegacyPresetTrips(s) {
+  if (!s || !Array.isArray(s.trips) || !s.trips.length) return 0;
+  /* 同步開啟時不自動清：雲端同一趟可能已被團員編輯，自動刪除會誤刪有效紀錄。
+     邀請加入既有帳本時本機預設會被雲端取代；要空白重來用設定裡的本機清除。 */
+  try { if (typeof syncIsEnabled === 'function' && syncIsEnabled()) return 0; } catch (e) {}
+  var before = s.trips.length;
+  s.trips = s.trips.filter(function (t) { return !isUntouchedLegacyPresetTrip(t); });
+  var removed = before - s.trips.length;
+  if (!removed) return 0;
+  if (!s.trips.some(function (t) { return t.id === s.activeTripId; })) {
+    s.activeTripId = s.trips.length ? s.trips[0].id : null;
+  }
+  delete s.tokyoDisneyAddedV2;
+  /* 只剩預設時，舊版自動塞的常用目的地一併清掉，回到真正空白 */
+  if (!s.trips.length && Array.isArray(s.favoriteDestinations)) {
+    var favNames = s.favoriteDestinations.map(function (d) { return d && d.name; }).sort().join(',');
+    if (favNames === ['\u6771\u4eac\u8fea\u58eb\u5c3c', '\u6e05\u9081'].sort().join(',')) s.favoriteDestinations = [];
+  }
+  return removed;
+}
 function load() {
   try {
     var raw = localStorage.getItem(STORAGE_KEY);
@@ -1044,6 +1105,8 @@ function load() {
       t.budget.total = Math.round(Number(t.budget.total) || 0);
       if (t.budget.byCategory) Object.keys(t.budget.byCategory).forEach(function (k) { t.budget.byCategory[k] = Math.round(Number(t.budget.byCategory[k]) || 0); });
     });
+    legacyPresetCleanedCount = cleanupLegacyPresetTrips(state);
+    if (legacyPresetCleanedCount) save();
   } catch (e) {
     try { var rawBad = localStorage.getItem(STORAGE_KEY); if (rawBad) localStorage.setItem(STORAGE_KEY + '-backup-before-reset', rawBad); } catch (e2) {}
     state = emptyState();
@@ -3846,6 +3909,27 @@ function bindEvents() {
     if (!file) return;
     importJsonFile(file); /* 確認匯入後才自動備份現有資料，取消不下載 */
   });
+  $('clearLocalBtn').addEventListener('click', function () {
+    var allExp = 0, allTop = 0;
+    state.trips.forEach(function (t) { allExp += (t.expenses || []).length; allTop += (t.topups || []).length; });
+    var syncOn = false;
+    try { syncOn = typeof syncIsEnabled === 'function' && syncIsEnabled(); } catch (e) {}
+    var impact = '只清除這支手機的 ' + state.trips.length + ' 個行程、' + allExp + ' 筆消費、' + allTop + ' 筆公款儲值，回到空白開始。\n雲端帳本不受影響，不會同步刪除團員的資料。' +
+      (syncOn ? '\n目前同步開啟中：本機同步碼會一併移除，之後要用邀請連結重新加入；清除前請先匯出 JSON 備份，確認雲端已有最新資料。' : '\n清除前請先匯出 JSON 備份。');
+    showConfirm('清除本機資料重新開始？', impact, '繼續', function () {
+      showConfirm('確定清除這支手機的資料？', '本機資料清除後無法復原。雲端帳本不受影響。', '確定清除本機資料', function () {
+        try {
+          localStorage.removeItem(STORAGE_KEY);
+          localStorage.removeItem(SYNC_CONFIG_KEY);
+          localStorage.removeItem(SYNC_META_KEY);
+        } catch (e) {}
+        state = emptyState();
+        save(); renderAll();
+        if (typeof renderSyncUI === 'function') renderSyncUI();
+        showToast('已清除本機資料，回到空白開始（雲端帳本不受影響）');
+      });
+    });
+  });
   $('loadSampleBtn').addEventListener('click', loadSampleData);
   $('createFirstTripBtn').addEventListener('click', createFirstTrip);
   $('onboardSampleBtn').addEventListener('click', loadSampleData);
@@ -3881,6 +3965,14 @@ bindEvents();
 bindSyncEvents();
 renderAll();
 renderSyncUI();
+if (legacyPresetCleanedCount) {
+  var __cleanNote = $('legacyCleanNote');
+  if (__cleanNote) {
+    __cleanNote.textContent = '已清除舊版範例預設，回到空白開始；你的真實紀錄不受影響。';
+    __cleanNote.style.display = '';
+  }
+  showToast('已清除舊版範例預設，回到空白開始');
+}
 fetchFxRate(activeTrip()); /* 打開 App 就自動抓最新匯率；抓不到保留上次匯率並提示 */
 if (!handleInviteLink()) initSyncOnOpen(); /* 邀請連結：確認加入後才同步，避免未確認就拉雲端 */
 </script>
