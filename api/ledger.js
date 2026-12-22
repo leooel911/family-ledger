@@ -1027,15 +1027,17 @@ async function pushAction(store, key, parsed, action, body) {
   }
   if (action === 'pushUnsubscribe') { /* v8.5 退訂 */
     const ep = body && body.endpoint;
-    if (typeof ep !== 'string' || !ep) return fail(400, '退訂格式異常');
+    if (typeof ep !== 'string' || !ep || ep.length > 2000) return fail(400, '退訂格式異常'); /* v8.8 endpoint長度上限與訂閱一致 */
     for (let attempt = 0; attempt < CAS_MAX_ATTEMPTS; attempt++) {
       const cur = attempt === 0 ? { record, role } : await loadRoom(store, key, parsed.secret);
       if (cur.error) return cur.error;
       const rec = cur.record; const hash = sha256Hex(ep);
-      const subs = (Array.isArray(rec.pushSubs) ? rec.pushSubs : []).filter(function(x){return x&&x.hash!==hash;});
+      const __beforeSubs = Array.isArray(rec.pushSubs) ? rec.pushSubs : [];
+      const subs = __beforeSubs.filter(function(x){return x&&x.hash!==hash;});
+      const __removed = subs.length !== __beforeSubs.length; /* v8.8 後台原本有無訂閱誠實回報 */
       const next = Object.assign({}, rec, { version: (Number(rec.version)||0)+1, updatedAt: Date.now(), pushSubs: subs });
       fitRecordBytes(next);
-      if (await store.cas(key, rec.version, JSON.stringify(next))) return { status: 200, body: { ok: true, unsubscribed: true, count: subs.length, role } };
+      if (await store.cas(key, rec.version, JSON.stringify(next))) return { status: 200, body: { ok: true, unsubscribed: true, removed: __removed, count: subs.length, role } }; /* v8.8 */
     }
     return fail(409, '同步衝突，請再試一次關閉推播');
   }
@@ -1389,6 +1391,8 @@ async function rotateRoom(store, key, parsed, newCodes, idempotencyKey) {
       createdAt: record.createdAt || Date.now(),
       updatedAt: Date.now(),
       memberQuota: record.memberQuota || null,
+      pushSubs: [], /* v8.8 換碼撤銷舊團員推播訂閱,被撤銷裝置不再收到通知,重新加入後再開 */
+      pushQuota: null,
       idempotency: idempotencyKey ? withIdempotency(record, 'rotate', idempotencyKey, __fp, (Number(record.version) || 0) + 1) : record.idempotency,
     };
     fitRecordBytes(next); const written = await store.cas(key, record.version, JSON.stringify(next)); /* v7.3 */
