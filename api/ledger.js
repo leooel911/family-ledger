@@ -171,6 +171,15 @@ function parseRoleCodes(codes, roomId, adminSecret) {
 function fail(status, error, extra) {
   return { status, body: Object.assign({ error }, extra || {}) };
 }
+/* v7.7 429 統一帶 Retry-After（RFC 6585 §4）：body retryAfterSec＋標頭，
+   前端退避尊重伺服器秒數，不猜、不每 20 秒重打限流。 */
+function fail429(error, retryAfterSec, extra) {
+  const sec = Math.max(1, Math.ceil(Number(retryAfterSec) || RATE_LIMIT_WINDOW_SEC));
+  const r = fail(429, error, Object.assign({}, extra || {}, { retryAfterSec: sec }));
+  r.headers = { 'Retry-After': String(sec) };
+  return r;
+}
+function retryAfterUntil(resetAt) { return Math.max(1, Math.ceil(((Number(resetAt) || 0) - Date.now()) / 1000)); }
 
 /* ---------- 儲存層介面：get / cas / incrExpire（mock 與 Neon 同介面） ---------- */
 /* cas(key, expectedVersion, value)：expectedVersion=null 表示「不存在才寫」；
@@ -654,14 +663,14 @@ async function handleLedgerRequest(input, deps) {
     return fail(502, '儲存服務暫時無法連線，請稍後再試');
   }
   if (rateCount > rateMax) {
-    return fail(429, '同步太頻繁了，請等一分鐘再試');
+    return fail429('同步太頻繁了，請等一分鐘再試', RATE_LIMIT_WINDOW_SEC);
   }
   let globalCount;
   try {
     globalCount = await store.incrExpire('ratelimit:global:v1:' + sha256Hex(ip), RATE_LIMIT_WINDOW_SEC);
   } catch (e) { return fail(502, '儲存服務暫時無法連線，請稍後再試'); }
   const globalMax = Number(options.globalRateLimitMax) > 0 ? Number(options.globalRateLimitMax) : GLOBAL_RATE_LIMIT_MAX;
-  if (globalCount > globalMax) return fail(429, '同步太頻繁了，請等一分鐘再試');
+  if (globalCount > globalMax) return fail429('同步太頻繁了，請等一分鐘再試', RATE_LIMIT_WINDOW_SEC);
   /* v7.2b 未驗證前只做便宜檢查（body 大小已在解析前擋、陣列長度上限先行）；
      完整 schema 驗證移到身分驗證後（push/createRoom 內），錯誤碼行為見 v72b 測試。 */
   if (action === 'create' || action === 'push') {
@@ -674,7 +683,7 @@ async function handleLedgerRequest(input, deps) {
       createCount = await store.incrExpire('ratelimit:create:v1:' + sha256Hex(ip), RATE_LIMIT_WINDOW_SEC);
     } catch (e) { return fail(502, '儲存服務暫時無法連線，請稍後再試'); }
     const createMax = Number(options.createRateLimitMax) > 0 ? Number(options.createRateLimitMax) : CREATE_RATE_LIMIT_MAX;
-    if (createCount > createMax) return fail(429, '建立帳本太頻繁了，請等一分鐘再試');
+    if (createCount > createMax) return fail429('建立帳本太頻繁了，請等一分鐘再試', RATE_LIMIT_WINDOW_SEC);
     /* v7.3 全域建房預算改成功驗證後才扣，失敗不燒全天額度 OWASP API4/API6 */
   }
 
@@ -816,9 +825,9 @@ async function createRoom(store, key, parsed, state, codes, options) { options =
   /* v7.3 驗證與存在檢查都過了才扣全域預算 */
   try {
     const __gm = Number(options.globalCreateRateLimitMax) > 0 ? Number(options.globalCreateRateLimitMax) : GLOBAL_CREATE_RATE_LIMIT_MAX;
-    if (await store.incrExpire('ratelimit:create-global:v1:minute', RATE_LIMIT_WINDOW_SEC) > __gm) return fail(429, '目前建立帳本的人太多了，請等一分鐘再試');
+    if (await store.incrExpire('ratelimit:create-global:v1:minute', RATE_LIMIT_WINDOW_SEC) > __gm) return fail429('目前建立帳本的人太多了，請等一分鐘再試', RATE_LIMIT_WINDOW_SEC);
     const __gd = Number(options.globalCreateDailyLimitMax) > 0 ? Number(options.globalCreateDailyLimitMax) : GLOBAL_CREATE_DAILY_LIMIT_MAX;
-    if (await store.incrExpire('ratelimit:create-global:v1:day', 86400) > __gd) return fail(429, '今天建立帳本的數量已達上限，請明天再試');
+    if (await store.incrExpire('ratelimit:create-global:v1:day', 86400) > __gd) return fail429('今天建立帳本的數量已達上限，請明天再試', 86400);
   } catch (e) { return fail(502, '儲存服務暫時無法連線，請稍後再試'); }
   const now = Date.now();
   const record = { v: 2, roles, version: 1, state: cleanState, createdAt: now, updatedAt: now };
@@ -985,7 +994,7 @@ async function pushRoom(store, key, parsed, incomingState) {
       const __addBytes = Math.max(0, __growth, __gross);
       if (__q.newRecords + __addCount > MEMBER_CUMULATIVE_MAX_NEW_RECORDS ||
           __q.growthBytes + __addBytes > MEMBER_CUMULATIVE_MAX_GROWTH_BYTES) {
-        return fail(429, '團員累計新增已達上限（24 小時最多 ' + MEMBER_CUMULATIVE_MAX_NEW_RECORDS + ' 筆，全團共用）。紀錄已存本機不會遺失，可於 ' + new Date(__q.windowStart + MEMBER_CUMULATIVE_WINDOW_MS).toISOString() + ' 後再同步，或請管理人同步。', { role, code: 'member_quota_exceeded', resetAt: __q.windowStart + MEMBER_CUMULATIVE_WINDOW_MS, remaining: Math.max(0, MEMBER_CUMULATIVE_MAX_NEW_RECORDS - __q.newRecords) });
+        return fail429('團員累計新增已達上限（24 小時最多 ' + MEMBER_CUMULATIVE_MAX_NEW_RECORDS + ' 筆，全團共用）。紀錄已存本機不會遺失，可於 ' + new Date(__q.windowStart + MEMBER_CUMULATIVE_WINDOW_MS).toISOString() + ' 後再同步，或請管理人同步。', retryAfterUntil(__q.windowStart + MEMBER_CUMULATIVE_WINDOW_MS), { role, code: 'member_quota_exceeded', resetAt: __q.windowStart + MEMBER_CUMULATIVE_WINDOW_MS, remaining: Math.max(0, MEMBER_CUMULATIVE_MAX_NEW_RECORDS - __q.newRecords) });
       }
       __memberQuotaNext = { windowStart: __q.windowStart, newRecords: __q.newRecords + __addCount, growthBytes: __q.growthBytes + __addBytes, snapshots: Number(__q.snapshots) || 0 };
     }
@@ -1052,7 +1061,7 @@ async function pushRoom(store, key, parsed, incomingState) {
     if (role === 'member' && destructive && __memberQuotaNext) {
       __memberQuotaNext.snapshots = (Number(__memberQuotaNext.snapshots) || 0) + 1; /* v7.5 快照放大配額 */
       if (__memberQuotaNext.snapshots > 50) {
-        return fail(429, '團員今天觸發雲端備份快照次數已達上限（50 次/24 小時）。紀錄已存本機，請稍後再同步或請管理人操作。', { role, code: 'member_snapshot_quota_exceeded', resetAt: __memberQuotaNext.windowStart + MEMBER_CUMULATIVE_WINDOW_MS });
+        return fail429('團員今天觸發雲端備份快照次數已達上限（50 次/24 小時）。紀錄已存本機，請稍後再同步或請管理人操作。', retryAfterUntil(__memberQuotaNext.windowStart + MEMBER_CUMULATIVE_WINDOW_MS), { role, code: 'member_snapshot_quota_exceeded', resetAt: __memberQuotaNext.windowStart + MEMBER_CUMULATIVE_WINDOW_MS });
       }
       next.memberQuota = __memberQuotaNext;
     }
@@ -1161,8 +1170,9 @@ function readRawBody(req) {
 }
 
 async function handler(req, res) {
-  function send(status, payload) {
+  function send(status, payload, headers) {
     res.statusCode = status;
+    if (headers) Object.keys(headers).forEach(function (k) { res.setHeader(k, headers[k]); }); /* v7.7 Retry-After */
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -1196,7 +1206,7 @@ async function handler(req, res) {
     { body, ip: clientIp(req) },
     { env: process.env }
   );
-  send(result.status, result.body);
+  send(result.status, result.body, result.headers);
 }
 
 module.exports = handler;
@@ -1235,3 +1245,4 @@ module.exports.MEMBER_CUMULATIVE_WINDOW_MS = MEMBER_CUMULATIVE_WINDOW_MS;
 module.exports.parseIdempotencyKey = parseIdempotencyKey;
 
 module.exports.clientIp = clientIp; /* v7.4 */
+module.exports.fail429 = fail429; /* v7.7 */
