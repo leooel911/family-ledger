@@ -1043,8 +1043,10 @@ async function pushAction(store, key, parsed, action, body) {
   }
   /* pushNotify v8.5 每房每日30則+10秒冷卻,平行送出,失效訂閱清除 */
   if (!cfg) return { status: 200, body: { ok: true, configured: false, sent: 0, note: '推播後台尚未設定，未送出' } };
-  const subs0 = Array.isArray(record.pushSubs) ? record.pushSubs : [];
-  if (!subs0.length) return { status: 200, body: { ok: true, configured: true, sent: 0 } };
+  const subsAll = Array.isArray(record.pushSubs) ? record.pushSubs : [];
+  const __excl = (body && typeof body.excludeEndpoint === 'string' && body.excludeEndpoint.length <= 2000 && validPushEndpoint(body.excludeEndpoint)) ? sha256Hex(body.excludeEndpoint) : null; /* v8.9 記帳者自己裝置不收自己推播,endpoint有界且只認推播服務網域 */
+  const subs0 = __excl ? subsAll.filter(function (x) { return x && x.hash !== __excl; }) : subsAll;
+  if (!subs0.length) return { status: 200, body: { ok: true, configured: true, sent: 0, excludedSelf: !!(__excl && subsAll.length) } }; /* v8.9 只剩自己時不耗配額/冷卻 */
   const today = new Date().toISOString().slice(0,10); const nowMs = Date.now();
   const quota = (record.pushQuota && record.pushQuota.day === today) ? record.pushQuota : { day: today, count: 0, lastAt: 0 };
   if (quota.count >= 30) return { status: 200, body: { ok: true, configured: true, sent: 0, quotaExceeded: true, note: '今日推播已達上限30則' } };
@@ -1065,7 +1067,7 @@ async function pushAction(store, key, parsed, action, body) {
   if (!claimed) return fail(409, '同步衝突，推播未送出');
   webpush.setVapidDetails(cfg.subject, cfg.publicKey, cfg.privateKey);
   const payload = JSON.stringify({ title: '旅遊分帳', body: '團員新增了一筆消費，點開查看', url: '/', tag: 'ledger-new' });
-  const subs = Array.isArray(claimed.pushSubs) ? claimed.pushSubs : [];
+  const subs = (Array.isArray(claimed.pushSubs) ? claimed.pushSubs : []).filter(function (x) { return !__excl || (x && x.hash !== __excl); }); /* v8.9 送出當下再排除自己 */
   const results = await Promise.all(subs.map(async function(sub){
     try { await webpush.sendNotification({ endpoint: sub.endpoint, keys: sub.keys }, payload, { TTL: 3600, timeout: 5000 }); return { sub, ok: true }; }
     catch (e) { return { sub, ok: false, status: e && e.statusCode }; }
