@@ -270,14 +270,14 @@ table.settle td:nth-child(4){font-size:1.05rem;}
 select:focus,input:focus,textarea:focus{box-shadow:0 0 0 3px rgba(199,154,91,.25);}
 /* v5.7 專業體驗：觸控、焦點、動態、安全區 */
 .btn-sm,.edit-btn,.del-btn,.btn-line-sm,body.line-mode .line-bar .btn-line-sm{min-height:44px;}
-button:focus-visible,a:focus-visible,summary:focus-visible,[tabindex]:focus-visible{outline:3px solid var(--gold);outline-offset:2px;}
+button:focus-visible,a:focus-visible,summary:focus-visible,[tabindex]:focus-visible{outline:3px solid var(--terra);outline-offset:2px;} /* v7.3 WCAG 1.4.11 焦點對比 */
 select,input,textarea{min-height:48px;}
 .app{padding-bottom:calc(96px + env(safe-area-inset-bottom));}
 #toast{bottom:calc(24px + env(safe-area-inset-bottom));max-width:calc(100vw - 24px);text-align:center;}
 @media (prefers-reduced-motion: reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important;}}
 
 /* v5.8 設計系統：KAVIDA 安靜灰綠、暖色只准一處、小字雜誌感、大量留白 */
-:root{--cream:#F2F3EF;--teak:#2E3B34;--terra:#B45A32;--gold:#8A9B8E;--card:#FCFCF9;--line:#DDE1D8;--muted:#6E7A70;--ink:#232B26;--green:#3E6B4F;--red:#A63A32;--soft:#E9ECE5;--radius:18px;--radius-sm:12px;--shadow:0 1px 2px rgba(35,43,38,.05),0 8px 24px rgba(35,43,38,.04);}
+:root{--cream:#F2F3EF;--teak:#2E3B34;--terra:#B45A32;--gold:#8A9B8E;--card:#FCFCF9;--line:#DDE1D8;--muted:#5C6A5E;--ink:#232B26;--green:#3E6B4F;--red:#A63A32;--soft:#E9ECE5;--radius:18px;--radius-sm:12px;--shadow:0 1px 2px rgba(35,43,38,.05),0 8px 24px rgba(35,43,38,.04);}
 html[data-theme="japan"]{--cream:#F3F1F0;--teak:#3A3F4A;--terra:#A85D6B;--gold:#9AA3AD;--card:#FCFBFA;--line:#E0DDDA;--muted:#767B82;--ink:#2B2E33;--soft:#ECE9E7;}
 html[data-theme="thailand"]{--cream:#F4F2EC;--teak:#3D3A2E;--terra:#A8663A;--gold:#9C9A86;--card:#FCFBF7;--line:#E2DED2;--muted:#7A7666;--ink:#2E2C24;--soft:#EDEAE0;}
 html[data-theme="korea"]{--cream:#EFF2F3;--teak:#33424D;--terra:#5F7E94;--gold:#93A5AE;--card:#FBFCFC;--line:#D9E1E4;--muted:#6E7E88;--ink:#26323A;--soft:#E6ECEE;}
@@ -598,7 +598,7 @@ header.app-head .btn-ghost{color:#FBF4E8;background:rgba(255,255,255,.14);border
 
     <div class="card">
       <h2>消費明細 <span class="small" id="expenseCount"></span></h2>
-      <p class="sub">依日期分組，每日先顯示前 5 筆，超過 5 筆其餘自動收合，點「展開全部」看已載入的全部；超過 50 筆先載入 50 筆，標頭顯示真實總筆數，點「載入更多」再載入。搜尋篩選時展開結果並顯示已顯示／符合總筆數。</p>
+      <p class="sub">依日期分組，點日期或「展開其餘」看更多。</p>
       <div id="expenseList"></div>
     </div>
 
@@ -617,7 +617,7 @@ header.app-head .btn-ghost{color:#FBF4E8;background:rgba(255,255,255,.14);border
     </div>
     <div class="card">
       <h2>最少轉帳</h2>
-      <p class="sub">照著轉就好，付完打勾「已付款」，團員同步後都看得到。未付款轉帳永遠顯示、不收合；只有已付款超過 5 筆才收合（可操作欄位例外，明細超過 5 筆收合維持）。結算金額變動時，舊金額的勾會自動失效，不會誤認付清。</p>
+      <p class="sub">照著轉就好，付完打勾，團員同步後看得到。</p>
       <div id="transferList"></div>
     </div>
     <div class="card">
@@ -684,7 +684,7 @@ header.app-head .btn-ghost{color:#FBF4E8;background:rgba(255,255,255,.14);border
     </div>
     <div class="card">
       <h2>分類預算</h2>
-      <p class="sub">各分類留空或 0 表示不設上限。6 類分類預算全部顯示、不收合（可操作欄位例外）；消費等明細超過 5 筆仍收合。</p>
+      <p class="sub">留空或 0 表示不設上限。</p>
       <div id="budgetCategoryBox"></div>
       <div class="field-hint" id="budgetHint2" role="status" aria-live="polite"></div>
       <div style="height:12px;"></div>
@@ -695,7 +695,7 @@ header.app-head .btn-ghost{color:#FBF4E8;background:rgba(255,255,255,.14);border
   <!-- ============ 設定 ============ -->
   <section class="tab-panel" id="tab-settings">
     <p class="settings-lead">常用設定在這裡，進階功能收在最下方。</p>
-    <p class="sub" id="appVersionNote" style="text-align:right;margin:0 4px 8px;">旅遊分帳 v7.2</p>
+    <p class="sub" id="appVersionNote" style="text-align:right;margin:0 4px 8px;">旅遊分帳 v7.3</p>
     <div class="card">
       <h2>行程</h2>
       <p class="sub" id="tripModeHint">目前行程，改好按「儲存行程」。</p>
@@ -734,7 +734,7 @@ header.app-head .btn-ghost{color:#FBF4E8;background:rgba(255,255,255,.14);border
 
     <div class="card">
       <h2>成員</h2>
-      <p class="sub">刪除成員後，歷史紀錄仍保留結算。成員清單全部顯示、不收合，改名與刪除隨時可操作（可操作欄位例外）；消費等明細超過 5 筆仍收合。</p>
+      <p class="sub">刪除成員後，歷史紀錄仍保留結算。</p>
       <label for="selfMemberSelect">我是哪一位 <span class="hint">付款人與儲值人預設本人，只存這支手機</span></label>
       <select id="selfMemberSelect"></select>
       <div class="field-hint" id="selfMemberHint" role="status" aria-live="polite"></div>
@@ -925,7 +925,7 @@ header.app-head .btn-ghost{color:#FBF4E8;background:rgba(255,255,255,.14);border
 </details>
   </section>
   <footer class="app-footer">
-    <a href="https://kavida-studio.vercel.app/" target="_blank" rel="noopener noreferrer">旅遊分帳 · Developed by KAVIDA</a> <span>v7.2</span>
+    <a href="https://kavida-studio.vercel.app/" target="_blank" rel="noopener noreferrer">旅遊分帳 · Developed by KAVIDA</a> <span>v7.3</span>
   </footer>
 </div>
 
@@ -1127,7 +1127,7 @@ function showToast(msg) {
   t.textContent = msg;
   t.classList.add('show');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(function () { t.classList.remove('show'); }, 2600);
+  toastTimer = setTimeout(function () { t.classList.remove('show'); }, Math.min(7000, Math.max(3200, String(msg).length * 140))); /* v7.3 長訊息讀得完 WCAG 2.2.1 */
 }
 /* CNX-FIX2-B6：toast 顯示時間固定 2.6 秒；切換分頁、跳出確認框、點開下拉選單時
 "
@@ -2733,9 +2733,9 @@ function showInAppNotice(text) {
    收合 key 含 tripId，同步重繪不洗掉使用者開關狀態（__detailOpen）。 */
 var DETAIL_COLLAPSE_THRESHOLD = 5;
 var __detailOpen = {};
-var __justAddedRecordId = null; /* v7.1 剛新增紀錄釘在可見前 5 筆，不被收合藏起 */
+var __justAddedRecordId = null; var __justAddedAt = 0; /* v7.3 釘選 15 秒時效，不永久打亂排序 */
 function pinJustAddedFirst(items) {
-  if (!__justAddedRecordId || !items || items.length <= DETAIL_COLLAPSE_THRESHOLD) return items;
+  if (!__justAddedRecordId || (__justAddedAt && Date.now() - __justAddedAt > 15000) || !items || items.length <= DETAIL_COLLAPSE_THRESHOLD) return items;
   var idx = -1;
   items.forEach(function (r, i) { if (r && r.id === __justAddedRecordId) idx = i; });
   if (idx < DETAIL_COLLAPSE_THRESHOLD) return items;
@@ -2758,7 +2758,7 @@ function collapsedRowsHtml(key, title, rows, totalHtml, forceOpen, wrap, opts) {
   }
   var open = !!forceOpen || !!__detailOpen[key];
   var partial = total > rows.length;
-  var expandLabel = partial ? '▸ 展開已載入的 ' + rows.length + ' 筆（全部 ' + total + ' 筆）' : '▸ 展開全部 ' + total + ' 筆';
+  var expandLabel = partial ? '▸ 展開其餘 ' + (rows.length - threshold) + ' 筆（已載入 ' + rows.length + '／全部 ' + total + ' 筆）' : '▸ 展開其餘 ' + (total - threshold) + ' 筆'; /* v7.3 標籤說實際多展開幾筆 */
   var headMeta = forceOpen
     ? '已顯示 ' + rows.length + ' / ' + total + ' 筆' + (partial ? '，還有 ' + (total - rows.length) + ' 筆未載入，點「載入更多」' : '')
     : total + ' 筆，已顯示前 ' + threshold + ' 筆' + (partial ? '（已載入 ' + rows.length + ' 筆）' : '');
@@ -2771,8 +2771,7 @@ function collapsedRowsHtml(key, title, rows, totalHtml, forceOpen, wrap, opts) {
     '" data-detail-expand-label="' + escHtml(expandLabel) + '"' + (open ? ' open' : '') + '>' +
     '<summary><span class="collapse-action">' + (open ? '▾ 收合' : expandLabel) + '</span>' +
     '<span class="day-meta">還有 ' + (rows.length - threshold) + ' 筆已載入' +
-    (partial ? '、' + (total - rows.length) + ' 筆未載入' : '') + '，點此展開／收合</span>' +
-    (totalHtml ? '<span class="sub-total">' + totalHtml + '</span>' : '') + '</summary>' +
+    (partial ? '、' + (total - rows.length) + ' 筆未載入' : '') + '，點此展開／收合</span></summary>' + /* v7.3 小計只留標頭一處 */
     before + rows.slice(threshold).join('') + after + '</details>';
 }
 function detailCollapseHtml(key, title, count, totalHtml, innerHtml, forceOpen) {
@@ -2839,7 +2838,7 @@ function renderExpenseList() {
         ? '<button type="button" class="btn btn-ghost load-more-btn" id="expLoadMoreBtnAmt">載入更多（已載入 ' + amtCapped.length + ' / ' + list.length + ' 筆）</button>' : '');
     bindExpenseCardButtons(box);
     var lm1 = document.getElementById('expLoadMoreBtnAmt');
-    if (lm1) lm1.addEventListener('click', function () { __expVisibleLimit += EXPENSE_PAGE_SIZE; renderExpenseList(); });
+    if (lm1) lm1.addEventListener('click', function () { __expVisibleLimit += EXPENSE_PAGE_SIZE; __detailOpen['exp-amount:' + trip.id] = true; renderExpenseList(); }); /* v7.3 載入更多同步展開，看得到變化 */
     if (typeof applyReadonlyMode === 'function') applyReadonlyMode();
     return;
   }
@@ -2878,7 +2877,7 @@ function renderExpenseList() {
     });
   });
   var lm2 = document.getElementById('expLoadMoreBtn');
-  if (lm2) lm2.addEventListener('click', function () { __expVisibleLimit += EXPENSE_PAGE_SIZE; renderExpenseList(); });
+  if (lm2) lm2.addEventListener('click', function () { __expVisibleLimit += EXPENSE_PAGE_SIZE; Object.keys(__detailOpen).forEach(function(k){ if(k.indexOf('exp:'+trip.id+':')===0) __detailOpen[k]=true; }); groups.forEach(function(g){ __detailOpen['exp:'+trip.id+':'+g.date]=true; }); renderExpenseList(); }); /* v7.3 */
   if (typeof applyReadonlyMode === 'function') applyReadonlyMode(); /* v6.3 */
 }
 
@@ -4023,7 +4022,7 @@ function applyReadonlyMode() {
     if (el) el.disabled = ro;
   });
   document.querySelectorAll('[data-edit],[data-del],[data-topup-edit],[data-topup-del],' +
-    '[data-member-rename],[data-member-del],[data-dest-apply],[data-dest-del],' +
+    '[data-pool-exp-edit],[data-pool-exp-del],[data-member-rename],[data-member-del],[data-dest-apply],[data-dest-del],' + /* v7.3 唯讀公款編輯刪除一併鎖 */
     '[data-currency-rename],[data-currency-del],[data-settle-paid],.chip,.quick-amt,.theme-dot,' +
     '.custom-split-input,#budgetCategoryBox input[data-cat],input[name="splitMode"],input[name="customType"]')
     .forEach(function (el) { el.disabled = ro; });
@@ -5165,9 +5164,9 @@ function doSaveExpense(d) {
   } else {
     d.id = uid(); d.createdAt = Date.now(); d.updatedAt = Date.now();
     trip.expenses.push(d);
-    __justAddedRecordId = d.id; /* v7.1 剛新增釘在可見區 */
+    __justAddedRecordId = d.id; __justAddedAt = Date.now(); if (!__expExpandedDates) __expExpandedDates = {}; __expExpandedDates[d.date] = true; /* v7.3 新增舊日期也展開該日，看得到結果 */
     var __sameDay = trip.expenses.filter(function (e) { return e.date === d.date; }).length;
-    __saveMsg = '已新增消費 ' + fmtThb(d.amount) + (__sameDay > 5 ? '（同日共 ' + __sameDay + ' 筆，明細先顯示前 5 筆，點「展開全部」看全部）' : '');
+    __saveMsg = '已新增消費 ' + fmtThb(d.amount) + (__sameDay > 5 ? '（同日共 ' + __sameDay + ' 筆，明細先顯示前 5 筆，點「展開其餘」看全部）' : '');
   }
   try { localStorage.setItem('ledger-last-payer', JSON.stringify({ tripId: trip.id, payer: d.payer })); localStorage.setItem('ledger-last-category', d.category); } catch (e) {} /* v6.9 付款人依行程記 */
   save();
@@ -5209,6 +5208,7 @@ function submitExpenseForm(forcePool) {
   doSaveExpense(d);
 }
 function startEditExpense(id) {
+  if (typeof isReadonlyRole === 'function' && isReadonlyRole()) { showToast('唯讀權限：只能查看，不能修改。'); return; } /* v7.3 第二道防線 */
   var trip = activeTrip();
   var e = null;
   trip.expenses.forEach(function (x) { if (x.id === id) e = x; });
@@ -5256,6 +5256,7 @@ function cancelEditMode() {
   $('expFormTitle').textContent = '新增消費';
 }
 function deleteExpense(id) {
+  if (typeof isReadonlyRole === 'function' && isReadonlyRole()) { showToast('唯讀權限：只能查看，不能刪除。'); return; } /* v7.3 */
   var trip = activeTrip();
   var e = null;
   trip.expenses.forEach(function (x) { if (x.id === id) e = x; });
@@ -5771,12 +5772,14 @@ function renderV66Banners() {
 function switchTab(name) {
   hideToast(); /* CNX-FIX2-B6：切換分頁時清除舊 toast */
   document.querySelectorAll('.tab-btn').forEach(function (b) {
-    b.classList.toggle('active', b.getAttribute('data-tab') === name);
+    var __on = b.getAttribute('data-tab') === name;
+    b.classList.toggle('active', __on);
+    b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', __on ? 'true' : 'false'); /* v7.3 WCAG 4.1.2 */
   });
   document.querySelectorAll('.tab-panel').forEach(function (p) {
     p.classList.toggle('active', p.id === 'tab-' + name);
   });
-  window.scrollTo({ top: 0, behavior: 'smooth' });
+  window.scrollTo({ top: 0, behavior: (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) ? 'auto' : 'smooth' }); /* v7.3 WCAG 2.3.3 */
 }
 
 /* ---- 綁定事件 ---- */
@@ -5945,10 +5948,10 @@ function bindEvents() {
     }
     var __newTopup = { id: uid(), updatedAt: Date.now(), date: $('topupDate').value || todayStr(), memberId: $('topupMember').value, amount: amt, note: ($('topupNote').value || '').trim() };
     trip.topups.push(__newTopup);
-    __justAddedRecordId = __newTopup.id; /* v7.1 剛新增儲值可見 */
+    __justAddedRecordId = __newTopup.id; __justAddedAt = Date.now(); /* v7.1 剛新增儲值可見 */
     save(); renderAll();
     $('topupAmount').value = ''; $('topupNote').value = '';
-    showToast(saveToastMessage('已加入公款 ' + fmtThb(amt) + (trip.topups.length > 5 ? '（儲值明細先顯示前 5 筆，點「展開全部」看全部）' : '')));
+    showToast(saveToastMessage('已加入公款 ' + fmtThb(amt) + (trip.topups.length > 5 ? '（儲值明細先顯示前 5 筆，點「展開其餘」看全部）' : '')));
   });
   $('cancelTopupEditBtn').addEventListener('click', function () {
     cancelEditTopup();
