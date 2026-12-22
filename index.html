@@ -722,7 +722,7 @@ header.app-head .btn-ghost{color:#FBF4E8;background:rgba(255,255,255,.14);border
   <!-- ============ 設定 ============ -->
   <section class="tab-panel" id="tab-settings">
     <p class="settings-lead">常用設定在這裡，進階功能收在最下方。</p>
-    <p class="sub" id="appVersionNote" style="text-align:right;margin:0 4px 8px;">旅遊分帳 v9.1</p>
+    <p class="sub" id="appVersionNote" style="text-align:right;margin:0 4px 8px;">旅遊分帳 v9.2</p>
     <div class="card">
       <h2>這趟行程</h2>
       <p class="sub" id="tripModeHint">目前行程，改好按「儲存行程」。</p>
@@ -979,7 +979,7 @@ header.app-head .btn-ghost{color:#FBF4E8;background:rgba(255,255,255,.14);border
 </details>
   </section>
   <footer class="app-footer">
-    <a href="https://kavida-studio.vercel.app/" target="_blank" rel="noopener noreferrer">旅遊分帳 · Developed by KAVIDA</a> <span>v9.1</span>
+    <a href="https://kavida-studio.vercel.app/" target="_blank" rel="noopener noreferrer">旅遊分帳 · Developed by KAVIDA</a> <span>v9.2</span>
   </footer>
 </div>
 
@@ -2625,23 +2625,24 @@ function restoreDeletedRecord(id){ /* v8.5 刪錯還原 */
   if(!save()){renderAll();showToast('還原未落盤：手機空間不足，請先匯出備份');return;} renderAll(); showToast('已還原「'+(d.label||'')+'」，結算已更新');
 }
 var __pendingPushNotifyKey='ledger-pending-push-notify-v1';
-function queuePendingPushNotify(code){ try{localStorage.setItem(__pendingPushNotifyKey,JSON.stringify({code:code,at:Date.now()}));}catch(e){} } /* v9.0 推播等同步上傳成功才送,團員點通知看得到那筆;離線先存待辦 */
+function queuePendingPushNotify(code){ try{var __old=null;try{__old=JSON.parse(localStorage.getItem(__pendingPushNotifyKey)||'null');}catch(e){} var __keep=(__old&&__old.code===code)?{attempts:Number(__old.attempts)||0,nextAt:Number(__old.nextAt)||0}:{}; localStorage.setItem(__pendingPushNotifyKey,JSON.stringify(Object.assign({code:code,at:Date.now()},__keep)));}catch(e){} } /* v9.2 同房新消費不洗掉退避/配額等待,不繞冷卻洗版;v9.0 推播等同步上傳成功才送 */
 var __pushFlushInFlight=false;
 function flushPendingPushNotify(cfg){ if(__pushFlushInFlight)return; var raw=null; try{raw=localStorage.getItem(__pendingPushNotifyKey);}catch(e){}
   if(!raw||!cfg||!cfg.enabled||cfg.provider!=='backend'||!isValidSyncCode(cfg.backend.code))return;
   var pend=null; try{pend=JSON.parse(raw);}catch(e){}
   if(!pend||!pend.code){try{localStorage.removeItem(__pendingPushNotifyKey);}catch(e){}return;}
-  if(Date.now()-(Number(pend.at)||0)>7*24*60*60*1000){try{localStorage.removeItem(__pendingPushNotifyKey);}catch(e){}return;} /* v9.1 過期才清;換房暫不推也不刪,切回原房仍補推,不推錯團 */
+  if(Date.now()-(Number(pend.at)||0)>7*24*60*60*1000){try{localStorage.removeItem(__pendingPushNotifyKey);}catch(e){}return;} /* v9.2 過期才清;換房暫不推也不刪,切回原房仍補推,不推錯團 */
   if(pend.code!==cfg.backend.code)return;
-  if(pend.nextAt&&Date.now()<Number(pend.nextAt)){setTimeout(function(){flushPendingPushNotify(cfg);},Math.min(Number(pend.nextAt)-Date.now()+250,65000));return;} /* v9.1 冷卻/失敗退避後自動補推,不等下次記帳 */
+  if(pend.nextAt&&Date.now()<Number(pend.nextAt)){setTimeout(function(){flushPendingPushNotify(cfg);},Math.min(Number(pend.nextAt)-Date.now()+250,3600000));return;} /* v9.2 配額跨日等待每小時醒來檢查,不每分鐘空轉;冷卻/失敗退避後自動補推 */
   __pushFlushInFlight=true;
-  var __done=function(ok){__pushFlushInFlight=false;
-    if(ok){try{var cur=JSON.parse(localStorage.getItem(__pendingPushNotifyKey)||'null');if(cur&&cur.code===pend.code&&cur.at===pend.at)localStorage.removeItem(__pendingPushNotifyKey);}catch(e){}return;} /* 送出期間新記的待辦(at不同)不被舊成功清掉 */
+  var __done=function(ok,delayMs){__pushFlushInFlight=false;
+    if(ok){var __stranded=false;try{var cur=JSON.parse(localStorage.getItem(__pendingPushNotifyKey)||'null');if(cur&&cur.code===pend.code&&cur.at===pend.at)localStorage.removeItem(__pendingPushNotifyKey);else if(cur&&cur.code===pend.code)__stranded=true;}catch(e){} if(__stranded)setTimeout(function(){flushPendingPushNotify(cfg);},11250);return;} /* v9.2 送出期間新記的待辦不被舊成功清掉,冷卻後自動補推不擱置 */
     var attempts=(Number(pend.attempts)||0)+1;
-    if(attempts>=30){try{localStorage.removeItem(__pendingPushNotifyKey);}catch(e){}return;} /* v9.1 重試有上限,不無限洗版 */
-    try{var cur2=JSON.parse(localStorage.getItem(__pendingPushNotifyKey)||'null');if(cur2&&cur2.code===pend.code&&cur2.at===pend.at)localStorage.setItem(__pendingPushNotifyKey,JSON.stringify({code:pend.code,at:pend.at,attempts:attempts,nextAt:Date.now()+Math.min(11000*attempts,60000)}));}catch(e){}
-    setTimeout(function(){flushPendingPushNotify(cfg);},Math.min(11000*attempts+250,65000));};
-  var __notify=function(ep){backendLedgerRequest('pushNotify',cfg,ep?{excludeEndpoint:ep}:null).then(function(r){__done(!!(r&&(Number(r.sent)>0||r.excludedSelf)));}).catch(function(){__done(false);});}; /* v9.1 冷卻/配額/全失敗/離線不假裝送出,保留待辦補推;不推自己裝置維持 */
+    var __delay=(Number(delayMs)>0)?Number(delayMs):Math.min(11000*attempts,60000); /* v9.2 配額滿等跨日/後台未設定等一小時,不燒30次上限 */
+    if(attempts>=30&&!(Number(delayMs)>60000)){try{var cur3=JSON.parse(localStorage.getItem(__pendingPushNotifyKey)||'null');if(cur3&&cur3.code===pend.code&&cur3.at===pend.at)localStorage.removeItem(__pendingPushNotifyKey);}catch(e){}return;} /* v9.2 重試有上限,不無限洗版;長等待不算燒上限 */
+    try{var cur2=JSON.parse(localStorage.getItem(__pendingPushNotifyKey)||'null');if(cur2&&cur2.code===pend.code&&cur2.at===pend.at)localStorage.setItem(__pendingPushNotifyKey,JSON.stringify({code:pend.code,at:pend.at,attempts:(Number(delayMs)>60000?(Number(pend.attempts)||0):attempts),nextAt:Date.now()+__delay}));}catch(e){}
+    setTimeout(function(){flushPendingPushNotify(cfg);},Math.min(__delay+250,3600000));};
+  var __notify=function(ep){backendLedgerRequest('pushNotify',cfg,ep?{excludeEndpoint:ep}:null).then(function(r){if(r&&(Number(r.sent)>0||r.excludedSelf||r.noRecipients)){__done(true);return;} /* v9.2 沒人可推(無訂閱/失效已清)是終局,不空轉30次 */ var __wait=r&&Number(r.retryAfterSec)>0?Number(r.retryAfterSec)*1000:(r&&r.configured===false?3600000:0); __done(false,__wait);}).catch(function(){__done(false);});}; /* v9.2 冷卻/配額/全失敗/離線不假裝送出,保留待辦補推;不推自己裝置維持 */
   if('serviceWorker' in navigator&&navigator.serviceWorker.ready){navigator.serviceWorker.ready.then(function(r){return r.pushManager.getSubscription();}).then(function(s2){__notify(s2&&s2.endpoint);}).catch(function(){__notify(null);});}else __notify(null); }
 var __guideShownThisSession={};
 function guideDismissed(key){ try{return localStorage.getItem('ledger-guide-done-'+key)==='1';}catch(e){return false;} }
@@ -2650,7 +2651,10 @@ function renderGuideCard(){ /* v8.5 跳出視窗引導:系統偵測狀態主動�
   if($('confirmModal')&&$('confirmModal').classList.contains('show')) return;
   var __ae=document.activeElement; /* v9.0 打字/填表中不跳引導打斷,同步輪詢重繪也不搶畫面;不記已顯示,忙完下次重繪再帶 */
   if(__ae&&((/^(INPUT|TEXTAREA|SELECT)$/.test(__ae.tagName||''))&&!__ae.readOnly&&!__ae.disabled||__ae.isContentEditable)) return;
-  if(typeof unsavedContentBeforeTripSwitch==='function'&&unsavedContentBeforeTripSwitch()) return; /* v9.1 表單填一半(鍵盤已收/焦點不在輸入框)也不跳引導打斷,不記已顯示,存完下次重繪再帶 */
+  if(typeof unsavedContentBeforeTripSwitch==='function'&&unsavedContentBeforeTripSwitch()) return; /* v9.2 表單填一半(鍵盤已收/焦點不在輸入框)也不跳引導打斷,不記已顯示,存完下次重繪再帶 */
+  var __guideBusyIds=['onboardDestination','onboardStart','onboardEnd','onboardMembers','onboardInviteInput','homeInviteInput','settingsInviteInput','newCurrencyCode','newCurrencyName','newCurrencySymbol','localCurrencyCustom','homeCurrencyCustom']; /* v9.2 首次建立/邀請貼上/自訂幣種填一半也不跳引導搶畫面 */
+  for(var __gi=0;__gi<__guideBusyIds.length;__gi++){var __ge=$(__guideBusyIds[__gi]);if(__ge&&String(__ge.value||'').trim())return;}
+  if(typeof __onboardStep!=='undefined'&&__onboardStep>1&&!state.trips.length)return; /* v9.2 已進到建立第2/3步不被引導打斷 */
   var cfg; try{cfg=loadSyncConfig();}catch(e){cfg={};}
   var joined=!!(cfg.enabled&&((cfg.provider==='backend'&&cfg.backend&&isValidSyncCode(cfg.backend.code))||cfg.provider==='github')); /* v8.6 GitHub同步視為已同步 */
   var trip=state.trips.length?activeTrip():null;
@@ -4438,7 +4442,9 @@ function parseInviteHash(hash) {
 function parseInviteInput(text) { /* v8.6 解碼/全形/多組碼警告,不默默選第一組 */
   var raw = String(text || '').trim();
   try{raw=decodeURIComponent(raw);}catch(e){}
-  raw=raw.replace(/[\u200B-\u200D\uFEFF]/g,'').replace(/[\uFF01-\uFF5E]/g,function(c){return String.fromCharCode(c.charCodeAt(0)-0xFEE0);}).replace(/\u3000/g,' '); /* v9.1 貼上夾零寬/BOM(LINE複製常見)不弄壞邀請 */
+  raw=raw.replace(/[\u200B-\u200D\uFEFF\u00AD\u2060]/g,'').replace(/[\uFF01-\uFF5E]/g,function(c){return String.fromCharCode(c.charCodeAt(0)-0xFEE0);}).replace(/\u3000/g,' ').replace(/[\u2010-\u2015\u2212]/g,'-'); /* v9.2 軟連字/異體連字號(LINE/智慧標點)與零寬/BOM不弄壞邀請 */
+  raw=raw.replace(/(#join=)\s+/gi,'$1').replace(/\s+(&role=)/gi,'$1'); /* v9.2 連結被換行斷開仍可加入 */
+  raw=raw.replace(/[A-Z2-9]{4}(?:[\s-]+[A-Z2-9]{4}){3}[\s-]+[A-Z2-9]{2}/gi,function(m){return m.toUpperCase().replace(/[\s-]+/g,'-');}); /* v9.2 邀請碼被換行/空格斷開仍辨識,多組碼仍擋 */
   var __codes=raw.toUpperCase().match(/[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{2}/g)||[];
   var __uniq=[]; __codes.forEach(function(c){if(__uniq.indexOf(c)===-1)__uniq.push(c);});
   if(__uniq.length>1) return {invalid:true,multi:true};
@@ -5030,7 +5036,7 @@ function markSyncFailure(err, prefix) {
   meta.lastError = (err && err.message) ? err.message : String(err);
   meta.pendingSync = true;
   /* v6.8 400/403/413 重推同一份不會成功：停自動重推，避免 pending 迴圈與誤判紀錄消失；手動同步或改資料後再試 */
-  if (err && [400, 403, 413].indexOf(err.status) >= 0) { meta.syncBlocked = true; meta.syncBlockedVersion = 'v9.1'; meta.syncBlockedAt = Date.now(); } /* v8.5 新版自動重試 */
+  if (err && [400, 403, 413].indexOf(err.status) >= 0) { meta.syncBlocked = true; meta.syncBlockedVersion = 'v9.2'; meta.syncBlockedAt = Date.now(); } /* v8.5 新版自動重試 */
   var __retryMs = 0;
   if (err && (err.status === 401 || err.status === 429)) __retryMs = notePollFailure(err.status, err.retryAfterSec); /* v7.7/v7.8 */
   saveSyncMeta(meta);
@@ -5601,7 +5607,7 @@ async function autoRefreshSync(reason) {
   __syncRefreshing = true;
   try {
     var meta = loadSyncMeta();
-    if (meta.syncBlocked && meta.syncBlockedVersion !== 'v9.1') { meta.syncBlocked = false; saveSyncMeta(meta); } /* v8.5 舊版被擋、新版開啟自動重試，不用手動刪紀錄 */
+    if (meta.syncBlocked && meta.syncBlockedVersion !== 'v9.2') { meta.syncBlocked = false; saveSyncMeta(meta); } /* v8.5 舊版被擋、新版開啟自動重試，不用手動刪紀錄 */
     if (meta.pendingSync && !meta.syncBlocked && loadSyncConfig().backend.role !== 'readonly') { /* v6.8 被拒不自動重推，改拉雲端 */
       await pushToCloud(); /* 有待傳先上傳，伺服器合併回傳含團員新紀錄 */
     } else {
