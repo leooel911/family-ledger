@@ -69,7 +69,9 @@ async function handleEvent(ev, ctx) {
   }
   if (ev.type !== 'message' || !ev.message || ev.message.type !== 'text') return;
   const __rawText = String((ev.message && ev.message.text) || '');
-  const __normText = __rawText.replace(/[\uFF01-\uFF5E]/g, function(c){return String.fromCharCode(c.charCodeAt(0)-0xFEE0);}).replace(/\u3000/g,' ').replace(/[\u200B-\u200D\uFEFF]/g,''); /* v9.1 全形碼/零寬字元與前端貼上一致 */
+  const __normText = __rawText.replace(/[\uFF01-\uFF5E]/g, function(c){return String.fromCharCode(c.charCodeAt(0)-0xFEE0);}).replace(/\u3000/g,' ').replace(/[\u200B-\u200D\uFEFF\u00AD\u2060]/g,'').replace(/[\u2010-\u2015\u2212]/g,'-')
+    .replace(/(#join=)\s+/gi,'$1').replace(/\s+(&role=)/gi,'$1')
+    .replace(/[A-Z2-9]{4}(?:[\s-]+[A-Z2-9]{4}){3}[\s-]+[A-Z2-9]{2}/gi,function(m){return m.toUpperCase().replace(/[\s-]+/g,'-');}); /* v9.2 全形/零寬/異體連字號/換行斷碼與前端貼上一致,多組碼仍擋 */
   const __cmdText = __normText.trim().replace(/[。．.!！?？]+$/g, '').replace(/^綁定\s*[:：]?\s*/, '綁定 ').replace(/^推播\s*(開|關)$/, '推播$1').replace(/^解除\s*綁定$/, '解除綁定'); /* v9.0 綁定：/綁定無空格/推播 開/解除 綁定都懂 */
   let parsed = bot.parseCommand(__cmdText);
   const __rawCodes = __normText.toUpperCase().match(/[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{2}/g) || [];
