@@ -69,11 +69,12 @@ async function handleEvent(ev, ctx) {
   }
   if (ev.type !== 'message' || !ev.message || ev.message.type !== 'text') return;
   const __rawText = String((ev.message && ev.message.text) || '');
-  const __cmdText = __rawText.trim().replace(/[。．.!！?？]+$/g, '').replace(/^綁定(?=[A-Za-z0-9#])/, '綁定 '); /* v8.9 結算。/綁定<碼>無空格也懂 */
+  const __normText = __rawText.replace(/[\uFF01-\uFF5E]/g, function(c){return String.fromCharCode(c.charCodeAt(0)-0xFEE0);}).replace(/\u3000/g,' '); /* v9.0 全形碼/連字號與前端貼上一致 */
+  const __cmdText = __normText.trim().replace(/[。．.!！?？]+$/g, '').replace(/^綁定\s*[:：]?\s*/, '綁定 ').replace(/^推播\s*(開|關)$/, '推播$1').replace(/^解除\s*綁定$/, '解除綁定'); /* v9.0 綁定：/綁定無空格/推播 開/解除 綁定都懂 */
   let parsed = bot.parseCommand(__cmdText);
-  const __rawCodes = __rawText.toUpperCase().match(/[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{2}/g) || [];
+  const __rawCodes = __normText.toUpperCase().match(/[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{2}/g) || [];
   if (new Set(__rawCodes).size > 1) { await reply(ev.replyToken, accessToken, '訊息裡有多組邀請碼，請只傳最新一組邀請連結或邀請碼。'); return; } /* v8.9 兩條連結一起貼不默默選第一組 */
-  const __linkCode = __rawText.match(/#join=([^\s&<>()\[\]{}「」『』，。、；：！？,.!?;:'"`]+)/); /* v8.8 直接貼邀請連結(#join=)也能綁定,不被help早退擋下 */
+  const __linkCode = __normText.match(/#join=([^\s&<>()\[\]{}「」『』，。、；：！？,.!?;:'"`]+)/); /* v8.8 直接貼邀請連結(#join=)也能綁定,不被help早退擋下 */
   if (parsed.cmd !== 'bind' && __linkCode) parsed = { cmd: 'bind', code: __linkCode[1] };
   if (parsed.cmd === 'help' || parsed.cmd === 'unknown') {
     await reply(ev.replyToken, accessToken, bot.HELP_TEXT);
