@@ -28,7 +28,9 @@ const CREATE_RATE_LIMIT_MAX = 5; /* v6.9 免費額度保護 */ // v6.3 每分鐘
 const GLOBAL_CREATE_RATE_LIMIT_MAX = 30; /* v7.2b 全域每分鐘建房上限：分散 IP 也不能灌爆免費額度 */
 const GLOBAL_CREATE_DAILY_LIMIT_MAX = 1000; /* v7.2b 全域每日建房上限（固定窗） */
 const MAX_ID_LENGTH = 500; /* v7.2b 所有 id 上限統一（與既有已付款標記上限一致，舊紀錄不因變嚴被磚化） */
-const TOMBSTONE_WARN_RATIO = 0.8; /* v7.2b 墓碑達上限 80% 先警示，不等滿了才同步失敗 */
+const TOMBSTONE_WARN_RATIO = 0.8;
+const MAX_RECORD_BYTES = 12 * 1024 * 1024; /* v7.3 record 總量上限，快照不無限放大 OWASP API4 */
+function fitRecordBytes(next) { while (next.prevList && next.prevList.length > 1 && Buffer.byteLength(JSON.stringify(next), 'utf8') > MAX_RECORD_BYTES) { next.prevList.pop(); next.prev = next.prevList[0] || null; } return next; } /* v7.2b 墓碑達上限 80% 先警示，不等滿了才同步失敗 */
 const RATE_LIMIT_WINDOW_SEC = 60;
 const CAS_MAX_ATTEMPTS = 3;
 const MEMBER_PUSH_MAX_NEW_RECORDS = 100; /* v7.1 團員單次新增配額，管理人不受限 */
@@ -614,23 +616,11 @@ async function handleLedgerRequest(input, deps) {
     } catch (e) { return fail(502, '儲存服務暫時無法連線，請稍後再試'); }
     const createMax = Number(options.createRateLimitMax) > 0 ? Number(options.createRateLimitMax) : CREATE_RATE_LIMIT_MAX;
     if (createCount > createMax) return fail(429, '建立帳本太頻繁了，請等一分鐘再試');
-    /* v7.2b 全域建房預算：先每分鐘、再每日；單 IP 先擋下者不消耗全域預算 */
-    let globalCreateCount;
-    try {
-      globalCreateCount = await store.incrExpire('ratelimit:create-global:v1:minute', RATE_LIMIT_WINDOW_SEC);
-    } catch (e) { return fail(502, '儲存服務暫時無法連線，請稍後再試'); }
-    const globalCreateMax = Number(options.globalCreateRateLimitMax) > 0 ? Number(options.globalCreateRateLimitMax) : GLOBAL_CREATE_RATE_LIMIT_MAX;
-    if (globalCreateCount > globalCreateMax) return fail(429, '目前建立帳本的人太多了，請等一分鐘再試');
-    let dailyCreateCount;
-    try {
-      dailyCreateCount = await store.incrExpire('ratelimit:create-global:v1:day', 86400);
-    } catch (e) { return fail(502, '儲存服務暫時無法連線，請稍後再試'); }
-    const dailyCreateMax = Number(options.globalCreateDailyLimitMax) > 0 ? Number(options.globalCreateDailyLimitMax) : GLOBAL_CREATE_DAILY_LIMIT_MAX;
-    if (dailyCreateCount > dailyCreateMax) return fail(429, '今天建立帳本的數量已達上限，請明天再試');
+    /* v7.3 全域建房預算改成功驗證後才扣，失敗不燒全天額度 OWASP API4/API6 */
   }
 
   try {
-    if (action === 'create') return await createRoom(store, key, parsed, body.state, body.codes);
+    if (action === 'create') return await createRoom(store, key, parsed, body.state, body.codes, options);
     if (action === 'pull') return await pullRoom(store, key, parsed, body.sinceVersion);
     if (action === 'rotate') return await rotateRoom(store, key, parsed, body.newCodes);
     if (action === 'restore') return await restoreRoom(store, key, parsed);
@@ -732,7 +722,7 @@ function clampFutureTimestamps(state) {
   });
   return state;
 }
-async function createRoom(store, key, parsed, state, codes) {
+async function createRoom(store, key, parsed, state, codes, options) { options = options || {};
   const existingInfo = await readRecordInfo(store, key);
   if (existingInfo.record || existingInfo.corrupt) {
     const loaded = await loadRoom(store, key, parsed.secret);
@@ -751,6 +741,13 @@ async function createRoom(store, key, parsed, state, codes) {
   };
   const cleanState = normalizeState(clampFutureTimestamps(JSON.parse(JSON.stringify(state))));
   if (Buffer.byteLength(JSON.stringify(cleanState), 'utf8') > MAX_MERGED_BYTES) return fail(413, '帳本太大了，無法建立同步。請先匯出備份，刪除舊行程後再試。');
+  /* v7.3 驗證與存在檢查都過了才扣全域預算 */
+  try {
+    const __gm = Number(options.globalCreateRateLimitMax) > 0 ? Number(options.globalCreateRateLimitMax) : GLOBAL_CREATE_RATE_LIMIT_MAX;
+    if (await store.incrExpire('ratelimit:create-global:v1:minute', RATE_LIMIT_WINDOW_SEC) > __gm) return fail(429, '目前建立帳本的人太多了，請等一分鐘再試');
+    const __gd = Number(options.globalCreateDailyLimitMax) > 0 ? Number(options.globalCreateDailyLimitMax) : GLOBAL_CREATE_DAILY_LIMIT_MAX;
+    if (await store.incrExpire('ratelimit:create-global:v1:day', 86400) > __gd) return fail(429, '今天建立帳本的數量已達上限，請明天再試');
+  } catch (e) { return fail(502, '儲存服務暫時無法連線，請稍後再試'); }
   const now = Date.now();
   const record = { v: 2, roles, version: 1, state: cleanState, createdAt: now, updatedAt: now };
   const written = await store.cas(key, null, JSON.stringify(record));
@@ -826,7 +823,7 @@ async function restoreRoom(store, key, parsed) {
       prevList: __prevList,
       updatedAt: __now,
     });
-    const written = await store.cas(key, record.version, JSON.stringify(next));
+    fitRecordBytes(next); const written = await store.cas(key, record.version, JSON.stringify(next)); /* v7.3 */
     if (written) return { status: 200, body: Object.assign({ ok: true, state: next.state, version: next.version, role, restored: true, hasPrev: true, prevAt: next.prev.at, prevCount: __prevList.length }, tombstoneWarningFields(next.state)) };
   }
   return fail(409, '剛好有人同時在同步，請再試一次回復');
@@ -931,7 +928,7 @@ async function pushRoom(store, key, parsed, incomingState) {
       next.prevList = prevList;
       next.prev = prevList[0];
     }
-    const written = await store.cas(key, record.version, JSON.stringify(next));
+    fitRecordBytes(next); const written = await store.cas(key, record.version, JSON.stringify(next)); /* v7.3 */
     if (written) {
       const body = Object.assign({ ok: true, state: merged, version: next.version, role }, tombstoneWarningFields(merged));
       if (role === 'admin' && next.prev && next.prev.state) { body.hasPrev = true; body.prevAt = next.prev.at; body.prevCount = (next.prevList || []).length; }
@@ -971,7 +968,7 @@ async function rotateRoom(store, key, parsed, newCodes) {
       createdAt: record.createdAt || Date.now(),
       updatedAt: Date.now(),
     };
-    const written = await store.cas(key, record.version, JSON.stringify(next));
+    fitRecordBytes(next); const written = await store.cas(key, record.version, JSON.stringify(next)); /* v7.3 */
     if (written) return { status: 200, body: { ok: true, state: next.state, version: next.version, role: 'admin', rotated: true } };
   }
   return fail(409, '剛好有人同時在同步，請再試一次換碼');
@@ -1077,3 +1074,5 @@ module.exports.GLOBAL_CREATE_RATE_LIMIT_MAX = GLOBAL_CREATE_RATE_LIMIT_MAX;
 module.exports.GLOBAL_CREATE_DAILY_LIMIT_MAX = GLOBAL_CREATE_DAILY_LIMIT_MAX;
 module.exports.MAX_ID_LENGTH = MAX_ID_LENGTH;
 module.exports.MAX_DELETED_IDS = MAX_DELETED_IDS;
+module.exports.fitRecordBytes = fitRecordBytes;
+module.exports.MAX_RECORD_BYTES = MAX_RECORD_BYTES;
