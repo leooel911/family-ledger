@@ -13,7 +13,7 @@
      DATABASE_URL（備援 POSTGRES_URL；DATABASE_URL_UNPOOLED 只供 migration，本程式不用） */
 const crypto = require('crypto');
 const { parseSyncCode } = require('../lib/code');
-const { mergeLedger, normalizeState } = require('../lib/merge');
+const { mergeLedger, normalizeState, repairStateForSync } = require('../lib/merge'); /* v8.3 P0 自動瘦身修復 */
 
 const MAX_BODY_BYTES = 4000000; // 長期使用：多趟行程累積，4MB 內（Vercel 上限約 4.5MB）
 const MAX_TRIPS = 100;
@@ -453,6 +453,10 @@ function validateState(state) {
       if (seenTomb.has(d.id)) return '帳本格式錯誤：刪除紀錄重複'; seenTomb.add(d.id); /* v7.4 */
       if (d.kind !== undefined && !TOMB_KINDS.includes(d.kind)) return '帳本格式錯誤：刪除紀錄類型異常';
       if (d.updatedAt !== undefined && typeof d.updatedAt !== 'number') return '帳本格式錯誤：刪除紀錄時間異常';
+      if (d.deletedBy !== undefined && (typeof d.deletedBy !== 'string' || d.deletedBy.length > MAX_ID_LENGTH)) return '帳本格式錯誤：刪除者異常';
+      if (d.label !== undefined && (typeof d.label !== 'string' || d.label.length > 200 || /[\r\n\u0000-\u001F]/.test(d.label))) return '帳本格式錯誤：刪除標籤異常';
+      if (d.amount !== undefined && (typeof d.amount !== 'number' || !isFinite(d.amount) || d.amount < 0)) return '帳本格式錯誤：刪除金額異常';
+      if (d.tripId !== undefined && (typeof d.tripId !== 'string' || d.tripId.length > MAX_ID_LENGTH)) return '帳本格式錯誤：刪除行程異常';
     }
   }
   if (state.updatedAt !== undefined && typeof state.updatedAt !== 'number') return '帳本格式錯誤：更新時間異常';
@@ -482,6 +486,7 @@ function validateState(state) {
         if (!r || typeof r !== 'object' || Array.isArray(r)) return '帳本格式錯誤：紀錄必須是物件';
         if (typeof r.amount !== 'number' || !isFinite(r.amount) || r.amount < 0 || r.amount > 1e12) return '帳本格式錯誤：金額異常';
         if (r.updatedAt !== undefined && typeof r.updatedAt !== 'number') return '帳本格式錯誤：紀錄更新時間異常';
+        for (const bk of ['createdBy','updatedBy']) if (r[bk] !== undefined && (typeof r[bk] !== 'string' || r[bk].length > MAX_ID_LENGTH)) return '帳本格式錯誤：紀錄操作者異常'; /* v8.3 */
         if (r.date !== undefined && r.date !== '' && !/^\d{4}-\d{2}-\d{2}$/.test(String(r.date))) return '帳本格式錯誤：日期格式異常';
         if (r.participants !== undefined) {
           if (!Array.isArray(r.participants) || r.participants.length > MAX_MEMBERS_PER_TRIP) return '帳本格式錯誤：分攤成員異常';
@@ -888,7 +893,7 @@ async function createRoom(store, key, parsed, state, codes, options) { options =
   if (!parsedCodes) return fail(400, '角色碼格式錯誤：管理人／團員／唯讀碼必須是同一本帳且互不相同');
   const cleanState = normalizeState(clampFutureTimestamps(JSON.parse(JSON.stringify(state))));
   const cleanBytes = Buffer.byteLength(JSON.stringify(cleanState), 'utf8');
-  if (cleanBytes > MAX_MERGED_BYTES) return fail(413, '帳本太大了，無法建立同步。請先匯出備份，刪除舊行程後再試。');
+  if (cleanBytes > MAX_MERGED_BYTES) return fail(413, '帳本太大了，無法建立同步。紀錄已存本機不會遺失，請先匯出備份再聯絡管理者協助整理。');
   /* v8.1 建房預算順序：驗證與存在檢查都過了才扣預算（v7.3），且預算檢查
      在 scrypt 產生 verifier 之前——舊順序先跑 3 次 scrypt 才查全域預算，
      分散 IP 可繞過全域預算燒 CPU。順序：全域每分鐘（擋爆發）→ 單一 IP
@@ -1043,15 +1048,19 @@ async function pushRoom(store, key, parsed, incomingState, ackOnlyOk) { /* v8.1 
       return fail(403, '唯讀權限：你只能看這本帳，不能修改或上傳。需要記帳請向管理人要團員邀請。', { role });
     }
     /* v7.2b 身分驗證後才做完整 schema 驗證（未驗證前只有便宜檢查） */
-    const incomingError = validateState(incomingState);
-    if (incomingError) return fail(400, incomingError);
+    const incomingError = validateState(incomingState); /* v8.3 新送入仍嚴格驗證，修復只用於合併舊雲端 */
     const __incomingClean = normalizeState(clampFutureTimestamps(JSON.parse(JSON.stringify(incomingState))));
-    const merged = mergeLedger(record.state, __incomingClean);
-    /* v6.8 合併結果用同一套 validator 重驗，超限不寫入，避免存得下卻再也推不上去 */
+    if (incomingError) return fail(400, incomingError);
+    let merged = mergeLedger(record.state, __incomingClean);
+    /* v8.3 P0：合併不合格先自動瘦身修復（重複id/缺失成員/墓碑標記累積），
+       不叫使用者刪紀錄；修復後仍不合格才回具體原因，不再一律誤報超過上限。 */
+    if (validateState(merged) || Buffer.byteLength(JSON.stringify(merged), 'utf8') > MAX_MERGED_BYTES) {
+      merged = repairStateForSync(merged, { maxDeletedIds: MAX_DELETED_IDS, maxBytes: MAX_MERGED_BYTES });
+    }
     const mergedError = validateState(merged);
-    if (mergedError) return fail(413, '帳本合併後超過上限，無法再同步。請先匯出備份，刪除舊行程或舊紀錄後再試。');
+    if (mergedError) return fail(413, '同步暫時無法完成（' + mergedError + '）。紀錄已存本機不會遺失，系統會在下次開啟自動重試；請先匯出備份，若持續發生請聯絡管理者。', { code: 'merged_repair_failed' });
     if (Buffer.byteLength(JSON.stringify(merged), 'utf8') > MAX_MERGED_BYTES) {
-      return fail(413, '帳本太大了，無法再同步。請先匯出備份，刪除舊行程後再試。');
+      return fail(413, '帳本太大了，無法再同步。紀錄已存本機不會遺失，請先匯出備份再聯絡管理者協助整理。', { code: 'merged_too_large' });
     }
     const __stripUpd = function (st) { const c = JSON.parse(JSON.stringify(st)); delete c.updatedAt; return JSON.stringify(c); }; /* v7.0 只跳 updatedAt 不算變更 */
     if (__stripUpd(merged) === __stripUpd(normalizeState(JSON.parse(JSON.stringify(record.state))))) {
