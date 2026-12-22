@@ -111,6 +111,14 @@ function collectStateIds(state) {
 function sha256Hex(text) {
   return crypto.createHash('sha256').update(String(text), 'utf8').digest('hex');
 }
+function snapshotFingerprint(prev) { /* v7.9 快照指紋：回復時核對管理人確認的是同一代，快照被新推播換掉就擋下 */
+  if (!prev || !prev.state) return '';
+  return sha256Hex('snapshot:' + String(prev.at || '') + ':' + JSON.stringify(prev.state));
+}
+function prevInfoFields(record) {
+  if (!record || !record.prev || !record.prev.state) return {};
+  return { hasPrev: true, prevAt: record.prev.at || null, prevFingerprint: snapshotFingerprint(record.prev), prevCount: retainPrevList(Array.isArray(record.prevList) ? record.prevList : [record.prev]).length };
+}
 function roomKey(roomId) {
   return 'ledger:v1:' + sha256Hex(roomId);
 }
@@ -867,7 +875,7 @@ async function pullRoom(store, key, parsed, sinceVersion) {
     return { status: 200, body: Object.assign({ ok: true, unchanged: true, version: record.version, role }, tombstoneWarningFields(record.state)) };
   }
   const body = Object.assign({ ok: true, state: record.state, version: record.version, role }, tombstoneWarningFields(record.state));
-  if (role === 'admin' && record.prev && record.prev.state) { body.hasPrev = true; body.prevAt = record.prev.at || null; body.prevCount = retainPrevList(Array.isArray(record.prevList) ? record.prevList : [record.prev]).length; }
+  if (role === 'admin') Object.assign(body, prevInfoFields(record)); /* v7.9 含快照指紋 */
   return { status: 200, body };
 }
 
@@ -880,7 +888,7 @@ function countRecords(state) {
 }
 /* v6.7 管理人回復上一版雲端快照（與目前版互換，再按一次可換回） */
 async function restoreRoom(store, key, parsed, idempotencyKey, body) {
-  const __fp = sha256Hex('restore:' + String((body && body.expectedVersion) || '') + ':' + String((body && body.prevAt) || '')); /* v7.5 指紋納入意圖參數 */
+  const __fp = sha256Hex('restore:' + String((body && body.expectedVersion) || '') + ':' + String((body && body.prevAt) || '') + ':' + String((body && body.prevFingerprint) || '')); /* v7.5/v7.9 指紋納入意圖參數 */
   for (let attempt = 0; attempt < CAS_MAX_ATTEMPTS; attempt++) {
     const loaded = await loadRoom(store, key, parsed.secret);
     if (loaded.error) return loaded.error;
@@ -893,10 +901,13 @@ async function restoreRoom(store, key, parsed, idempotencyKey, body) {
     }
     if (idempotencyKey && idempotencyEntry(record, 'restore', idempotencyKey, __fp)) {
       const b = Object.assign({ ok: true, state: record.state, version: record.version, role, restored: true, idempotentReplay: true }, tombstoneWarningFields(record.state));
-      if (record.prev && record.prev.state) { b.hasPrev = true; b.prevAt = record.prev.at || null; b.prevCount = retainPrevList(Array.isArray(record.prevList) ? record.prevList : [record.prev]).length; }
+      Object.assign(b, prevInfoFields(record)); /* v7.9 */
       return { status: 200, body: b };
     }
     if (!record.prev || !record.prev.state) return fail(409, '目前沒有可回復的上一版雲端備份');
+    /* v7.9 快照指紋核對：確認後快照被換代就擋下，請重新確認，不回復錯代（舊版客戶端未帶指紋相容放行） */
+    if (body && body.prevFingerprint && body.prevFingerprint !== snapshotFingerprint(record.prev)) return fail(409, '雲端快照已更新（剛有人同步產生新一代備份），為避免回復錯代已擋下。請重新整理確認後再回復。', { code: 'snapshot_changed' });
+    if (body && body.prevAt && Number(body.prevAt) !== Number(record.prev.at || 0)) return fail(409, '雲端快照已更新（剛有人同步產生新一代備份），為避免回復錯代已擋下。請重新整理確認後再回復。', { code: 'snapshot_changed' });
     const restored = normalizeState(JSON.parse(JSON.stringify(record.prev.state)));
     if (validateState(restored)) return fail(409, '上一版雲端備份格式異常，無法回復，請匯出目前帳本後聯絡管理者'); /* v6.9 */
     let __maxAt = Date.now();
@@ -937,7 +948,7 @@ async function restoreRoom(store, key, parsed, idempotencyKey, body) {
       idempotency: idempotencyKey ? withIdempotency(record, 'restore', idempotencyKey, __fp, (Number(record.version) || 0) + 1) : record.idempotency,
     });
     fitRecordBytes(next); const written = await store.cas(key, record.version, JSON.stringify(next)); /* v7.3 */
-    if (written) return { status: 200, body: Object.assign({ ok: true, state: next.state, version: next.version, role, restored: true, hasPrev: true, prevAt: next.prev.at, prevCount: next.prevList.length }, tombstoneWarningFields(next.state)) };
+    if (written) return { status: 200, body: Object.assign({ ok: true, state: next.state, version: next.version, role, restored: true }, prevInfoFields(next), tombstoneWarningFields(next.state)) }; /* v7.9 */
   }
   return fail(409, '剛好有人同時在同步，請再試一次回復');
 }
@@ -1075,7 +1086,7 @@ async function pushRoom(store, key, parsed, incomingState) {
     fitRecordBytes(next); const written = await store.cas(key, record.version, JSON.stringify(next)); /* v7.3 */
     if (written) {
       const body = Object.assign({ ok: true, state: merged, version: next.version, role }, tombstoneWarningFields(merged));
-      if (role === 'admin' && next.prev && next.prev.state) { body.hasPrev = true; body.prevAt = next.prev.at; body.prevCount = (next.prevList || []).length; }
+      if (role === 'admin') Object.assign(body, prevInfoFields(next)); /* v7.9 */
       return { status: 200, body };
     }
     /* CAS 衝突：別人剛寫入，重讀、重合併、再試 */
