@@ -160,7 +160,7 @@ table.settle th{color:var(--muted); font-size:.8rem;}
 .fx-status{font-size:.82rem; color:var(--muted); margin-top:6px; line-height:1.5;}
 .fx-status b{color:var(--teak);}
 .fx-status .warn{color:var(--red); font-weight:700;}
-.rate-badge-btn{margin-left:6px; background:rgba(255,255,255,.14); border:1px solid rgba(255,255,255,.25);
+.rate-badge-btn{min-height:44px;margin-left:6px; /* v7.4 44pt 觸控 */ background:rgba(255,255,255,.14); border:1px solid rgba(255,255,255,.25);
   color:#FBF4E8; border-radius:999px; padding:4px 10px; font-size:.8rem; cursor:pointer; font-family:inherit;}
 .danger-zone h2{color:var(--red);}
 .sync-line{display:inline-block; margin-top:8px; background:rgba(255,255,255,.14);
@@ -243,7 +243,7 @@ body.line-mode header.app-head{padding-bottom:12px;}
 .theme-dot:focus-visible{outline:3px solid var(--gold);outline-offset:2px;}
 
 /* ---- V3 最高規格 UX（只改呈現，不改邏輯、不加功能、不加步驟） ---- */
-html{scroll-padding-bottom:140px;}
+html{scroll-padding-bottom:140px;scroll-padding-top:76px;} /* v7.4 sticky 分頁不遮落點 WCAG 2.4.11 */
 .app{padding-bottom:120px;}
 .tab-btn{min-height:48px;}
 .onboard-steps{display:flex;gap:8px;margin:10px 0 16px;}
@@ -278,11 +278,11 @@ select,input,textarea{min-height:48px;}
 
 /* v5.8 設計系統：KAVIDA 安靜灰綠、暖色只准一處、小字雜誌感、大量留白 */
 :root{--cream:#F2F3EF;--teak:#2E3B34;--terra:#B45A32;--gold:#8A9B8E;--card:#FCFCF9;--line:#DDE1D8;--muted:#5C6A5E;--ink:#232B26;--green:#3E6B4F;--red:#A63A32;--soft:#E9ECE5;--radius:18px;--radius-sm:12px;--shadow:0 1px 2px rgba(35,43,38,.05),0 8px 24px rgba(35,43,38,.04);}
-html[data-theme="japan"]{--cream:#F3F1F0;--teak:#3A3F4A;--terra:#A85D6B;--gold:#9AA3AD;--card:#FCFBFA;--line:#E0DDDA;--muted:#767B82;--ink:#2B2E33;--soft:#ECE9E7;}
-html[data-theme="thailand"]{--cream:#F4F2EC;--teak:#3D3A2E;--terra:#A8663A;--gold:#9C9A86;--card:#FCFBF7;--line:#E2DED2;--muted:#7A7666;--ink:#2E2C24;--soft:#EDEAE0;}
-html[data-theme="korea"]{--cream:#EFF2F3;--teak:#33424D;--terra:#5F7E94;--gold:#93A5AE;--card:#FBFCFC;--line:#D9E1E4;--muted:#6E7E88;--ink:#26323A;--soft:#E6ECEE;}
-html[data-theme="taiwan"]{--cream:#F0F3EF;--teak:#2E4236;--terra:#4E7A5C;--gold:#8FA396;--card:#FCFCFA;--line:#DAE2DA;--muted:#6C7D70;--ink:#243028;--soft:#E7EEE8;}
-html[data-theme="europe"]{--cream:#EFF0F2;--teak:#31363F;--terra:#66738C;--gold:#9AA1AD;--card:#FCFCFD;--line:#DBDEE4;--muted:#707684;--ink:#272C34;--soft:#E8EAEE;}
+html[data-theme="japan"]{--cream:#F3F1F0;--teak:#3A3F4A;--terra:#96505E;--gold:#7E8894;--card:#FCFBFA;--line:#E0DDDA;--muted:#5F666E;--ink:#2B2E33;--soft:#ECE9E7;}
+html[data-theme="thailand"]{--cream:#F4F2EC;--teak:#3D3A2E;--terra:#96592F;--gold:#85826E;--card:#FCFBF7;--line:#E2DED2;--muted:#655F4E;--ink:#2E2C24;--soft:#EDEAE0;}
+html[data-theme="korea"]{--cream:#EFF2F3;--teak:#33424D;--terra:#4E6E84;--gold:#7C8F99;--card:#FBFCFC;--line:#D9E1E4;--muted:#576873;--ink:#26323A;--soft:#E6ECEE;}
+html[data-theme="taiwan"]{--cream:#F0F3EF;--teak:#2E4236;--terra:#426B4F;--gold:#778A7D;--card:#FCFCFA;--line:#DAE2DA;--muted:#57685B;--ink:#243028;--soft:#E7EEE8;}
+html[data-theme="europe"]{--cream:#EFF0F2;--teak:#31363F;--terra:#57647C;--gold:#828A99;--card:#FCFCFD;--line:#DBDEE4;--muted:#5B6270;--ink:#272C34;--soft:#E8EAEE;}
 body{font-size:15px;letter-spacing:.01em;-webkit-font-smoothing:antialiased;}
 .app{max-width:600px;padding-left:16px;padding-right:16px;}
 header.app-head{margin:0 -16px 16px;padding:26px 20px 18px;border-radius:0 0 24px 24px;background:var(--teak);}
@@ -597,7 +597,7 @@ header.app-head .btn-ghost{color:#FBF4E8;background:rgba(255,255,255,.14);border
     </div>
 
     <div class="card">
-      <h2>消費明細 <span class="small" id="expenseCount"></span></h2>
+      <h2>消費明細 <span class="small" id="expenseCount" aria-live="polite"></span></h2>
       <p class="sub">依日期分組，點日期或「展開其餘」看更多。</p>
       <div id="expenseList"></div>
     </div>
@@ -695,7 +695,7 @@ header.app-head .btn-ghost{color:#FBF4E8;background:rgba(255,255,255,.14);border
   <!-- ============ 設定 ============ -->
   <section class="tab-panel" id="tab-settings">
     <p class="settings-lead">常用設定在這裡，進階功能收在最下方。</p>
-    <p class="sub" id="appVersionNote" style="text-align:right;margin:0 4px 8px;">旅遊分帳 v7.3</p>
+    <p class="sub" id="appVersionNote" style="text-align:right;margin:0 4px 8px;">旅遊分帳 v7.4</p>
     <div class="card">
       <h2>行程</h2>
       <p class="sub" id="tripModeHint">目前行程，改好按「儲存行程」。</p>
@@ -820,7 +820,7 @@ header.app-head .btn-ghost{color:#FBF4E8;background:rgba(255,255,255,.14);border
       <div class="small" style="margin-top:6px;">這台裝置以前設定過 GitHub 同步，所以保留入口；新使用者只用雲端同步邀請連結。</div>
       </div>
       <div id="backendBox">
-        <label for="backendCode">同步碼 <span class="hint">第一支手機按下方按鈕建立；團員把同一組碼貼進來</span></label>
+        <label for="backendCode">同步碼 <span class="hint">第一支手機按上方「建立同步並邀請」建立；團員把同一組碼貼進來</span></label>
         <input type="password" id="backendCode" placeholder="XXXX-XXXX-XXXX-XXXX-XX" autocomplete="off" autocapitalize="characters" spellcheck="false" style="text-transform:uppercase; letter-spacing:1px;">
         <button type="button" class="btn btn-ghost btn-sm" id="backendCodeShowBtn" style="margin-top:6px;">顯示同步碼</button>
         <div class="field-hint" id="backendCodeHint" role="status" aria-live="polite"></div>
@@ -925,7 +925,7 @@ header.app-head .btn-ghost{color:#FBF4E8;background:rgba(255,255,255,.14);border
 </details>
   </section>
   <footer class="app-footer">
-    <a href="https://kavida-studio.vercel.app/" target="_blank" rel="noopener noreferrer">旅遊分帳 · Developed by KAVIDA</a> <span>v7.3</span>
+    <a href="https://kavida-studio.vercel.app/" target="_blank" rel="noopener noreferrer">旅遊分帳 · Developed by KAVIDA</a> <span>v7.4</span>
   </footer>
 </div>
 
@@ -1122,6 +1122,7 @@ function fetchFxRate(trip, opts) {
 }
 
 function $(id) { return document.getElementById(id); }
+function scrollBehavior() { return (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) ? 'auto' : 'smooth'; } /* v7.4 JS 不繞過 reduced-motion */
 function showToast(msg) {
   var t = $('toast');
   t.textContent = msg;
@@ -1140,7 +1141,10 @@ function hideToast() {
 
 /* ---- 頁面內確認彈窗（全站唯一確認機制） ---- */
 var confirmCancelCallback = null;
+var __confirmReturnFocus = null; /* v7.4 焦點返還 APG Modal */
 function showConfirm(title, msg, okLabel, cb, cancelCb) {
+  if ($('confirmModal').classList.contains('show') && confirmCancelCallback) { var __prevCancel = confirmCancelCallback; confirmCancelCallback = null; try { __prevCancel(); } catch (e) {} } /* v7.4 連續呼叫不吞前一個取消 */
+  if (!$('confirmModal').classList.contains('show')) __confirmReturnFocus = document.activeElement;
   confirmCancelCallback = cancelCb || null;
   hideToast(); /* CNX-FIX2-B6：確認框出現時先清掉 toast，避免遮住按鈕 */
   $('confirmTitle').textContent = title || '請確認';
@@ -1154,6 +1158,8 @@ function hideConfirm() {
   $('confirmModal').classList.remove('show');
   confirmCallback = null;
   confirmCancelCallback = null;
+  if (__confirmReturnFocus && document.contains(__confirmReturnFocus)) { try { __confirmReturnFocus.focus(); } catch (e) {} }
+  __confirmReturnFocus = null;
 }
 $('confirmCancelBtn').addEventListener('click', function () {
   var ccb = confirmCancelCallback;
@@ -1167,7 +1173,15 @@ $('confirmOkBtn').addEventListener('click', function () {
 });
 $('confirmModal').addEventListener('click', function (e) { if (e.target === this) $('confirmCancelBtn').click(); }); /* v6.8 背景點擊等同取消 */
 document.addEventListener('keydown', function (e) {
-  if (e.key === 'Escape' && $('confirmModal').classList.contains('show')) $('confirmCancelBtn').click();
+  if (!$('confirmModal').classList.contains('show')) return;
+  if (e.key === 'Escape') { $('confirmCancelBtn').click(); return; }
+  if (e.key === 'Tab') { /* v7.4 焦點圈限在彈窗內 */
+    var __f = [$('confirmCancelBtn'), $('confirmOkBtn')].filter(function (el) { return el && !el.disabled; });
+    if (!__f.length) return;
+    var __i = __f.indexOf(document.activeElement);
+    e.preventDefault();
+    __f[e.shiftKey ? (__i <= 0 ? __f.length - 1 : __i - 1) : (__i === __f.length - 1 || __i < 0 ? 0 : __i + 1)].focus();
+  }
 });
 
 /* ---- 資料 ---- */
@@ -1269,7 +1283,7 @@ function applyTheme() {
 document.addEventListener('focusin', function (e) {
   if (!e.target || !/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
   var el = e.target;
-  setTimeout(function () { try { el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (err) {} }, 350);
+  setTimeout(function () { try { el.scrollIntoView({ block: 'nearest', behavior: scrollBehavior() }); } catch (err) {} }, 350);
 });
 function updateAdvSummary() {
   var el = $('advSummaryState');
@@ -2761,7 +2775,7 @@ function collapsedRowsHtml(key, title, rows, totalHtml, forceOpen, wrap, opts) {
   var expandLabel = partial ? '▸ 展開其餘 ' + (rows.length - threshold) + ' 筆（已載入 ' + rows.length + '／全部 ' + total + ' 筆）' : '▸ 展開其餘 ' + (total - threshold) + ' 筆'; /* v7.3 標籤說實際多展開幾筆 */
   var headMeta = forceOpen
     ? '已顯示 ' + rows.length + ' / ' + total + ' 筆' + (partial ? '，還有 ' + (total - rows.length) + ' 筆未載入，點「載入更多」' : '')
-    : total + ' 筆，已顯示前 ' + threshold + ' 筆' + (partial ? '（已載入 ' + rows.length + ' 筆）' : '');
+    : total + ' 筆，已顯示前 ' + threshold + ' 筆' + (partial ? '（已載入 ' + rows.length + ' 筆、' + (total - rows.length) + ' 筆未載入）' : '');
   var head = '<div class="detail-head" data-detail-head-for="' + escHtml(key) + '">' + escHtml(title) +
     '<span class="day-meta">' + headMeta + '</span>' +
     (totalHtml ? '<span class="sub-total">' + totalHtml + '</span>' : '') + '</div>';
@@ -2770,8 +2784,7 @@ function collapsedRowsHtml(key, title, rows, totalHtml, forceOpen, wrap, opts) {
     '" data-detail-loaded="' + rows.length + '" data-detail-threshold="' + threshold +
     '" data-detail-expand-label="' + escHtml(expandLabel) + '"' + (open ? ' open' : '') + '>' +
     '<summary><span class="collapse-action">' + (open ? '▾ 收合' : expandLabel) + '</span>' +
-    '<span class="day-meta">還有 ' + (rows.length - threshold) + ' 筆已載入' +
-    (partial ? '、' + (total - rows.length) + ' 筆未載入' : '') + '，點此展開／收合</span></summary>' + /* v7.3 小計只留標頭一處 */
+    (forceOpen ? '<span class="day-meta">篩選中自動展開</span>' : '') + '</summary>' + /* v7.4 summary 不重複筆數、展開文案不矛盾 */
     before + rows.slice(threshold).join('') + after + '</details>';
 }
 function detailCollapseHtml(key, title, count, totalHtml, innerHtml, forceOpen) {
@@ -2780,7 +2793,7 @@ function detailCollapseHtml(key, title, count, totalHtml, innerHtml, forceOpen) 
   var open = !!forceOpen || !!__detailOpen[key];
   return '<details class="detail-collapse" data-detail-key="' + escHtml(key) + '" data-detail-total="' + count + '"' + (open ? ' open' : '') + '>' +
     '<summary><span class="collapse-action">' + (open ? '▾ 收合' : '▸ 展開全部 ' + count + ' 筆') + '</span>' +
-    '<span class="day-meta">' + count + ' 筆，點此展開／收合</span>' +
+    (forceOpen ? '<span class="day-meta">篩選中自動展開</span>' : '') +
     (totalHtml ? '<span class="sub-total">' + totalHtml + '</span>' : '') + '</summary>' + innerHtml + '</details>';
 }
 document.addEventListener('toggle', function (e) {
@@ -2797,7 +2810,7 @@ document.addEventListener('toggle', function (e) {
       var __thr = Number(el.getAttribute('data-detail-threshold')) || DETAIL_COLLAPSE_THRESHOLD;
       __head.textContent = el.open
         ? '已顯示 ' + __loaded + ' / ' + __total + ' 筆' + (__total > __loaded ? '，還有 ' + (__total - __loaded) + ' 筆未載入，點「載入更多」' : '')
-        : __total + ' 筆，已顯示前 ' + __thr + ' 筆' + (__total > __loaded ? '（已載入 ' + __loaded + ' 筆）' : '');
+        : __total + ' 筆，已顯示前 ' + __thr + ' 筆' + (__total > __loaded ? '（已載入 ' + __loaded + ' 筆、' + (__total - __loaded) + ' 筆未載入）' : '');
     }
   }
 }, true);
@@ -2812,7 +2825,7 @@ function renderExpenseList() {
   }
   $('expenseCount').textContent = '（共 ' + list.length + ' 筆 / 全部 ' + trip.expenses.length + ' 筆）';
   var __fs = document.getElementById('filterSummary');
-  if (__fs) __fs.textContent = ($('searchInput').value.trim() || $('filterMember').value || $('filterCategory').value || fFrom || fTo) ? '更多篩選（篩選中）' : '更多篩選'; /* v6.9 */
+  if (__fs) { var __parts = []; if ($('searchInput').value.trim()) __parts.push('「' + $('searchInput').value.trim() + '」'); if ($('filterMember').value) __parts.push(memberName(trip, $('filterMember').value)); if ($('filterCategory').value) __parts.push($('filterCategory').value); if (fFrom || fTo) __parts.push((fFrom || '…') + '～' + (fTo || '…')); __fs.textContent = __parts.length ? '更多篩選（' + __parts.join('・') + '）' : '更多篩選'; } /* v7.4 篩選條件看得見 NN/g 狀態可見 */
   var box = $('expenseList');
   if (!list.length) {
     var hasFilter = !!($('searchInput').value.trim() || $('filterMember').value || $('filterCategory').value || fFrom || fTo);
@@ -2858,7 +2871,7 @@ function renderExpenseList() {
       /* v7.1 同一天超過 5 筆：前 5 筆可見、其餘收合（每日期各判）；搜尋篩選展開結果 */
       var capped = pinJustAddedFirst(g.items).slice(0, Math.max(__expVisibleLimit, DETAIL_COLLAPSE_THRESHOLD));
       cappedTotal += capped.length;
-      html += collapsedRowsHtml('exp:' + trip.id + ':' + g.date, g.date + ' 消費明細',
+      html += collapsedRowsHtml('exp:' + trip.id + ':' + g.date, '明細', /* v7.4 日期標頭已顯示日期筆數小計，不重複 */
         capped.map(function (e) { return expenseCardHtml(trip, e); }), fmtThb(g.total), filtering, null,
         { totalCount: g.count }); /* v7.2 真實總筆數，搜尋顯示已顯示 X/Y */
     }
@@ -5246,7 +5259,7 @@ function startEditExpense(id) {
   $('expFormTitle').textContent = '編輯消費';
   updateTwdHint(); updatePoolWarn();
   if (typeof validateInstant === 'function') validateInstant();
-  document.querySelector('#tab-ledger .card:nth-of-type(2)').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  document.querySelector('#tab-ledger .card:nth-of-type(2)').scrollIntoView({ behavior: scrollBehavior(), block: 'start' });
   $('expAmount').focus();
 }
 function cancelEditMode() {
@@ -5314,7 +5327,7 @@ function startEditTopup(id) {
   $('topupEditBannerText').textContent = '正在編輯儲值：' + memberName(trip, x.memberId) + ' ' + fmtThb(x.amount);
   $('topupEditBanner').style.display = 'block';
   $('topupSubmitBtn').textContent = '儲存修改';
-  document.querySelector('#tab-pool .card:nth-of-type(2)').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  document.querySelector('#tab-pool .card:nth-of-type(2)').scrollIntoView({ behavior: scrollBehavior(), block: 'start' });
   $('topupAmount').focus();
 }
 function cancelEditTopup() {
@@ -5757,7 +5770,7 @@ function renderV66Banners() {
       if (st) st.addEventListener('click', function () {
         switchTab('settings');
         var c = $('installGuideCard');
-        if (c) { c.open = true; c.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+        if (c) { c.open = true; c.scrollIntoView({ behavior: scrollBehavior(), block: 'start' }); }
       });
       var dm = $('installHintDismissBtn');
       if (dm) dm.addEventListener('click', function () {
@@ -5774,7 +5787,7 @@ function switchTab(name) {
   document.querySelectorAll('.tab-btn').forEach(function (b) {
     var __on = b.getAttribute('data-tab') === name;
     b.classList.toggle('active', __on);
-    b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', __on ? 'true' : 'false'); /* v7.3 WCAG 4.1.2 */
+    b.removeAttribute('role'); b.removeAttribute('aria-selected'); if (__on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); /* v7.4 一般導覽不做半套 tab APG */
   });
   document.querySelectorAll('.tab-panel').forEach(function (p) {
     p.classList.toggle('active', p.id === 'tab-' + name);
