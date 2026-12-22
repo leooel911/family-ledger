@@ -76,6 +76,13 @@ button:disabled{opacity:.5; cursor:not-allowed;}
   padding-top:10px; border-top:2px dashed var(--line);}
 .day-head:first-child{border-top:none; padding-top:0; margin-top:4px;}
 .day-head .sub-total{float:right; font-weight:700; color:var(--terra);}
+button.day-head{display:block; width:100%; text-align:left; background:none; border:none; border-top:1px dashed var(--line); cursor:pointer; font-family:inherit; padding:10px 2px 6px; min-height:44px;}
+.day-head .day-meta{font-weight:600; color:var(--muted); font-size:.82rem; margin-left:6px;}
+.load-more-btn{width:100%; margin-top:12px;}
+.quick-amt-row{display:flex;gap:8px;margin-top:8px;}
+.quick-amt{flex:1;min-height:44px;border-radius:999px;border:1.5px solid var(--line);background:var(--soft);font-weight:800;cursor:pointer;font-family:inherit;}
+#inAppNotice{display:none;margin:0 0 12px;padding:12px 14px;border-radius:14px;background:#E6F4EA;color:#1B5E20;font-weight:700;border:1.5px solid #A3D9A5;}
+#inAppNotice.show{display:block;}
 .kpi-grid{display:grid; grid-template-columns:1fr 1fr; gap:8px; margin:10px 0;}
 .kpi{background:var(--soft); border-radius:12px; padding:10px 12px;}
 .kpi .k-label{font-size:.78rem; color:var(--muted);}
@@ -220,6 +227,14 @@ body.line-mode header.app-head{padding-bottom:12px;}
 html{scroll-padding-bottom:140px;}
 .app{padding-bottom:120px;}
 .tab-btn{min-height:48px;}
+.onboard-steps{display:flex;gap:8px;margin:10px 0 16px;}
+.onboard-step-dot{flex:1;text-align:center;padding:8px 4px;border-radius:999px;background:var(--soft);color:var(--muted);font-weight:700;font-size:.88rem;}
+.onboard-step-dot.on{background:var(--terra);color:#fff;}
+.settings-lead{margin:0 4px 10px;color:var(--muted);font-size:.92rem;}
+.app-footer{text-align:center;padding:18px 12px 28px;color:var(--muted);font-size:.85rem;}
+.app-footer a{color:inherit;text-decoration:none;font-weight:700;padding:10px 6px;display:inline-block;min-height:44px;}
+.app-footer a:active{opacity:.7;}
+details.adv-details>summary{min-height:48px;display:flex;align-items:center;cursor:pointer;font-weight:800;}
 .btn-sm{min-height:44px;}
 .edit-btn,.del-btn{min-height:44px;}
 .chip{min-height:44px;}
@@ -262,26 +277,42 @@ select:focus,input:focus,textarea:focus{box-shadow:0 0 0 3px rgba(199,154,91,.25
     </div>
   </header>
 
+  <div id="inAppNotice" role="status" aria-live="polite"></div>
   <section class="card" id="onboardingCard" style="display:none;">
     <h2>建立第一趟旅程</h2>
-    <p class="sub">空白開始，不會預填任何目的地、成員或預算。填好下面幾項就能開始記帳，之後都能修改。</p>
+    <p class="sub">三步完成，之後都能修改。</p>
+    <div class="onboard-steps" aria-label="建立步驟">
+      <span class="onboard-step-dot on" data-onboard-dot="1">1 目的地</span>
+      <span class="onboard-step-dot" data-onboard-dot="2">2 成員</span>
+      <span class="onboard-step-dot" data-onboard-dot="3">3 幣種</span>
+    </div>
+    <div data-onboard-step="1">
     <label for="onboardDestination">目的地</label>
     <input type="text" id="onboardDestination" maxlength="40" placeholder="例如：首爾、清邁、沖繩">
     <div class="row stack-sm">
       <div><label for="onboardStart">開始日期</label><input type="date" id="onboardStart"></div>
       <div><label for="onboardEnd">結束日期</label><input type="date" id="onboardEnd"></div>
     </div>
+    </div>
+    <div data-onboard-step="2" style="display:none;">
     <label for="onboardMembers">成員 <span class="hint">用逗號分開，例如：阿明, 小華</span></label>
     <input type="text" id="onboardMembers" maxlength="200" placeholder="輸入同行成員姓名">
+    </div>
+    <div data-onboard-step="3" style="display:none;">
     <div class="row stack-sm">
       <div><label for="onboardLocalCurrency">當地幣種</label><select id="onboardLocalCurrency"></select></div>
       <div><label for="onboardHomeCurrency">回家幣種</label><select id="onboardHomeCurrency"></select></div>
     </div>
+    </div>
     <div style="height:14px;"></div>
-    <button type="button" class="btn btn-primary" id="createFirstTripBtn">建立旅程，開始記帳</button>
+    <div class="row">
+      <button type="button" class="btn btn-ghost" id="onboardBackBtn" style="display:none;">上一步</button>
+      <button type="button" class="btn btn-primary" id="onboardNextBtn">下一步</button>
+    </div>
+    <button type="button" class="btn btn-primary" id="createFirstTripBtn" style="display:none;margin-top:8px;">建立旅程，開始記帳</button>
     <div style="height:8px;"></div>
     <button type="button" class="btn btn-ghost" id="onboardSampleBtn">用範例試試（範例可刪除）</button>
-    <p class="sub" style="margin-top:10px;">收到團員邀請連結的人不用建立，點邀請連結加入就會直接看到雲端帳本。</p>
+    <p class="sub" style="margin-top:10px;">有邀請連結？點連結加入即可，不用建立。</p>
     <p class="sub" id="legacyCleanNote" style="display:none;margin-top:10px;"></p>
     <div id="legacySyncPrompt" style="display:none;margin-top:12px;">
       <p class="sub">這支手機還留著舊版內建的迪士尼預設行程（0 筆消費、0 筆儲值）。同步開啟中，不會默默刪除雲端；按下面只清這支手機的預設並移除本機同步碼，雲端帳本不受影響，之後可用邀請連結重新加入。</p>
@@ -318,6 +349,11 @@ select:focus,input:focus,textarea:focus{box-shadow:0 0 0 3px rgba(199,154,91,.25
           <div><label for="expAmount" id="expAmountLabel">金額（泰銖 ฿）</label><input type="number" id="expAmount" min="0" step="0.01" inputmode="decimal" placeholder="例如 300" required></div>
         </div>
         <div class="small" id="expTwdHint" style="margin-top:6px;">≈ NT$0</div>
+        <div class="quick-amt-row" aria-label="快速金額">
+          <button type="button" class="quick-amt" data-quick-amt="100">+100</button>
+          <button type="button" class="quick-amt" data-quick-amt="500">+500</button>
+          <button type="button" class="quick-amt" data-quick-amt="1000">+1000</button>
+        </div>
         <div class="row stack-sm">
           <div><label for="expCategory">分類</label><select id="expCategory"></select></div>
           <div><label for="expPayer">付款人</label><select id="expPayer"></select></div>
@@ -350,9 +386,10 @@ select:focus,input:focus,textarea:focus{box-shadow:0 0 0 3px rgba(199,154,91,.25
     </div>
 
     <div class="card">
-      <h2>查詢 / 篩選</h2>
+      <h2>搜尋明細</h2>
       <label for="searchInput">搜尋說明或分類</label>
       <input type="search" id="searchInput" placeholder="輸入關鍵字，例如：晚餐、住宿">
+      <details class="adv-details" id="filterDetails" style="margin-top:10px;"><summary>更多篩選</summary>
       <div class="row stack-sm">
         <div><label for="filterMember">成員</label><select id="filterMember"><option value="">全部成員</option></select></div>
         <div><label for="filterCategory">分類</label><select id="filterCategory"><option value="">全部分類</option></select></div>
@@ -372,11 +409,12 @@ select:focus,input:focus,textarea:focus{box-shadow:0 0 0 3px rgba(199,154,91,.25
         <button type="button" class="btn btn-ghost" id="clearFilterBtn">清除篩選</button>
         <button type="button" class="btn btn-teak" id="exportCsvBtn">匯出 CSV（目前篩選）</button>
       </div>
+      </details>
     </div>
 
     <div class="card">
       <h2>消費明細 <span class="small" id="expenseCount"></span></h2>
-      <p class="sub">每日小計會顯示在日期標頭右側。</p>
+      <p class="sub">依日期分組，點日期展開／收合；最近日期自動展開，每日筆數與小計顯示在日期旁。</p>
       <div id="expenseList"></div>
     </div>
 
@@ -390,12 +428,12 @@ select:focus,input:focus,textarea:focus{box-shadow:0 0 0 3px rgba(199,154,91,.25
   <section class="tab-panel" id="tab-settle">
     <div class="card">
       <h2>結算明細</h2>
-      <p class="sub">已付 − 應付 ＝ 淨額（正數代表別人欠他，應收回；負數代表他欠別人，應補出）。個人代墊與公款分開兩本帳：公款支付的消費先由儲值付，儲值不夠的部份才列「應補公款」，已儲值的錢不會重複收。</p>
+      <p class="sub">個人代墊與公款分開兩本帳，已儲值的錢不會重複收。</p>
       <div id="settleTableWrap"></div>
     </div>
     <div class="card">
       <h2>分享結算到 LINE</h2>
-      <p class="sub">產生結算文字後，可傳到 LINE 群組或好友，也可複製貼到 LINE。</p>
+      
       <div class="row">
         <button type="button" class="btn btn-line" id="shareSettleLineBtn">分享結算到 LINE</button>
         <button type="button" class="btn btn-ghost" id="copySettleBtn">複製結算文字</button>
@@ -405,7 +443,7 @@ select:focus,input:focus,textarea:focus{box-shadow:0 0 0 3px rgba(199,154,91,.25
     </div>
     <div class="card">
       <h2>最少轉帳</h2>
-      <p class="sub">已把個人代墊互抵簡化成較少筆數轉帳，照著轉就好。</p>
+      <p class="sub">照著轉就好。</p>
       <div id="transferList"></div>
     </div>
     <div class="card">
@@ -471,42 +509,47 @@ select:focus,input:focus,textarea:focus{box-shadow:0 0 0 3px rgba(199,154,91,.25
 
   <!-- ============ 設定 ============ -->
   <section class="tab-panel" id="tab-settings">
-    <p class="sub" id="appVersionNote" style="text-align:right;margin:0 4px 8px;">旅遊分帳 v5.3.3</p>
+    <p class="settings-lead">常用設定在這裡，進階功能收在最下方。</p>
+    <p class="sub" id="appVersionNote" style="text-align:right;margin:0 4px 8px;">旅遊分帳 v5.5 · <a href="https://kavida-studio.vercel.app/" target="_blank" rel="noopener noreferrer">Developed by KAVIDA</a></p>
     <div class="card">
-      <h2>行程管理</h2>
-      <p class="sub">可以開多個行程（例如不同次出遊），上方選單切換。</p>
+      <h2>行程</h2>
       <label for="tripNameInput">行程名稱</label>
       <input type="text" id="tripNameInput" maxlength="40" placeholder="例如：清邁之旅">
       <div class="row stack-sm">
         <div><label for="tripStartInput">開始日期</label><input type="date" id="tripStartInput"></div>
         <div><label for="tripEndInput">結束日期</label><input type="date" id="tripEndInput"></div>
       </div>
-      <label for="tripDestinationInput">目的地 / 國家城市 <span class="hint">自由輸入，不用改程式</span></label>
+      <label for="tripDestinationInput">目的地</label>
       <input type="text" id="tripDestinationInput" maxlength="40" placeholder="例如：首爾、清邁、沖繩" list="destinationList">
       <datalist id="destinationList"></datalist>
+      <div class="row" style="margin-top:10px;">
+        <button type="button" class="btn btn-primary" id="saveDestinationBtn">儲存行程</button>
+      </div>
+      <details class="adv-details" id="tripMoreDetails" style="margin-top:12px;"><summary>更多行程選項</summary>
       <div id="destinationFavBox" style="margin-top:8px;"></div>
       <div class="row" style="margin-top:8px;">
-        <button type="button" class="btn btn-teak" id="saveDestinationBtn">儲存目的地</button>
         <button type="button" class="btn btn-ghost" id="addDestinationFavBtn">加入常用目的地</button>
       </div>
-      <label>目前行程顏色 <span class="hint">新增行程會自動配色（前 6 個行程盡量不重複），點色點可手動改，整站立刻換色</span></label>
+      <label>行程顏色</label>
       <div class="theme-dots" id="themeDots" role="group" aria-label="行程顏色"></div>
       <div class="row stack-sm" style="margin-top:8px;">
         <div><label for="newTripLocalSelect">新行程幣種（當地）</label><select id="newTripLocalSelect"></select></div>
         <div><label for="newTripHomeSelect">新行程幣種（回家）</label><select id="newTripHomeSelect"></select></div>
       </div>
-      <p class="sub">新增行程時用這組幣種，不會沿用舊行程的幣種與目的地。目的地含東京／迪士尼／日本等地名、且你沒自己改過幣種時，幣種自動改為日圓；新行程會沿用目前行程的成員姓名，可在下方成員區改。</p>
+      <p class="sub">新行程沿用目前成員，幣種依目的地自動建議。</p>
       <div style="height:12px;"></div>
       <button type="button" class="btn btn-teak" id="addTripBtn">新增行程</button>
       <div class="row" style="margin-top:8px;">
-        <button type="button" class="btn btn-ghost" id="renameTripBtn">重新命名目前行程</button>
+        <button type="button" class="btn btn-ghost" id="renameTripBtn">編輯名稱（進階流程）</button>
         <button type="button" class="btn btn-danger" id="deleteTripBtn">刪除目前行程</button>
+
+      </details>
       </div>
     </div>
 
     <div class="card">
-      <h2>成員管理 <span class="small">（2–20 人）</span></h2>
-      <p class="sub">成員屬於目前行程。刪除成員時，他名下的消費與儲值會保留顯示為「已刪除成員」，結算仍會計入。</p>
+      <h2>成員</h2>
+      <p class="sub">刪除成員後，歷史紀錄仍保留結算。</p>
       <div id="memberList"></div>
       <label for="memberNameInput">新增成員姓名</label>
       <div class="row">
@@ -518,7 +561,7 @@ select:focus,input:focus,textarea:focus{box-shadow:0 0 0 3px rgba(199,154,91,.25
     <details class="adv-details fx-details" id="fxDetails"><summary>幣種與匯率 <span class="adv-hint">點一下展開</span><span class="adv-state" id="fxSummaryState"></span></summary>
     <div class="card">
       <h2>幣種與匯率</h2>
-      <p class="sub">每個行程可以有自己的幣種。匯率預設自動抓取，也可以手動改；全站只走同一個匯率換算。</p>
+      <p class="sub">匯率自動抓取，也可手動改。</p>
       <div class="row stack-sm">
         <div><label for="localCurrencySelect">當地幣種（記帳用）</label><select id="localCurrencySelect"></select></div>
         <div><label for="homeCurrencySelect">回家幣種（換算用）</label><select id="homeCurrencySelect"></select></div>
@@ -543,31 +586,32 @@ select:focus,input:focus,textarea:focus{box-shadow:0 0 0 3px rgba(199,154,91,.25
       </div>
       <div style="height:8px;"></div>
       <button type="button" class="btn btn-teak" id="refreshRateBtn">↻ 立即更新匯率</button>
-      <div class="small" style="margin-top:8px;">自動抓取來源：優先 ER-API，失敗時改用 Frankfurter（歐洲央行匯率，以歐元交叉換算）；抓不到會保留上次匯率並明確提示，不會假裝成功。注意：Frankfurter 沒有台幣（TWD）匯率，涉及 TWD 的幣別只能用 ER-API。</div>
+      <div class="small" style="margin-top:8px;">抓不到匯率會保留上次並提示。</div>
     </div>
 
     </details>
-    <details class="adv-details" id="currDetails"><summary>幣種管理 <span class="adv-hint">自訂幣種</span><span class="adv-state" id="currSummaryState"></span></summary>
     <div class="card">
-      <h2>幣種管理 <span class="small">（自訂幣種）</span></h2>
-      <p class="sub">內建幣種不能刪；自訂幣種可以改名、改符號、刪除，全部在這裡改，不用改程式。行程選幣種時，從這份清單選。自動抓匯率時若 API 不支援該幣種，會明確提示並請改用手動匯率。</p>
-      <div id="customCurrencyList"></div>
-      <label for="newCurrencyCode">新增自訂幣種</label>
-      <div class="row stack-sm">
-        <div><label for="newCurrencyCode">代碼 <span class="hint">3 個英文字母</span></label><input type="text" id="newCurrencyCode" maxlength="3" placeholder="例如 EUR" style="text-transform:uppercase;"></div>
-        <div><label for="newCurrencyName">名稱</label><input type="text" id="newCurrencyName" maxlength="10" placeholder="例如 歐元"></div>
-        <div><label for="newCurrencySymbol">符號 <span class="hint">可留空</span></label><input type="text" id="newCurrencySymbol" maxlength="4" placeholder="例如 €"></div>
-      </div>
-      <div style="height:8px;"></div>
-      <button type="button" class="btn btn-teak" id="addCustomCurrencyBtn">新增自訂幣種</button>
-    </div>
-
-</details>
-<details class="adv-details" id="advDetails"><summary>進階設定 <span class="adv-hint">同步 · LINE · 備份</span><span class="adv-state" id="advSummaryState"></span></summary>
-    <div class="card">
-      <h2>雲端同步</h2>
-      <p class="sub">團員點管理人傳的邀請連結，就能自動同步同一本帳，不用碰任何 token。同步碼只存在這支手機，不會寫進備份。GitHub 是進階備援，一般團員用「雲端同步」就好。</p>
+      <h2>同步與邀請</h2>
+      <p class="sub">傳邀請連結給團員，大家自動同步同一本帳，不用每次點同步。</p>
       <div class="sync-state" id="syncStateText">未開啟同步</div>
+        <div id="inviteBox" style="margin-top:10px; display:none;">
+          <button type="button" class="btn btn-primary" id="inviteMemberBtn">傳邀請連結給團員（可記帳）</button>
+          <input type="text" id="inviteLinkOutput" readonly placeholder="邀請連結會出現在這裡" autocomplete="off" style="margin-top:8px; display:none;">
+          <div class="small" style="margin-top:6px;">用 LINE 私訊傳，不要貼公開群組。</div>
+          <details style="margin-top:10px;">
+            <summary>進階權限（唯讀邀請／換碼撤銷）</summary>
+            <div style="height:8px;"></div>
+            <button type="button" class="btn btn-ghost" id="inviteReadonlyBtn">傳唯讀邀請（只能看）</button>
+            <div style="height:8px;"></div>
+            <button type="button" class="btn btn-ghost" id="rotateCodesBtn">換同步碼（撤銷舊邀請）</button>
+            <div class="small" style="margin-top:6px;">換碼後舊連結失效，資料不遺失。</div>
+          </details>
+        </div>
+      <div class="row" style="margin-top:10px;">
+        <button type="button" class="btn btn-ghost" id="createBackendCodeBtn">建立新同步碼（管理人）</button>
+        <button type="button" class="btn btn-ghost" id="syncNowBtn">手動同步（備援）</button>
+      </div>
+      <details class="adv-details" id="syncTechDetails" style="margin-top:12px;"><summary>同步進階設定</summary>
       <label style="display:flex; align-items:center; gap:8px; font-size:1rem;">
         <input type="checkbox" id="syncEnabled" style="width:auto; min-height:24px;"> 開啟自動同步
       </label>
@@ -580,22 +624,8 @@ select:focus,input:focus,textarea:focus{box-shadow:0 0 0 3px rgba(199,154,91,.25
         <label for="backendCode">同步碼 <span class="hint">第一支手機按下方按鈕建立；團員把同一組碼貼進來</span></label>
         <input type="text" id="backendCode" placeholder="XXXX-XXXX-XXXX-XXXX-XX" autocomplete="off" autocapitalize="characters" spellcheck="false" style="text-transform:uppercase; letter-spacing:1px;">
         <div style="height:8px;"></div>
-        <button type="button" class="btn btn-teak" id="createBackendCodeBtn">建立新同步碼（管理人）</button>
         <div class="small" id="backendRoleText" style="margin-top:6px;"></div>
-        <div id="inviteBox" style="margin-top:10px; display:none;">
-          <button type="button" class="btn btn-primary" id="inviteMemberBtn">傳邀請連結給團員（可記帳）</button>
-          <input type="text" id="inviteLinkOutput" readonly placeholder="邀請連結會出現在這裡" autocomplete="off" style="margin-top:8px; display:none;">
-          <div class="small" style="margin-top:6px;">用 LINE 私訊傳給團員，不要貼公開群組。團員點開、按「加入這本帳」就好，不用手打 18 碼。</div>
-          <details style="margin-top:10px;">
-            <summary>進階權限（唯讀邀請／換碼撤銷）</summary>
-            <div style="height:8px;"></div>
-            <button type="button" class="btn btn-ghost" id="inviteReadonlyBtn">傳唯讀邀請（只能看）</button>
-            <div style="height:8px;"></div>
-            <button type="button" class="btn btn-ghost" id="rotateCodesBtn">換同步碼（撤銷舊邀請）</button>
-            <div class="small" style="margin-top:6px;">換碼後舊邀請連結與舊同步碼立即失效，團員要用新邀請重新加入；雲端帳本資料不會遺失。只有管理人能換碼。</div>
-          </details>
-        </div>
-        <div class="small" style="margin-top:6px;">同步碼只存這支手機，不會寫進備份。管理人傳邀請連結給團員，團員點開確認就加入；也可以手貼同步碼、勾選「開啟自動同步」後按「儲存同步設定」。</div>
+        <div class="small" style="margin-top:6px;">同步碼只存這支手機，不進備份。</div>
       </div>
       <div id="githubBox" style="display:none;">
         <div class="row">
@@ -608,23 +638,41 @@ select:focus,input:focus,textarea:focus{box-shadow:0 0 0 3px rgba(199,154,91,.25
         </div>
         <label for="ghToken">GitHub Token（fine-grained，只給 Contents 讀寫）</label>
         <input type="password" id="ghToken" placeholder="留空表示沿用已儲存的 token" autocomplete="off">
-        <div class="small" style="margin-top:6px;">Token 只存本機 localStorage（family-ledger-sync-config），匯出 JSON 備份不會包含它。</div>
+        <div class="small" style="margin-top:6px;">Token 只存本機，不進備份。</div>
       </div>
       <div style="height:12px;"></div>
       <button type="button" class="btn btn-primary" id="syncSaveBtn" style="margin-bottom:8px;">儲存同步設定</button>
       <div class="row">
         <button type="button" class="btn btn-teak" id="syncTestBtn">測試連線</button>
-        <button type="button" class="btn btn-gold" id="syncNowBtn">立即同步</button>
       </div>
       <div class="row" style="margin-top:8px;">
         <button type="button" class="btn btn-ghost" id="syncClearTokenBtn">清除本機同步碼／Token</button>
       </div>
       <div class="small" style="margin-top:10px;">最後同步：<span id="syncLastTime">—</span><br>上次錯誤：<span id="syncLastError" class="sync-err">無</span></div>
+          </details>
     </div>
+
+<details class="adv-details" id="advDetails"><summary>進階設定 <span class="adv-hint">幣種管理 · LINE · 備份 · 清除</span><span class="adv-state" id="advSummaryState"></span></summary>
+    <details class="adv-details" id="currDetails"><summary>幣種管理 <span class="adv-hint">自訂幣種</span><span class="adv-state" id="currSummaryState"></span></summary>
+    <div class="card">
+      <h2>幣種管理 <span class="small">（自訂幣種）</span></h2>
+      <p class="sub">自訂幣種可改名、改符號、刪除。</p>
+      <div id="customCurrencyList"></div>
+      <label for="newCurrencyCode">新增自訂幣種</label>
+      <div class="row stack-sm">
+        <div><label for="newCurrencyCode">代碼 <span class="hint">3 個英文字母</span></label><input type="text" id="newCurrencyCode" maxlength="3" placeholder="例如 EUR" style="text-transform:uppercase;"></div>
+        <div><label for="newCurrencyName">名稱</label><input type="text" id="newCurrencyName" maxlength="10" placeholder="例如 歐元"></div>
+        <div><label for="newCurrencySymbol">符號 <span class="hint">可留空</span></label><input type="text" id="newCurrencySymbol" maxlength="4" placeholder="例如 €"></div>
+      </div>
+      <div style="height:8px;"></div>
+      <button type="button" class="btn btn-teak" id="addCustomCurrencyBtn">新增自訂幣種</button>
+    </div>
+
+</details>
 
     <div class="card">
       <h2>LINE 分享</h2>
-      <p class="sub">在 LINE 裡面開啟時會自動抓你的 LINE 顯示名稱；不在 LINE 裡面開啟時，一樣可以正常記帳，分享會改用系統分享或複製連結。</p>
+      <p class="sub">一般使用者不用設定這一區。</p>
       <div class="small" id="lineStatusText">尚未設定 LIFF ID。未設定前，App 仍可正常使用。</div>
       <label for="liffIdInput" style="margin-top:10px;">LIFF ID <span class="hint">在 LINE Developers 建立 LIFF App 後取得，只存這支手機</span></label>
       <input type="text" id="liffIdInput" placeholder="例如：2000123456-AbCdEfGh" autocomplete="off" autocapitalize="off" spellcheck="false">
@@ -636,12 +684,12 @@ select:focus,input:focus,textarea:focus{box-shadow:0 0 0 3px rgba(199,154,91,.25
         <button type="button" class="btn btn-line" id="lineShareTripBtn2">用 LINE 分享行程連結</button>
         <button type="button" class="btn btn-ghost" id="copyLinkBtn">複製行程連結</button>
       </div>
-      <div class="note-box">提醒：開啟「雲端同步」後，完整帳本會透過邀請權限在團員手機之間自動同步；LINE 分享只會傳「連結＋結算文字」，不會自動把帳本傳過去。未開啟同步時，資料只存各人手機。LIFF ID 只存本機，不會寫進備份 JSON，也不會寫進程式碼。</div>
+      <div class="note-box">LINE 分享只傳連結與結算文字，不傳帳本。</div>
     </div>
 
     <div class="card">
       <h2>備份 / 匯出 / 匯入</h2>
-      <p class="sub">本機資料存在這支手機，離線也能記帳。開啟上方「雲端同步」後會自動同步到雲端後台（GitHub 進階備援則同步到 GitHub）；換手機也可以用 JSON 備份轉移（備份不含同步碼與 token）。</p>
+      <p class="sub">備份不含同步碼，換手機可用備份轉移。</p>
       <button type="button" class="btn btn-teak" id="exportJsonBtn" style="margin-bottom:8px;">匯出 JSON 備份（全部行程）</button>
       <button type="button" class="btn btn-ghost" id="importJsonBtn" style="margin-bottom:8px;">匯入 JSON 備份…</button>
       <input type="file" id="importJsonInput" accept=".json,application/json" style="display:none;">
@@ -651,13 +699,16 @@ select:focus,input:focus,textarea:focus{box-shadow:0 0 0 3px rgba(199,154,91,.25
 
     <div class="card danger-zone">
       <h2>清除資料</h2>
-      <p class="sub">只清這支手機、回到空白開始，雲端帳本不受影響；同步碼會一併從本機移除，之後用邀請連結重新加入。請先匯出 JSON 備份。</p>
+      <p class="sub">只清這支手機，雲端不受影響。請先備份。</p>
       <button type="button" class="btn btn-ghost" id="clearLocalBtn" style="margin-bottom:8px;">清除本機資料重新開始</button>
-      <p class="sub">下面這個會刪除本機全部行程、消費、公款與預算，開啟同步時雲端也會同步刪除。請先匯出 JSON 備份。</p>
+      <p class="sub">刪除全部資料，同步時雲端也會刪除。請先備份。</p>
       <button type="button" class="btn btn-danger" id="clearDataBtn">清除全部資料（含雲端同步刪除）</button>
     </div>
 </details>
   </section>
+  <footer class="app-footer">
+    <a href="https://kavida-studio.vercel.app/" target="_blank" rel="noopener noreferrer">旅遊分帳 · Developed by KAVIDA</a>
+  </footer>
 </div>
 
 <!-- 頁面內確認彈窗（全站唯一確認機制，絕不用瀏覽器原生對話框） -->
@@ -1352,6 +1403,50 @@ function filteredExpenses(trip) {
   return list;
 }
 
+var __onboardStep = 1;
+function suggestCurrencyForDestination(dest) {
+  var d = String(dest || '');
+  if (/日本|東京|大阪|京都|沖繩|北海道|迪士尼/.test(d)) return 'JPY';
+  if (/泰國|清邁|曼谷|普吉/.test(d)) return 'THB';
+  if (/韓國|首爾|釜山/.test(d)) return 'KRW';
+  if (/香港/.test(d)) return 'HKD';
+  if (/台灣|台北|台中|高雄/.test(d)) return 'TWD';
+  if (/美國|紐約|洛杉磯/.test(d)) return 'USD';
+  if (/歐洲|巴黎|倫敦|德國|法國|義大利|西班牙/.test(d)) return 'EUR';
+  return '';
+}
+function showOnboardStep(n) {
+  __onboardStep = Math.max(1, Math.min(3, n));
+  document.querySelectorAll('[data-onboard-step]').forEach(function (el) {
+    el.style.display = Number(el.getAttribute('data-onboard-step')) === __onboardStep ? '' : 'none';
+  });
+  document.querySelectorAll('[data-onboard-dot]').forEach(function (el) {
+    el.classList.toggle('on', Number(el.getAttribute('data-onboard-dot')) === __onboardStep);
+  });
+  var back = $('onboardBackBtn'), next = $('onboardNextBtn'), create = $('createFirstTripBtn');
+  if (back) back.style.display = __onboardStep > 1 ? '' : 'none';
+  if (next) next.style.display = __onboardStep < 3 ? '' : 'none';
+  if (create) create.style.display = __onboardStep === 3 ? '' : 'none';
+  if (__onboardStep === 3) {
+    var sel = $('onboardLocalCurrency');
+    var sug = suggestCurrencyForDestination($('onboardDestination').value);
+    if (sel && sug && !sel.dataset.touched) sel.value = sug;
+    var home = $('onboardHomeCurrency');
+    if (home && !home.dataset.touched && !home.value) home.value = 'TWD';
+  }
+}
+function validateOnboardStep(n) {
+  if (n === 1) {
+    if (!($('onboardDestination').value || '').trim()) { showToast('請填目的地'); return false; }
+    var st = $('onboardStart').value, en = $('onboardEnd').value;
+    if (st && en && en < st) { showToast('結束日早於開始日，請改好日期'); return false; }
+  }
+  if (n === 2) {
+    var names = ($('onboardMembers').value || '').split(/[,，、\n]/).map(function (x) { return x.trim(); }).filter(Boolean);
+    if (!names.length) { showToast('請填至少一位成員姓名'); return false; }
+  }
+  return true;
+}
 function renderOnboarding() {
   var empty = !state.trips.length || legacyPresetSyncPending;
   var card = $('onboardingCard');
@@ -1412,6 +1507,12 @@ function createFirstTrip() {
 }
 function renderAll() {
   renderOnboarding();
+  try {
+    var __ed = $('expDate');
+    if (__ed && !__ed.value && state.trips.length) __ed.value = defaultExpenseDate(activeTrip(), todayStr());
+    var __td = $('topupDate');
+    if (__td && !__td.value && state.trips.length) __td.value = defaultExpenseDate(activeTrip(), todayStr());
+  } catch (e) {}
   if (!state.trips.length) { updateAdvSummary(); return; }
   applyTheme(); /* V3：依目前行程目的地自動換主題色 */
   updateAdvSummary(); /* V3：進階設定標題旁顯示同步/LIFF 狀態 */
@@ -1467,6 +1568,7 @@ function renderExpenseFormOptions() {
   var keepCat = catSel.value;
   catSel.innerHTML = CATEGORIES.map(function (c) { return '<option value="' + escHtml(c) + '">' + escHtml(c) + '</option>'; }).join('');
   if (keepCat) catSel.value = keepCat;
+  else { try { var __lc = localStorage.getItem('ledger-last-category'); if (__lc) catSel.value = __lc; } catch (e) {} }
   var payerSel = $('expPayer');
   var keepPayer = payerSel.value;
   payerSel.innerHTML = '<option value="pool">公款錢包</option>' + trip.members.map(function (m) {
@@ -1475,7 +1577,12 @@ function renderExpenseFormOptions() {
     return '<option value="' + escHtml(m.id) + '">' + escHtml(m.name) + '（已刪除） 先付</option>';
   }).join('');
   if (keepPayer) payerSel.value = keepPayer;
-  else if (trip.members.length) payerSel.value = trip.members[0].id; /* V4：付款人預設第一位成員，不預設公款（公款餘額 0 時每筆都要多按一次確認） */
+  else {
+    var __lp = null;
+    try { __lp = localStorage.getItem('ledger-last-payer'); } catch (e) {}
+    if (__lp && (trip.members.some(function (m) { return m.id === __lp; }) || __lp === 'pool')) payerSel.value = __lp;
+    else if (trip.members.length) payerSel.value = trip.members[0].id;
+  } /* V4：付款人預設第一位成員，不預設公款（公款餘額 0 時每筆都要多按一次確認） */
   var chips = $('participantChips');
   var prevChips = {};
   var hadChips = false;
@@ -1598,6 +1705,115 @@ function updatePoolWarn() {
   warn.classList.remove('show');
 }
 
+
+/* v5.4：消費明細分組/分批純邏輯（可單獨驗證） */
+var EXPENSE_PAGE_SIZE = 50;
+var __expExpandedDates = null; /* null=用預設（最近日期展開）；物件=使用者手動開關紀錄 */
+var __expVisibleLimit = EXPENSE_PAGE_SIZE;
+var __expListTripId = null;
+function groupExpensesByDate(list, sort) {
+  var groups = {}, order = [];
+  (list || []).forEach(function (e) {
+    var d = e.date || '未填日期';
+    if (!groups[d]) { groups[d] = []; order.push(d); }
+    groups[d].push(e);
+  });
+  order.sort();
+  if (sort !== 'date-asc') order.reverse();
+  return order.map(function (d) {
+    var total = 0;
+    groups[d].forEach(function (e) { total += Number(e.amount) || 0; });
+    return { date: d, items: groups[d], count: groups[d].length, total: Math.round(total * 100) / 100 };
+  });
+}
+function defaultExpandedDates(groups, filtering) {
+  var out = {};
+  if (!groups.length) return out;
+  if (filtering) { groups.forEach(function (g) { out[g.date] = true; }); return out; }
+  var recent = groups.map(function (g) { return g.date; }).filter(function (d) { return d !== '未填日期'; }).sort().pop() || groups[0].date;
+  out[recent] = true;
+  return out;
+}
+/* 分批視窗：只渲染展開群組內前 limit 筆，回傳每組實際顯示筆數與剩餘 */
+function expenseListWindow(groups, expanded, limit) {
+  var remaining = limit, shown = 0, totalExpanded = 0;
+  var rows = groups.map(function (g) {
+    if (!expanded[g.date]) return { date: g.date, show: 0 };
+    totalExpanded += g.count;
+    var show = Math.max(0, Math.min(g.count, remaining));
+    remaining -= show; shown += show;
+    return { date: g.date, show: show };
+  });
+  return { rows: rows, shown: shown, hidden: totalExpanded - shown, totalExpanded: totalExpanded };
+}
+function resetExpenseListView() { __expExpandedDates = null; __expVisibleLimit = EXPENSE_PAGE_SIZE; }
+function expenseCardHtml(trip, e) {
+  var payerLabel = e.payer === 'pool' ? '公款支付' : escHtml(memberName(trip, e.payer)) + ' 先付';
+  return '<div class="exp-card" data-exp-id="' + escHtml(e.id) + '">' +
+    '<div class="exp-main">' +
+      '<div class="exp-title">' + escHtml(e.note || '(未填說明)') + '</div>' +
+      '<div class="exp-meta">' + escHtml(e.date || '') + ' · ' + escHtml(e.category || '其他') + ' · ' + payerLabel + '</div>' +
+      '<div style="margin-top:4px;"><span class="tag">' + escHtml(e.category || '其他') + '</span>' +
+      '<span class="tag' + (e.payer === 'pool' ? ' pool' : '') + '">' + splitLabel(e) + '</span>' +
+      (e.payer === 'pool' ? '<span class="tag pool">公款</span>' : '') + '</div>' +
+      '<div class="exp-actions">' +
+        '<button type="button" class="edit-btn" data-edit="' + escHtml(e.id) + '">編輯</button>' +
+        '<button type="button" class="del-btn" data-del="' + escHtml(e.id) + '">刪除</button>' +
+      '</div></div>' +
+    '<div class="exp-amt"><div class="thb">' + fmtThb(e.amount) + '</div><div class="twd">≈ ' + fmtTwd(thbToTwd(e.amount)) + '</div></div></div>';
+}
+function bindExpenseCardButtons(box) {
+  box.querySelectorAll('[data-edit]').forEach(function (btn) {
+    btn.addEventListener('click', function () { startEditExpense(btn.getAttribute('data-edit')); });
+  });
+  box.querySelectorAll('[data-del]').forEach(function (btn) {
+    btn.addEventListener('click', function () { deleteExpense(btn.getAttribute('data-del')); });
+  });
+}
+/* v5.5：記帳預設值與團員新紀錄通知（純邏輯可驗證） */
+function defaultExpenseDate(trip, today) {
+  if (!trip) return today;
+  if (trip.startDate && today < trip.startDate) return trip.startDate;
+  if (trip.endDate && today > trip.endDate) return trip.endDate;
+  return today;
+}
+function newRemoteRecords(localState, remoteState) {
+  var known = {};
+  ((localState && localState.trips) || []).forEach(function (t) {
+    (t.expenses || []).concat(t.topups || []).forEach(function (r) { known[r.id] = true; });
+  });
+  var out = [];
+  ((remoteState && remoteState.trips) || []).forEach(function (t) {
+    var names = {};
+    (t.members || []).concat(t.deletedMembers || []).forEach(function (m) { names[m.id] = m.name; });
+    (t.expenses || []).forEach(function (e) {
+      if (!known[e.id]) out.push({ kind: 'expense', who: e.payer === 'pool' ? '公款' : (names[e.payer] || '團員'),
+        note: e.note || e.category || '消費', amount: Number(e.amount) || 0 });
+    });
+    (t.topups || []).forEach(function (x) {
+      if (!known[x.id]) out.push({ kind: 'topup', who: names[x.memberId] || '團員',
+        note: '儲值公款', amount: Number(x.amount) || 0 });
+    });
+  });
+  return out;
+}
+function noticeTextForNewRecords(list, fmt) {
+  if (!list.length) return '';
+  if (list.length === 1) {
+    var r = list[0];
+    return '🔔 ' + r.who + (r.kind === 'topup' ? ' ' : ' 新增「') + r.note + (r.kind === 'topup' ? ' ' : '」') + fmt(r.amount);
+  }
+  return '🔔 團員新增了 ' + list.length + ' 筆紀錄，已自動同步';
+}
+var __noticeTimer = null;
+function showInAppNotice(text) {
+  var el = document.getElementById('inAppNotice');
+  if (!el || !text) return;
+  el.textContent = text;
+  el.classList.add('show');
+  clearTimeout(__noticeTimer);
+  __noticeTimer = setTimeout(function () { el.classList.remove('show'); }, 8000);
+}
 function renderExpenseList() {
   var trip = activeTrip();
   var list = filteredExpenses(trip);
@@ -1614,59 +1830,51 @@ function renderExpenseList() {
     return;
   }
   var sort = $('sortSelect').value;
+  if (__expListTripId !== trip.id) { __expListTripId = trip.id; resetExpenseListView(); }
+  var filtering = !!($('searchInput').value.trim() || $('filterMember').value || $('filterCategory').value || fFrom || fTo);
   if (sort === 'amount-desc' || sort === 'amount-asc') {
-    box.innerHTML = '<div class="day-head">依金額排序（不分日期）<span class="sub-total">' + fmtThb(list.reduce(function (a, e) { return a + (Number(e.amount) || 0); }, 0)) + '</span></div>' +
-      list.map(function (e) {
-        var payerLabel = e.payer === 'pool' ? '公款支付' : escHtml(memberName(trip, e.payer)) + ' 先付';
-        return '<div class="exp-card"><div class="exp-main"><div class="exp-title">' + escHtml(e.note || '(未填說明)') + '</div>' +
-          '<div class="exp-meta">' + escHtml(e.date || '') + ' · ' + escHtml(e.category || '其他') + ' · ' + payerLabel + ' · ' + splitLabel(e) + '</div>' +
-          '<div class="exp-actions"><button type="button" class="edit-btn" data-edit="' + escHtml(e.id) + '">編輯</button>' +
-          '<button type="button" class="del-btn" data-del="' + escHtml(e.id) + '">刪除</button></div></div>' +
-          '<div class="exp-amt"><div class="thb">' + fmtThb(e.amount) + '</div><div class="twd">≈ ' + fmtTwd(thbToTwd(e.amount)) + '</div></div></div>';
-      }).join('');
-    box.querySelectorAll('[data-edit]').forEach(function (btn) { btn.addEventListener('click', function () { startEditExpense(btn.getAttribute('data-edit')); }); });
-    box.querySelectorAll('[data-del]').forEach(function (btn) { btn.addEventListener('click', function () { deleteExpense(btn.getAttribute('data-del')); }); });
+    var amtTotal = list.reduce(function (a, e) { return a + (Number(e.amount) || 0); }, 0);
+    var amtShown = list.slice(0, __expVisibleLimit);
+    box.innerHTML = '<div class="day-head">依金額排序（不分日期）<span class="day-meta">' + list.length + ' 筆</span><span class="sub-total">' + fmtThb(amtTotal) + '</span></div>' +
+      amtShown.map(function (e) { return expenseCardHtml(trip, e); }).join('') +
+      (list.length > amtShown.length
+        ? '<button type="button" class="btn btn-ghost load-more-btn" id="expLoadMoreBtnAmt">載入更多（已顯示 ' + amtShown.length + ' / ' + list.length + ' 筆）</button>' : '');
+    bindExpenseCardButtons(box);
+    var lm1 = document.getElementById('expLoadMoreBtnAmt');
+    if (lm1) lm1.addEventListener('click', function () { __expVisibleLimit += EXPENSE_PAGE_SIZE; renderExpenseList(); });
     return;
   }
-  var groups = {};
-  var order = [];
-  list.forEach(function (e) {
-    var d = e.date || '未填日期';
-    if (!groups[d]) { groups[d] = []; order.push(d); }
-    groups[d].push(e);
-  });
-  if (sort === 'date-asc') order.sort();
-  else if (sort === 'date-desc') order.sort().reverse();
+  var groups = groupExpensesByDate(list, sort);
+  var expanded = __expExpandedDates || defaultExpandedDates(groups, filtering);
+  var win = expenseListWindow(groups, expanded, __expVisibleLimit);
+  var showMap = {};
+  win.rows.forEach(function (r) { showMap[r.date] = r.show; });
   var html = '';
-  order.forEach(function (d) {
-    var dayTotal = 0;
-    groups[d].forEach(function (e) { dayTotal += Number(e.amount) || 0; });
-    html += '<div class="day-head">' + escHtml(d) + '<span class="sub-total">' + fmtThb(dayTotal) + '</span></div>';
-    groups[d].forEach(function (e) {
-      var payerLabel = e.payer === 'pool' ? '公款支付' : escHtml(memberName(trip, e.payer)) + ' 先付';
-      html += '<div class="exp-card" data-exp-id="' + escHtml(e.id) + '">' +
-        '<div class="exp-main">' +
-          '<div class="exp-title">' + escHtml(e.note || '(未填說明)') + '</div>' +
-          '<div class="exp-meta">' + escHtml(e.date || '') + ' · ' + escHtml(e.category || '其他') + ' · ' + payerLabel + '</div>' +
-          '<div style="margin-top:4px;"><span class="tag">' + escHtml(e.category || '其他') + '</span>' +
-          '<span class="tag' + (e.payer === 'pool' ? ' pool' : '') + '">' + splitLabel(e) + '</span>' +
-          (e.payer === 'pool' ? '<span class="tag pool">公款</span>' : '') + '</div>' +
-          '<div class="exp-actions">' +
-            '<button type="button" class="edit-btn" data-edit="' + escHtml(e.id) + '">編輯</button>' +
-            '<button type="button" class="del-btn" data-del="' + escHtml(e.id) + '">刪除</button>' +
-          '</div>' +
-        '</div>' +
-        '<div class="exp-amt"><div class="thb">' + fmtThb(e.amount) + '</div><div class="twd">≈ ' + fmtTwd(thbToTwd(e.amount)) + '</div></div>' +
-      '</div>';
+  groups.forEach(function (g) {
+    var open = !!expanded[g.date];
+    html += '<button type="button" class="day-head" data-day-toggle="' + escHtml(g.date) + '" aria-expanded="' + open + '">' +
+      (open ? '▾ ' : '▸ ') + escHtml(g.date) +
+      '<span class="day-meta">' + g.count + ' 筆</span>' +
+      '<span class="sub-total">' + fmtThb(g.total) + '</span></button>';
+    if (open) {
+      g.items.slice(0, showMap[g.date]).forEach(function (e) { html += expenseCardHtml(trip, e); });
+    }
+  });
+  if (win.hidden > 0) {
+    html += '<button type="button" class="btn btn-ghost load-more-btn" id="expLoadMoreBtn">載入更多（已顯示 ' + win.shown + ' / ' + win.totalExpanded + ' 筆展開中明細）</button>';
+  }
+  box.innerHTML = html;
+  bindExpenseCardButtons(box);
+  box.querySelectorAll('[data-day-toggle]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var d = btn.getAttribute('data-day-toggle');
+      if (!__expExpandedDates) __expExpandedDates = Object.assign({}, expanded);
+      __expExpandedDates[d] = !__expExpandedDates[d];
+      renderExpenseList();
     });
   });
-  box.innerHTML = html;
-  box.querySelectorAll('[data-edit]').forEach(function (btn) {
-    btn.addEventListener('click', function () { startEditExpense(btn.getAttribute('data-edit')); });
-  });
-  box.querySelectorAll('[data-del]').forEach(function (btn) {
-    btn.addEventListener('click', function () { deleteExpense(btn.getAttribute('data-del')); });
-  });
+  var lm2 = document.getElementById('expLoadMoreBtn');
+  if (lm2) lm2.addEventListener('click', function () { __expVisibleLimit += EXPENSE_PAGE_SIZE; renderExpenseList(); });
 }
 
 function renderCategoryStats() {
@@ -1900,6 +2108,11 @@ function renderDestinationSettings() {
   if (!trip) return;
   var input = $('tripDestinationInput');
   if (input && document.activeElement !== input) { input.value = trip.destination || ''; tripDestinationDirty = false; }
+  var nameIn = $('tripNameInput');
+  if (nameIn && document.activeElement !== nameIn && !nameIn.value) nameIn.value = trip.name || '';
+  var stIn = $('tripStartInput'), enIn = $('tripEndInput');
+  if (stIn && document.activeElement !== stIn && !stIn.value) stIn.value = trip.startDate || '';
+  if (enIn && document.activeElement !== enIn && !enIn.value) enIn.value = trip.endDate || '';
   var dl = $('destinationList');
   if (dl) dl.innerHTML = favoriteDestinations().map(function (d) { return '<option value="' + escHtml(d.name) + '">'; }).join('');
   var box = $('destinationFavBox');
@@ -1921,10 +2134,16 @@ function renderDestinationSettings() {
 }
 function saveDestination() {
   var trip = activeTrip();
+  var name = ($('tripNameInput').value || '').trim();
+  var start = $('tripStartInput').value || '';
+  var end = $('tripEndInput').value || '';
+  if (start && end && end < start) { showToast('結束日早於開始日，請改好日期'); return; }
+  if (name) trip.name = name;
+  trip.startDate = start; trip.endDate = end;
   trip.destination = ($('tripDestinationInput').value || '').trim();
-  trip.updatedAt = Date.now(); /* 同步合併靠這個時間判斷目的地新舊 */
+  trip.updatedAt = Date.now();
   save(); renderAll();
-  showToast(trip.destination ? '目的地已設為「' + trip.destination + '」' : '已清除目的地');
+  showToast('行程已儲存');
 }
 function addFavoriteDestination() {
   var name = ($('tripDestinationInput').value || '').trim();
@@ -2340,6 +2559,26 @@ var __syncInternal = false;
 var __syncHoldNextSave = false;
 var __syncTimer = null;
 var __syncPushing = false;
+var __syncRefreshing = false;
+var SYNC_POLL_MS = 20000; /* v5.4：畫面可見時每 20 秒自動拉取，團員新紀錄不用手動更新 */
+function shouldAutoSync(env) {
+  return !!(env && env.enabled && env.online && env.visible && !env.refreshing && !env.pushing && !env.modalOpen);
+}
+function pendingRecordCount(s, lastSyncAt) {
+  var n = 0;
+  ((s && s.trips) || []).forEach(function (t) {
+    (t.expenses || []).concat(t.topups || []).forEach(function (r) {
+      if ((Number(r.updatedAt) || 0) > (Number(lastSyncAt) || 0)) n++;
+    });
+  });
+  return n;
+}
+/* 額度試算（純函數）：可見輪詢次數與未變回應流量 */
+function syncQuotaEstimate(visibleHoursPerDay, days, members) {
+  var pollsPerPhone = Math.ceil(visibleHoursPerDay * 3600 / (SYNC_POLL_MS / 1000)) * days;
+  return { pollsPerPhone: pollsPerPhone, pollsTotal: pollsPerPhone * members,
+    unchangedBytes: pollsPerPhone * members * 120 };
+}
 
 function defaultSyncConfig() {
   return { enabled: false, provider: 'backend',
@@ -2593,7 +2832,7 @@ function updateSyncProviderBoxes() {
   var gh = document.getElementById('githubBox'); if (gh) gh.style.display = p === 'github' ? 'block' : 'none';
 }
 
-/* ---- 攔截 save()：任何新增 / 編輯 / 刪除 / 儲值後自動上傳（debounce 2 秒） ---- */
+/* ---- 攔截 save()：任何新增 / 編輯 / 刪除 / 儲值後自動上傳（debounce 0.8 秒） ---- */
 var __origSave = save;
 save = function () {
   try { normalizeState(state); } catch (e) {}
@@ -2611,11 +2850,11 @@ function scheduleSync() {
   }
   if (!navigator.onLine) {
     var m = loadSyncMeta(); m.pendingSync = true; saveSyncMeta(m);
-    setSyncStatus('離線，已存本機，將於上線後補傳', 'warn');
+    setSyncStatus('離線，已存本機，將於上線後補傳' + syncPendingSuffix(), 'warn');
     return;
   }
   clearTimeout(__syncTimer);
-  __syncTimer = setTimeout(function () { pushToCloud(); }, 2000);
+  __syncTimer = setTimeout(function () { pushToCloud(); }, 800);
 }
 
 /* ---- 雲端同步後台 API：POST /api/ledger，碼只放 body ---- */
@@ -2661,7 +2900,40 @@ function localLedgerIsFresh(s) {
     return !(t.expenses && t.expenses.length) && !(t.topups && t.topups.length);
   });
 }
+/* v5.4：自動同步重繪前保存表單輸入，拉到團員紀錄不洗掉正在填的內容 */
+function snapshotFormInputs() {
+  var snap = { values: {}, activeId: null, selStart: null, selEnd: null };
+  document.querySelectorAll('input[id], select[id], textarea[id]').forEach(function (el) {
+    if (el.type === 'password' || el.type === 'file') return;
+    snap.values[el.id] = (el.type === 'checkbox' || el.type === 'radio') ? { checked: el.checked } : { value: el.value };
+  });
+  var a = document.activeElement;
+  if (a && a.id) {
+    snap.activeId = a.id;
+    try { snap.selStart = a.selectionStart; snap.selEnd = a.selectionEnd; } catch (e) {}
+  }
+  return snap;
+}
+function restoreFormInputs(snap) {
+  if (!snap) return;
+  Object.keys(snap.values).forEach(function (id) {
+    var el = document.getElementById(id);
+    if (!el) return;
+    var v = snap.values[id];
+    if (v.checked !== undefined) el.checked = v.checked;
+    else if (el.value !== v.value) el.value = v.value;
+  });
+  if (snap.activeId) {
+    var a = document.getElementById(snap.activeId);
+    if (a && document.activeElement !== a) {
+      a.focus();
+      try { if (snap.selStart != null) a.setSelectionRange(snap.selStart, snap.selEnd); } catch (e) {}
+    }
+  }
+}
 function applyRemoteState(remoteState, version, role) {
+  var __hadLocalRecords = !localLedgerIsFresh(state);
+  var __newRecs = __hadLocalRecords ? newRemoteRecords(state, remoteState) : [];
   if (role) { var __cfg = loadSyncConfig(); __cfg.backend.role = role; saveSyncConfig(__cfg); }
   __syncInternal = true;
   try {
@@ -2680,14 +2952,24 @@ function applyRemoteState(remoteState, version, role) {
   meta.lastSyncAt = Date.now();
   meta.lastError = '';
   saveSyncMeta(meta);
+  var __snap = snapshotFormInputs();
   renderAll();
+  restoreFormInputs(__snap);
+  if (__newRecs.length) showInAppNotice(noticeTextForNewRecords(__newRecs, fmtThb));
+}
+function syncPendingSuffix() {
+  var meta = loadSyncMeta();
+  if (!meta.pendingSync) return '';
+  var n = pendingRecordCount(state, meta.lastSyncAt);
+  return '；上次同步 ' + (meta.lastSyncAt ? fmtSyncHM(meta.lastSyncAt) : '尚未成功') +
+    (n > 0 ? '，待傳約 ' + n + ' 筆' : '，有變更待傳');
 }
 function markSyncFailure(err, prefix) {
   var meta = loadSyncMeta();
   meta.lastError = (err && err.message) ? err.message : String(err);
   meta.pendingSync = true;
   saveSyncMeta(meta);
-  setSyncStatus((prefix || '同步失敗：') + meta.lastError, 'bad');
+  setSyncStatus((prefix || '同步失敗：') + meta.lastError + syncPendingSuffix(), 'bad');
   return meta;
 }
 
@@ -2737,7 +3019,16 @@ async function pullFromCloud() {
   if (syncConfigProblem(cfg)) return { status: 'no-config' };
   if (cfg.provider === 'backend') {
     try {
-      var r = await backendLedgerRequest('pull', cfg);
+      var meta0 = loadSyncMeta();
+      var r = await backendLedgerRequest('pull', cfg,
+        meta0.backendVersion != null ? { sinceVersion: meta0.backendVersion } : null);
+      if (r.unchanged) {
+        var m1 = loadSyncMeta();
+        m1.lastSyncAt = Date.now(); m1.lastError = '';
+        if (r.role) { var c1 = loadSyncConfig(); c1.backend.role = r.role; saveSyncConfig(c1); }
+        saveSyncMeta(m1);
+        return { status: 'unchanged', version: r.version };
+      }
       applyRemoteState(r.state, r.version, r.role);
       return { status: 'ok', version: r.version };
     } catch (err) {
@@ -3087,6 +3378,39 @@ async function createBackendSyncCode() {
   renderSyncUI();
 }
 
+/* v5.4：自動即時同步——可見輪詢＋切回前景/聚焦/恢復連線立刻同步，不用點更新 */
+async function autoRefreshSync(reason) {
+  var modal = document.getElementById('confirmModal');
+  var env = {
+    enabled: syncIsEnabled(), online: navigator.onLine,
+    visible: document.visibilityState === 'visible',
+    refreshing: __syncRefreshing, pushing: __syncPushing,
+    modalOpen: !!(modal && modal.classList.contains('show'))
+  };
+  if (!shouldAutoSync(env)) return { status: 'skipped' };
+  if (legacyPresetSyncPending) return { status: 'skipped' };
+  __syncRefreshing = true;
+  try {
+    var meta = loadSyncMeta();
+    if (meta.pendingSync && loadSyncConfig().backend.role !== 'readonly') {
+      await pushToCloud(); /* 有待傳先上傳，伺服器合併回傳含團員新紀錄 */
+    } else {
+      var r = await pullFromCloud();
+      if (r.status === 'ok' || r.status === 'unchanged') {
+        setSyncStatus('已更新到 ' + fmtSyncHM(loadSyncMeta().lastSyncAt) + '（自動同步）', 'ok');
+      }
+    }
+    return { status: 'ok', reason: reason };
+  } catch (err) {
+    markSyncFailure(err, '自動同步失敗：');
+    return { status: 'error' };
+  } finally { __syncRefreshing = false; }
+}
+var __syncPollTimer = null;
+function startSyncPolling() {
+  if (__syncPollTimer) return;
+  __syncPollTimer = setInterval(function () { autoRefreshSync('poll'); }, SYNC_POLL_MS);
+}
 function bindSyncEvents() {
   renderSyncUI();
   var pv = document.getElementById('syncProvider');
@@ -3141,14 +3465,20 @@ function bindSyncEvents() {
       setSyncStatus('已恢復連線，正在補傳…', 'busy');
       pushToCloud();
     } else if (syncIsEnabled()) {
-      initSyncOnOpen();
+      autoRefreshSync('online');
     } else {
       renderSyncUI();
     }
   });
   window.addEventListener('offline', function () {
-    if (syncIsEnabled()) setSyncStatus('離線，已存本機，將於上線後補傳', 'warn');
+    if (syncIsEnabled()) setSyncStatus('離線，已存本機，將於上線後補傳' + syncPendingSuffix(), 'warn');
   });
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'visible') autoRefreshSync('visible');
+  });
+  window.addEventListener('focus', function () { autoRefreshSync('focus'); });
+  window.addEventListener('pageshow', function () { autoRefreshSync('pageshow'); });
+  startSyncPolling();
 }
 </script>
 <script>
@@ -3212,10 +3542,12 @@ function doSaveExpense(d) {
     trip.expenses.push(d);
     showToast('已新增消費 ' + fmtThb(d.amount));
   }
+  try { localStorage.setItem('ledger-last-payer', d.payer); localStorage.setItem('ledger-last-category', d.category); } catch (e) {}
   save();
   cancelEditMode();
   renderAll();
   $('expAmount').value = '';
+  try { $('expAmount').focus(); } catch (e) {}
   $('expNote').value = '';
   updateTwdHint(); updatePoolWarn();
 }
@@ -3605,17 +3937,26 @@ function bindEvents() {
     if (e.target && e.target.tagName === 'SELECT') hideToast();
   });
   ['searchInput', 'filterMember', 'filterCategory', 'filterDateFrom', 'filterDateTo', 'sortSelect'].forEach(function (id) {
-    $(id).addEventListener('input', function () { renderExpenseList(); renderCategoryStats(); });
-    $(id).addEventListener('change', function () { renderExpenseList(); renderCategoryStats(); });
+    $(id).addEventListener('input', function () { resetExpenseListView(); renderExpenseList(); renderCategoryStats(); });
+    $(id).addEventListener('change', function () { resetExpenseListView(); renderExpenseList(); renderCategoryStats(); });
   });
   $('clearFilterBtn').addEventListener('click', function () {
     $('searchInput').value = ''; $('filterMember').value = ''; $('filterCategory').value = '';
     $('filterDateFrom').value = ''; $('filterDateTo').value = '';
     $('sortSelect').value = 'date-desc';
+    resetExpenseListView();
     renderExpenseList(); renderCategoryStats();
     showToast('已清除篩選');
   });
   $('exportCsvBtn').addEventListener('click', exportCsv);
+  document.querySelectorAll('[data-quick-amt]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var cur = Number($('expAmount').value) || 0;
+      $('expAmount').value = Math.round((cur + Number(btn.getAttribute('data-quick-amt'))) * 100) / 100;
+      updateTwdHint(); updatePoolWarn();
+      $('expAmount').focus();
+    });
+  });
 
   $('topupForm').addEventListener('submit', function (e) {
     e.preventDefault();
@@ -3952,6 +4293,14 @@ function bindEvents() {
   });
   $('loadSampleBtn').addEventListener('click', loadSampleData);
   $('createFirstTripBtn').addEventListener('click', createFirstTrip);
+  $('onboardNextBtn').addEventListener('click', function () {
+    if (validateOnboardStep(__onboardStep)) showOnboardStep(__onboardStep + 1);
+  });
+  $('onboardBackBtn').addEventListener('click', function () { showOnboardStep(__onboardStep - 1); });
+  ['onboardLocalCurrency','onboardHomeCurrency'].forEach(function (id) {
+    $(id).addEventListener('change', function () { $(id).dataset.touched = '1'; });
+  });
+  showOnboardStep(1);
   $('onboardSampleBtn').addEventListener('click', loadSampleData);
   $('clearDataBtn').addEventListener('click', function () {
     var allExp = 0; state.trips.forEach(function (t) { allExp += (t.expenses || []).length; });
