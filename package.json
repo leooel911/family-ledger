@@ -1,15 +1,15 @@
 {
-    "dependencies": {
-        "@neondatabase/serverless": "^1.0.0"
-    },
-    "description": "\u5bb6\u65cf\u65c5\u904a\u8a18\u5e33\uff1a\u524d\u7aef index.html + Vercel Function api/ledger.js\uff08Neon Postgres \u540c\u6b65\u5f8c\u53f0\uff09",
-    "engines": {
-        "node": ">=20"
-    },
-    "name": "family-ledger",
-    "private": true,
-    "scripts": {
-        "test": "node test/backend.test.js && node test/pool-harness.js"
-    },
-    "version": "5.3.0"
+  "dependencies": {
+    "@neondatabase/serverless": "^1.0.0"
+  },
+  "description": "旅遊分帳：前端 index.html + Vercel Function api/ledger.js（Neon Postgres 同步後台）",
+  "engines": {
+    "node": ">=20"
+  },
+  "name": "family-ledger",
+  "private": true,
+  "scripts": {
+    "test": "node test/backend.test.js && node test/pool-harness.js && node test/full-audit.test.js && node test/onboarding.test.js && node test/legacy-preset.test.js && node test/realtime-list.test.js && node test/ux.test.js && node test/ux55.test.js && node test/v56.test.js && node test/v57.test.js && node test/v58.test.js && node test/v59.test.js && node test/v60.test.js && node test/v61.test.js && node test/v62.test.js && node test/v63.test.js"
+  },
+  "version": "6.3.0"
 }

@@ -411,6 +411,7 @@ table.settle td,table.settle th{word-break:break-word;}
     <div data-onboard-step="1">
     <label for="onboardDestination">目的地</label>
     <input type="text" id="onboardDestination" maxlength="40" placeholder="例如：首爾、清邁、沖繩">
+    <div class="field-hint" id="onboardDestinationHint" role="status" aria-live="polite"></div>
     <p class="sub">填目的地後按「下一步」；日期可不填，之後都能改。</p>
     <div class="row stack-sm">
       <div><label for="onboardStart">開始日期</label><input type="date" id="onboardStart"></div>
@@ -632,14 +633,14 @@ table.settle td,table.settle th{word-break:break-word;}
       <div id="budgetCategoryBox"></div>
       <div class="field-hint" id="budgetHint2" role="status" aria-live="polite"></div>
       <div style="height:12px;"></div>
-      <button type="button" class="btn btn-primary" id="saveBudgetBtn2">儲存預算（總額＋分類）</button>
+      <button type="button" class="btn btn-primary" id="saveBudgetBtn2" style="display:none;" aria-hidden="true" tabindex="-1">儲存預算（總額＋分類）</button> <!-- v6.3 設定簡化：只留一個儲存鈕 -->
     </div>
   </section>
 
   <!-- ============ 設定 ============ -->
   <section class="tab-panel" id="tab-settings">
     <p class="settings-lead">常用設定在這裡，進階功能收在最下方。</p>
-    <p class="sub" id="appVersionNote" style="text-align:right;margin:0 4px 8px;">旅遊分帳 v6.2</p>
+    <p class="sub" id="appVersionNote" style="text-align:right;margin:0 4px 8px;">旅遊分帳 v6.3</p>
     <div class="card">
       <h2>行程</h2>
       <p class="sub" id="tripModeHint">目前行程，改好按「儲存行程」。</p>
@@ -839,7 +840,7 @@ table.settle td,table.settle th{word-break:break-word;}
 </details>
   </section>
   <footer class="app-footer">
-    <a href="https://kavida-studio.vercel.app/" target="_blank" rel="noopener noreferrer">旅遊分帳 · Developed by KAVIDA</a> <span>v6.2</span>
+    <a href="https://kavida-studio.vercel.app/" target="_blank" rel="noopener noreferrer">旅遊分帳 · Developed by KAVIDA</a> <span>v6.3</span>
   </footer>
 </div>
 
@@ -898,9 +899,10 @@ function currencyName(code) {
   if (c) return (c.name || code) + '（' + code + '）';
   return (CURRENCY_NAMES[code] || code) + '（' + code + '）';
 }
+function safeCurrencySymbol(sym) { return String(sym || '').replace(/[<>&"'\u0000-\u001f\u007f]/g, '').slice(0, 8); } /* v6.3 自訂符號防 XSS */
 function currencySymbol(code) {
   var c = customCurrencyMap()[code];
-  if (c && c.symbol) return c.symbol;
+  if (c && c.symbol) return safeCurrencySymbol(c.symbol) || (code + ' ');
   return CURRENCY_SYMBOLS[code] || (code + ' ');
 }
 function localCurrency() { var t = null; try { t = activeTrip(); } catch (e) {} return (t && t.fx && t.fx.from) || 'THB'; }
@@ -911,7 +913,7 @@ function normalizeFx(trip, legacyRate) {
   var from = (typeof fx.from === 'string' && /^[A-Z]{3}$/.test(fx.from)) ? fx.from : 'THB';
   var to = (typeof fx.to === 'string' && /^[A-Z]{3}$/.test(fx.to)) ? fx.to : 'TWD';
   var rate = Number(fx.rate);
-  if (!(rate > 0)) rate = (from === 'THB' && to === 'TWD' && Number(legacyRate) > 0) ? Number(legacyRate) : (from === to ? 1 : DEFAULT_RATE);
+  if (!(rate > 0)) rate = (from === 'THB' && to === 'TWD' && Number(legacyRate) > 0) ? Number(legacyRate) : (from === to ? 1 : 0); /* v6.3 未知幣別對不套 0.93，0=匯率未設定 */
   trip.fx = { from: from, to: to, rate: rate, mode: fx.mode === 'manual' ? 'manual' : 'auto',
     source: fx.source || '預設匯率', updatedAt: fx.updatedAt || null,
     autoRate: Number(fx.autoRate) > 0 ? Number(fx.autoRate) : null, error: fx.error || null };
@@ -940,7 +942,7 @@ function roundInt(n) { return Math.round(Number(n) || 0); } /* CNX-FIX2-B1：預
    本 App 金額一律整數（日圓、泰銖皆無小數）。預算儲存絕對不經匯率換算、不四捨五入到小數、
    不扣任何費用：輸入多少就存多少。舊版 saveBudget 用 round2 雖對整數理論上無損，
    但任何經手小數/匯率的路徑都可能產生浮點漂移，現改為整數直存＋儲存後核對。 */
-function fmtMoney(sym, n) { var v = Number(n) || 0; var txt = Math.abs(v % 1) > 0.004 ? v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : Math.round(v).toLocaleString('en-US'); return sym + txt; }
+function fmtMoney(sym, n) { var v = Number(n) || 0; var txt = Math.abs(v % 1) > 0.004 ? v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : Math.round(v).toLocaleString('en-US'); return escHtml(sym) + txt; } /* v6.3 符號跳脫 */
 function fmtLocal(n) { return fmtMoney(currencySymbol(localCurrency()), n); }
 function fmtHome(n) { return fmtMoney(currencySymbol(homeCurrency()), n); }
 function fmtThb(n) { return fmtLocal(n); } /* 舊名保留：全站仍用 fmtThb/fmtTwd，實際幣種由目前行程決定 */
@@ -954,11 +956,11 @@ function getRate() {
     if (t && t.fx && t.fx.from === t.fx.to) return 1;
   } catch (e) {}
   if (state && Number(state.rate) > 0 && localCurrency() === 'THB' && homeCurrency() === 'TWD') return Number(state.rate);
-  return DEFAULT_RATE;
+  return (localCurrency() === 'THB' && homeCurrency() === 'TWD') ? DEFAULT_RATE : 0; /* v6.3 */
 }
 function thbToTwd(thb) { return Math.round((Number(thb) || 0) * getRate()); } /* 舊名保留：實為「當地幣 → 回家幣」 */
 function convertToHome(amount) { return thbToTwd(amount); }
-function moneyBoth(thb) { return fmtThb(thb) + '（≈ ' + fmtTwd(thbToTwd(thb)) + '）'; }
+function moneyBoth(thb) { return getRate() > 0 ? fmtThb(thb) + '（≈ ' + fmtTwd(thbToTwd(thb)) + '）' : fmtThb(thb) + '（匯率未設定）'; }
 function fmtRateTime(iso) {
   if (!iso) return '';
   var d = new Date(iso);
@@ -1894,12 +1896,18 @@ function validateInstant() {
     var saveCur = $('saveCurrencyBtn');
     if (saveCur) saveCur.disabled = !!(codeCheck && codeCheck.level === 'hard');
     var newCodeCheck = instantCurrencyCodeCheck($('newCurrencyCode') && $('newCurrencyCode').value, false);
-    setFieldHint('customCurrencyHint', newCodeCheck, ['newCurrencyCode']);
+    if (!newCodeCheck && (($('newCurrencyCode') && $('newCurrencyCode').value) || '').trim() &&
+        !(($('newCurrencyName') && $('newCurrencyName').value) || '').trim())
+      newCodeCheck = { level: 'hard', msg: '自訂幣種請填名稱，再按新增。' };
+    if (!newCodeCheck && /[<>&"']/.test(($('newCurrencySymbol') && $('newCurrencySymbol').value) || ''))
+      newCodeCheck = { level: 'hard', msg: '幣種符號不能含 < > & 雙引號單引號，請改短符號。' }; /* v6.3 */
+    setFieldHint('customCurrencyHint', newCodeCheck, ['newCurrencyCode', 'newCurrencyName', 'newCurrencySymbol']);
     var addCur = $('addCustomCurrencyBtn');
     if (addCur) addCur.disabled = !!(newCodeCheck && newCodeCheck.level === 'hard');
     /* v5.9：首次引導即時擋下一步，不等按了才跳提示 */
     var step = (typeof __onboardStep !== 'undefined') ? __onboardStep : 1;
     var obDest = instantOnboardCheck($('onboardDestination') && $('onboardDestination').value, null);
+    setFieldHint('onboardDestinationHint', obDest, ['onboardDestination']); /* v6.3 停用原因看得到 */
     var obMem = instantOnboardCheck(null, obNames);
     /* 第 1 步不先跳成員錯誤；到第 2 步或已輸入才顯示，避免第一次使用被無關警示嚇到 */
     if (step >= 2 || obNames.length) setFieldHint('onboardMemberHint', obMem, ['onboardMembers']);
@@ -1975,8 +1983,9 @@ function confirmDeleteLegacyCandidate(tripId) {
   try { syncOn = typeof syncIsEnabled === 'function' && syncIsEnabled(); } catch (e) {}
   showConfirm('刪除舊預設行程？',
     '只刪除「' + (t.name || '迪士尼') + '」這一趟（0 筆消費、0 筆儲值）。' +
-    (syncOn ? '同步開啟中：只清這支手機並移除本機同步碼，雲端帳本不受影響，之後可用邀請連結重新加入。'
-            : '其他行程與真實紀錄不受影響。'),
+    (syncOn && state.trips.length <= 1 ? '同步開啟中：只清這支手機並移除本機同步碼，雲端帳本不受影響，之後可用邀請連結重新加入。'
+      : syncOn ? '同步開啟中：只刪這一趟，其他行程與同步設定保留。'
+      : '其他行程與真實紀錄不受影響。'),
     '確定刪除舊預設', function () {
       var cur = getTrip(tripId);
       if (!cur || !isLegacyPresetCandidate(cur)) { showToast('這趟行程已有紀錄，不可一鍵刪除'); return; }
@@ -1984,7 +1993,7 @@ function confirmDeleteLegacyCandidate(tripId) {
       if (!state.trips.some(function (x) { return x.id === state.activeTripId; })) {
         state.activeTripId = state.trips.length ? state.trips[0].id : null;
       }
-      if (syncOn) {
+      if (syncOn && !state.trips.length) { /* v6.3 還有其他行程不登出整本帳 */
         legacyPresetSyncPending = false;
         try { localStorage.removeItem(SYNC_CONFIG_KEY); localStorage.removeItem(SYNC_META_KEY); } catch (e) {}
       }
@@ -2431,6 +2440,7 @@ function renderExpenseList() {
       : '<div class="empty">還沒有消費紀錄。<br>用上方表單新增第一筆吧。</div>';
     var ec = document.getElementById('emptyClearFilterBtn');
     if (ec) ec.addEventListener('click', function () { $('clearFilterBtn').click(); });
+    if (typeof applyReadonlyMode === 'function') applyReadonlyMode(); /* v6.3 動態按鈕也鎖唯讀 */
     return;
   }
   var sort = $('sortSelect').value;
@@ -2446,6 +2456,7 @@ function renderExpenseList() {
     bindExpenseCardButtons(box);
     var lm1 = document.getElementById('expLoadMoreBtnAmt');
     if (lm1) lm1.addEventListener('click', function () { __expVisibleLimit += EXPENSE_PAGE_SIZE; renderExpenseList(); });
+    if (typeof applyReadonlyMode === 'function') applyReadonlyMode();
     return;
   }
   var groups = groupExpensesByDate(list, sort);
@@ -2479,6 +2490,7 @@ function renderExpenseList() {
   });
   var lm2 = document.getElementById('expLoadMoreBtn');
   if (lm2) lm2.addEventListener('click', function () { __expVisibleLimit += EXPENSE_PAGE_SIZE; renderExpenseList(); });
+  if (typeof applyReadonlyMode === 'function') applyReadonlyMode(); /* v6.3 */
 }
 
 function renderCategoryStats() {
@@ -2728,9 +2740,8 @@ function setNewTripMode(on) {
 /* CNX-FIX2-B4：目的地→幣種建議（純函式，可單元驗證）。只有使用者沒自己改過新行程幣種時才套用。 */
 function suggestFxForDestination(dest, from, to) {
   if (!dest) return { from: from, to: to };
-  if (/東京|迪士尼|日本|大阪|京都|北海道|沖繩/.test(dest)) {
-    if (from === 'THB' || !from) return { from: 'JPY', to: 'TWD' };
-  }
+  var sug = (typeof suggestCurrencyForDestination === 'function') ? suggestCurrencyForDestination(dest) : '';
+  if (sug && (from === 'THB' || !from)) return { from: sug, to: to || 'TWD' }; /* v6.3 與首次引導同一套建議 */
   return { from: from, to: to };
 }
 function renderNewTripCurrencySelects() {
@@ -3137,7 +3148,7 @@ function mergeLedger(local, remote) {
   var tripMap = {}; var order = [];
   local.trips.forEach(function (t) { tripMap[t.id] = cloneJson(t); order.push(t.id); });
   remote.trips.forEach(function (rt) {
-    if (tomb[rt.id]) return;
+    if (tomb[rt.id] && (Number(tomb[rt.id].updatedAt) || 0) >= (Number(rt.updatedAt) || 0)) return; /* v6.3 行程墓碑比新舊 */
     var lt = tripMap[rt.id];
     if (!lt) { tripMap[rt.id] = cloneJson(rt); order.push(rt.id); return; }
     var newer = (Number(rt.updatedAt) || 0) > (Number(lt.updatedAt) || 0) ? rt : lt;
@@ -3151,15 +3162,15 @@ function mergeLedger(local, remote) {
     merged.theme = (typeof newer.theme === 'string') ? newer.theme : (lt.theme || '');
     merged.updatedAt = Math.max(Number(lt.updatedAt) || 0, Number(rt.updatedAt) || 0);
     var delM = {};
-    (lt.deletedMembers || []).concat(rt.deletedMembers || []).forEach(function (m) { if (m && m.id) delM[m.id] = m; });
-    merged.deletedMembers = Object.keys(delM).map(function (id) { return delM[id]; });
+    (lt.deletedMembers || []).concat(rt.deletedMembers || []).forEach(function (m) { if (m && m.id && (!delM[m.id] || (Number(m.deletedAt || m.updatedAt) || 0) > (Number(delM[m.id].deletedAt || delM[m.id].updatedAt) || 0))) delM[m.id] = m; });
     merged.members = mergeRecordLists(lt.members, rt.members, tomb)
-      .filter(function (m) { return !delM[m.id]; });
+      .filter(function (m) { var d = delM[m.id]; return !d || (Number(m.updatedAt) || 0) > (Number(d.deletedAt || d.updatedAt) || 0); }); /* v6.3 較新編輯勝過刪除 */
+    merged.deletedMembers = Object.keys(delM).filter(function (id) { return !merged.members.some(function (m) { return m.id === id; }); }).map(function (id) { return delM[id]; });
     merged.expenses = mergeRecordLists(lt.expenses, rt.expenses, tomb);
     merged.topups = mergeRecordLists(lt.topups, rt.topups, tomb);
     tripMap[rt.id] = merged;
   });
-  var trips = order.filter(function (id) { return !tomb[id]; }).map(function (id) { return tripMap[id]; });
+  var trips = order.filter(function (id) { var t = tripMap[id]; return !tomb[id] || (Number(t.updatedAt) || 0) > (Number(tomb[id].updatedAt) || 0); }).map(function (id) { return tripMap[id]; }); /* v6.3 */
   var activeId = local.activeTripId;
   var activeExists = trips.some(function (t) { return t.id === activeId; });
   if (!activeExists) {
@@ -3205,6 +3216,8 @@ var __syncInternal = false;
 var __syncHoldNextSave = false;
 var __syncTimer = null;
 var __syncPushing = false;
+var __syncPushQueued = false; /* v6.3 上傳中又編輯要排隊補傳 */
+var __syncDirtyGen = 0;
 var __syncRefreshing = false;
 var SYNC_POLL_MS = 20000; /* v5.4：畫面可見時每 20 秒自動拉取，團員新紀錄不用手動更新 */
 function shouldAutoSync(env) {
@@ -3469,6 +3482,7 @@ function handleInviteLink() {
     switchWarn = '\n\n注意：這支手機已經連著另一本帳，加入後會切換到這本，舊帳本的管理人邀請碼會被清除。';
   }
   if (existingMeta.pendingSync) switchWarn += '\n你有還沒上傳的離線紀錄，加入後會先合併再自動補傳，不會遺失。';
+  if (typeof localLedgerIsFresh === 'function' && !localLedgerIsFresh(state)) switchWarn += '\n\n隱私提醒：這支手機已有自己的行程與紀錄。加入後本機資料會與這本帳合併並上傳，團員都看得到。私人帳不想分享請先取消，先匯出備份或清除本機再加入。'; /* v6.3 防私人帳外流 */
   showConfirm('加入這本帳？',
     '管理人邀請你加入旅遊分帳，權限以伺服器確認為準。\n加入後會同步雲端帳本到這支手機。' + switchWarn,
     '加入這本帳',
@@ -3519,6 +3533,7 @@ save = function () {
   try { state.updatedAt = Date.now(); } catch (e) {}
   __origSave();
   if (__syncInternal || __syncHoldNextSave) { __syncHoldNextSave = false; return; }
+  __syncDirtyGen++; /* v6.3 */
   scheduleSync();
 };
 function scheduleSync() {
@@ -3549,11 +3564,16 @@ async function backendLedgerRequest(action, cfg, extra) {
   if (extra) Object.keys(extra).forEach(function (k) { payload[k] = extra[k]; });
   var res;
   try {
-    res = await fetch('/api/ledger', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload)
-    });
+    var __ctl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+    var __timer = __ctl ? setTimeout(function () { __ctl.abort(); }, 15000) : null; /* v6.3 同步逾時不假死 */
+    try {
+      res = await fetch('/api/ledger', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+        signal: __ctl ? __ctl.signal : undefined
+      });
+    } finally { if (__timer) clearTimeout(__timer); }
   } catch (e) {
     var netErr = new Error('雲端同步後台連不上（網路或網站問題），資料已存本機，稍後會再試');
     netErr.status = 0;
@@ -3796,7 +3816,7 @@ async function githubPush(cfg, isRetry) {
   setSyncStatus('已更新到 ' + fmtSyncHM(meta.lastSyncAt), 'ok');
 }
 async function pushToCloud() {
-  if (__syncPushing) return;
+  if (__syncPushing) { __syncPushQueued = true; return; } /* v6.3 不遺失上傳中新增 */
   var cfg = loadSyncConfig();
   if (!cfg.enabled) return;
   var problem = syncConfigProblem(cfg);
@@ -3813,12 +3833,18 @@ async function pushToCloud() {
   __syncPushing = true;
   setSyncStatus('上傳中…', 'busy');
   try {
-    if (cfg.provider === 'backend') await backendPush(cfg);
-    else await githubPush(cfg, false);
+    do {
+      __syncPushQueued = false;
+      var genAtStart = __syncDirtyGen;
+      if (cfg.provider === 'backend') await backendPush(cfg);
+      else await githubPush(cfg, false);
+      if (__syncDirtyGen !== genAtStart) __syncPushQueued = true; /* v6.3 上傳期間有新編輯再傳一次 */
+    } while (__syncPushQueued);
   } catch (err) {
     markSyncFailure(err);
   } finally {
     __syncPushing = false;
+    __syncPushQueued = false;
   }
 }
 
@@ -4458,7 +4484,7 @@ function deleteMember(id) {
   showConfirm('刪除成員「' + m.name + '」？', '影響：他先付的消費 ' + paidCnt + ' 筆、參與分攤 ' + partCnt + ' 筆、公款儲值 ' + topCnt + ' 筆（' + fmtThb(topSum) + '）。\n這些紀錄會保留，結算仍以「' + m.name + '（已刪除）」列出，不會讓帳對不上；之後新增消費就選不到他。', '刪除成員', function () {
     trip.members = trip.members.filter(function (x) { return x.id !== id; });
     if (!trip.deletedMembers) trip.deletedMembers = [];
-    trip.deletedMembers.push({ id: m.id, name: m.name });
+    trip.deletedMembers.push({ id: m.id, name: m.name, deletedAt: Date.now(), updatedAt: Date.now() }); /* v6.3 墓碑時間 */
     if (!state.deletedIds) state.deletedIds = [];
     state.deletedIds.push({ id: id, kind: 'member', updatedAt: Date.now() });
     save(); renderAll();
@@ -4495,14 +4521,14 @@ function exportJson() {
 }
 function exportCsv() {
   var trip = activeTrip();
-  var rows = [['日期', '說明', '分類', '金額(' + localCurrency() + ')', '金額(' + homeCurrency() + ')', '付款人', '分帳方式']];
+  var rows = [['日期', '說明', '分類', '金額(' + localCurrency() + ')', '金額(' + homeCurrency() + ')', '付款人', '分帳方式', '分攤成員']];
   filteredExpenses(trip).forEach(function (e) {
     rows.push([e.date || '', e.note || '', e.category || '其他', Number(e.amount) || 0, thbToTwd(e.amount),
-      e.payer === 'pool' ? '公款' : memberName(trip, e.payer), splitLabel(e)]);
+      e.payer === 'pool' ? '公款' : memberName(trip, e.payer), splitLabel(e), (e.participants || []).map(function (id) { return memberName(trip, id); }).join('、')]);
   });
   if (rows.length <= 1) { showToast('目前沒有可匯出的消費（篩選無結果），不下載空檔'); return; }
   var csv = '\uFEFF' + rows.map(function (r) {
-    return r.map(function (v) { return '"' + String(v).replace(/"/g, '""') + '"'; }).join(',');
+    return r.map(function (v) { var t = String(v); if (/^[=+\-@\t\r]/.test(t)) t = "'" + t; /* v6.3 CSV 公式注入中和 */ return '"' + t.replace(/"/g, '""') + '"'; }).join(',');
   }).join('\n');
   downloadFile('family-ledger-' + trip.name.replace(/[\\/:*?"<>|]/g, '') + '-' + todayStr() + '.csv', csv, 'text/csv');
   showToast('已匯出 CSV（' + (rows.length - 1) + ' 筆）');
