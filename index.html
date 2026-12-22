@@ -695,7 +695,7 @@ header.app-head .btn-ghost{color:#FBF4E8;background:rgba(255,255,255,.14);border
   <!-- ============ 設定 ============ -->
   <section class="tab-panel" id="tab-settings">
     <p class="settings-lead">常用設定在這裡，進階功能收在最下方。</p>
-    <p class="sub" id="appVersionNote" style="text-align:right;margin:0 4px 8px;">旅遊分帳 v7.5</p>
+    <p class="sub" id="appVersionNote" style="text-align:right;margin:0 4px 8px;">旅遊分帳 v7.6</p>
     <div class="card">
       <h2>行程</h2>
       <p class="sub" id="tripModeHint">目前行程，改好按「儲存行程」。</p>
@@ -925,7 +925,7 @@ header.app-head .btn-ghost{color:#FBF4E8;background:rgba(255,255,255,.14);border
 </details>
   </section>
   <footer class="app-footer">
-    <a href="https://kavida-studio.vercel.app/" target="_blank" rel="noopener noreferrer">旅遊分帳 · Developed by KAVIDA</a> <span>v7.5</span>
+    <a href="https://kavida-studio.vercel.app/" target="_blank" rel="noopener noreferrer">旅遊分帳 · Developed by KAVIDA</a> <span>v7.6</span>
   </footer>
 </div>
 
@@ -1304,7 +1304,18 @@ function updateAdvSummary() {
   try { if (typeof syncIsEnabled === 'function' && syncIsEnabled()) syncTxt = '同步：已開啟'; else { var c = JSON.parse(localStorage.getItem(SYNC_CONFIG_KEY) || 'null'); if (c && c.enabled) syncTxt = '同步：已勾選但未設定完成'; } } catch (e) {}
   var liffTxt = 'LINE：已內建'; /* v6.4 */
   try { var l = JSON.parse(localStorage.getItem(LINE_CONFIG_KEY) || 'null'); if (l && l.liffId) liffTxt = 'LINE：自訂'; } catch (e) {}
-  el.textContent = syncTxt + ' · ' + liffTxt;
+  /* v7.6 設定錯誤徽章：進階區內有即時偵錯錯誤時標題顯示待修正數，
+     錯誤新出現時自動展開該區（使用者手動收合後不反覆彈開，錯誤數再增加才再展開） */
+  var __errTotal = 0;
+  ['advDetails', 'syncTechDetails'].forEach(function (id) {
+    var d = $(id); if (!d) return;
+    var n = d.querySelectorAll('.field-error, [aria-invalid="true"]').length;
+    __errTotal += n;
+    var prev = Number(d.dataset.errCount || 0);
+    if (n > prev && n > 0) d.open = true;
+    d.dataset.errCount = String(n);
+  });
+  el.textContent = syncTxt + ' · ' + liffTxt + (__errTotal ? ' · ⚠ ' + __errTotal + ' 處待修正' : '');
 }
 function defaultTrip(name, memberNames) {
   return {
