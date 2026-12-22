@@ -331,7 +331,7 @@ async function handleLedgerRequest(input, deps) {
 
   try {
     if (action === 'create') return await createRoom(store, key, parsed, body.state, body.codes);
-    if (action === 'pull') return await pullRoom(store, key, parsed);
+    if (action === 'pull') return await pullRoom(store, key, parsed, body.sinceVersion);
     if (action === 'rotate') return await rotateRoom(store, key, parsed, body.newCodes);
     return await pushRoom(store, key, parsed, body.state);
   } catch (e) {
@@ -374,13 +374,17 @@ async function createRoom(store, key, parsed, state, codes) {
   return { status: 200, body: { ok: true, state: cleanState, version: 1, role: 'admin' } };
 }
 
-async function pullRoom(store, key, parsed) {
+async function pullRoom(store, key, parsed, sinceVersion) {
   const record = await readRecord(store, key);
   if (!record) {
     return fail(401, '同步碼錯誤，無法存取這個帳本'); /* 不洩漏帳本存在與否 */
   }
   const role = roleOf(record, parsed.secret);
   if (!role) return fail(401, '同步碼錯誤，無法存取這個帳本');
+  /* v5.4 輪詢省流量：版本未變只回 unchanged，不重傳整本帳 */
+  if (Number.isInteger(sinceVersion) && sinceVersion === record.version) {
+    return { status: 200, body: { ok: true, unchanged: true, version: record.version, role } };
+  }
   return { status: 200, body: { ok: true, state: record.state, version: record.version, role } };
 }
 
