@@ -25,6 +25,10 @@ const GLOBAL_RATE_LIMIT_MAX = 600; // v6.7 每分鐘每 IP 總量，換 roomId �
 const MAX_MERGED_BYTES = 3800000; // v6.7 合併後總量上限，防累積灌爆同步卡死
 const MAX_SETTLEMENT_MARKS = 20000;
 const CREATE_RATE_LIMIT_MAX = 5; /* v6.9 免費額度保護 */ // v6.3 每分鐘每 IP 建立房間上限，防換 roomId 灌爆免費額度
+const GLOBAL_CREATE_RATE_LIMIT_MAX = 30; /* v7.2b 全域每分鐘建房上限：分散 IP 也不能灌爆免費額度 */
+const GLOBAL_CREATE_DAILY_LIMIT_MAX = 1000; /* v7.2b 全域每日建房上限（固定窗） */
+const MAX_ID_LENGTH = 500; /* v7.2b 所有 id 上限統一（與既有已付款標記上限一致，舊紀錄不因變嚴被磚化） */
+const TOMBSTONE_WARN_RATIO = 0.8; /* v7.2b 墓碑達上限 80% 先警示，不等滿了才同步失敗 */
 const RATE_LIMIT_WINDOW_SEC = 60;
 const CAS_MAX_ATTEMPTS = 3;
 const MEMBER_PUSH_MAX_NEW_RECORDS = 100; /* v7.1 團員單次新增配額，管理人不受限 */
@@ -47,6 +51,13 @@ function retainPrevList(entries, now) {
     if (ts - e.at <= SNAPSHOT_PROTECT_WINDOW_MS && (!earliest || e.at < earliest.at)) earliest = e;
   });
   if (earliest && kept.indexOf(earliest) === -1) kept.push(earliest);
+  /* v7.2b restore swap 強制保留：滿載時目前版不被擠掉，逐代回復走完仍換得回來。
+     只強制保留最新一筆 swap，數量有界，不無限累積。 */
+  let swap = null;
+  list.forEach(function (e) {
+    if (e.reason === 'restore-swap' && (!swap || e.at > swap.at)) swap = e;
+  });
+  if (swap && kept.indexOf(swap) === -1) kept.push(swap);
   return kept;
 }
 function collectStateIds(state) {
@@ -329,14 +340,14 @@ function validateState(state) {
     for (const d of state.favoriteDestinations) {
       if (d && d.id) { if (seenFavIds.has(d.id)) return '帳本格式錯誤：常用目的地 id 重複'; seenFavIds.add(d.id); } /* v6.9 */
       if (!d || typeof d !== 'object' || typeof d.name !== 'string' || !d.name || d.name.length > 100) return '帳本格式錯誤：常用目的地異常';
-      if (d.id !== undefined && (typeof d.id !== 'string' || d.id.length > 100)) return '帳本格式錯誤：常用目的地異常';
+      if (d.id !== undefined && (typeof d.id !== 'string' || d.id.length > MAX_ID_LENGTH)) return '帳本格式錯誤：常用目的地異常';
       if (d.updatedAt !== undefined && typeof d.updatedAt !== 'number') return '帳本格式錯誤：常用目的地時間異常';
       if (/[\r\n\u0000-\u001F\u202A-\u202E\u2066-\u2069]/.test(d.name)) return '帳本格式錯誤：常用目的地異常';
     }
   }
   if (Array.isArray(state.deletedIds)) {
     for (const d of state.deletedIds) {
-      if (!d || typeof d !== 'object' || typeof d.id !== 'string' || !d.id || d.id.length > 200 /* v7.0 墓碑 id 與紀錄 id 上限一致 */) return '帳本格式錯誤：刪除紀錄異常';
+      if (!d || typeof d !== 'object' || typeof d.id !== 'string' || !d.id || d.id.length > MAX_ID_LENGTH /* v7.2b id 上限統一 */) return '帳本格式錯誤：刪除紀錄異常';
       if (d.updatedAt !== undefined && typeof d.updatedAt !== 'number') return '帳本格式錯誤：刪除紀錄時間異常';
     }
   }
@@ -376,7 +387,7 @@ function validateState(state) {
       }
     }
     // v6.5 完整 schema：型別/日期有效/ID唯一/付款人存在/自訂分攤非負，防污染結算與渲染崩潰
-    if (typeof trip.id !== 'string' || !trip.id || trip.id.length > 100 || RESERVED_IDS.includes(trip.id)) return '帳本格式錯誤：行程 id 異常';
+    if (typeof trip.id !== 'string' || !trip.id || trip.id.length > MAX_ID_LENGTH || RESERVED_IDS.includes(trip.id)) return '帳本格式錯誤：行程 id 異常';
     if (seenTripIds.has(trip.id) || seenGlobalIds.has(trip.id)) return '帳本格式錯誤：行程 id 重複';
     seenTripIds.add(trip.id); seenGlobalIds.add(trip.id);
     if (trip.name !== undefined && (typeof trip.name !== 'string' || trip.name.length > 100 || /[\r\n\u0000-\u001F\u202A-\u202E\u2066-\u2069]/.test(trip.name))) return '帳本格式錯誤：行程名稱異常';
@@ -412,7 +423,7 @@ function validateState(state) {
     if (Array.isArray(trip.deletedMembers) && trip.deletedMembers.length > 200) return '帳本格式錯誤：已刪除成員過多';
     const memberIds = new Set();
     for (const m of [].concat(trip.members||[], trip.deletedMembers||[])) {
-      if (!m || typeof m.id !== 'string' || !m.id || m.id.length > 100 || RESERVED_IDS.includes(m.id) || typeof m.name !== 'string' || !m.name || m.name.length > 50 || /[\r\n\u0000-\u001F\u202A-\u202E\u2066-\u2069]/.test(m.name)) return '帳本格式錯誤：成員異常';
+      if (!m || typeof m.id !== 'string' || !m.id || m.id.length > MAX_ID_LENGTH || RESERVED_IDS.includes(m.id) || typeof m.name !== 'string' || !m.name || m.name.length > 50 || /[\r\n\u0000-\u001F\u202A-\u202E\u2066-\u2069]/.test(m.name)) return '帳本格式錯誤：成員異常';
       if (m.updatedAt !== undefined && typeof m.updatedAt !== 'number') return '帳本格式錯誤：成員更新時間異常';
       if (memberIds.has(m.id) || seenGlobalIds.has(m.id)) return '帳本格式錯誤：成員 id 重複或同時在成員與已刪除名單';
       memberIds.add(m.id); seenGlobalIds.add(m.id);
@@ -420,7 +431,7 @@ function validateState(state) {
     const seenIds = new Set();
     for (const listName of ['expenses','topups']) {
       for (const r of (Array.isArray(trip[listName]) ? trip[listName] : [])) {
-        if (typeof r.id !== 'string' || !r.id || r.id.length > 200 || RESERVED_IDS.includes(r.id) || seenIds.has(r.id) || seenGlobalIds.has(r.id)) return '帳本格式錯誤：紀錄 id 重複或異常';
+        if (typeof r.id !== 'string' || !r.id || r.id.length > MAX_ID_LENGTH || RESERVED_IDS.includes(r.id) || seenIds.has(r.id) || seenGlobalIds.has(r.id)) return '帳本格式錯誤：紀錄 id 重複或異常';
         seenIds.add(r.id); seenGlobalIds.add(r.id);
         if (r.note !== undefined && (typeof r.note !== 'string' || r.note.length > 500 || /[\r\n\u0000-\u001F\u202A-\u202E\u2066-\u2069]/.test(r.note))) return '帳本格式錯誤：說明異常'; /* v6.9 防分享文字偽造 */
         if (r.category !== undefined && (typeof r.category !== 'string' || r.category.length > 50 || RESERVED_IDS.includes(r.category) || /[\r\n\u0000-\u001F\u202A-\u202E\u2066-\u2069]/.test(r.category))) return '帳本格式錯誤：分類異常';
@@ -448,7 +459,7 @@ function validateState(state) {
       const seenMarks = new Set();
       for (const m of trip.settlementPaid) {
         if (!m || typeof m !== 'object' || Array.isArray(m)) return '帳本格式錯誤：已付款標記異常';
-        if (typeof m.id !== 'string' || !m.id || m.id.length > 500 || seenMarks.has(m.id) || seenGlobalIds.has(m.id)) return '帳本格式錯誤：已付款標記 id 異常';
+        if (typeof m.id !== 'string' || !m.id || m.id.length > MAX_ID_LENGTH || seenMarks.has(m.id) || seenGlobalIds.has(m.id)) return '帳本格式錯誤：已付款標記 id 異常';
         seenMarks.add(m.id); seenGlobalIds.add(m.id);
         if (!['personal', 'pool'].includes(m.kind)) return '帳本格式錯誤：已付款標記種類異常';
         if (typeof m.from !== 'string' || typeof m.to !== 'string' || m.from === m.to) return '帳本格式錯誤：已付款標記雙方異常';
@@ -471,6 +482,66 @@ function validateState(state) {
     if (records > MAX_RECORDS) return '帳本太大了：消費與儲值總數超過上限';
   }
   return '';
+}
+
+/* v7.2b 未驗證前便宜檢查：只看型別與陣列長度（O(行程數)，不逐筆掃紀錄），
+   完整 schema 驗證移到身分驗證後，惡意大 payload 不先耗驗證 CPU。
+   訊息與 validateState 對應上限一致，既有錯誤碼行為不變。 */
+function cheapValidateState(state) {
+  if (!state || typeof state !== 'object' || Array.isArray(state)) return '帳本格式錯誤：state 必須是物件';
+  if (!Array.isArray(state.trips)) return '帳本格式錯誤：trips 必須是陣列';
+  if (state.trips.length > MAX_TRIPS) return '帳本太大了：行程數超過上限';
+  if (state.deletedIds !== undefined && !Array.isArray(state.deletedIds)) return '帳本格式錯誤：deletedIds 必須是陣列';
+  if (Array.isArray(state.deletedIds) && state.deletedIds.length > MAX_DELETED_IDS) return '帳本太大了：刪除紀錄超過上限';
+  if (state.customCurrencies !== undefined && (!Array.isArray(state.customCurrencies) || state.customCurrencies.length > 100)) return '帳本格式錯誤：自訂幣種異常';
+  if (state.favoriteDestinations !== undefined && (!Array.isArray(state.favoriteDestinations) || state.favoriteDestinations.length > 100)) return '帳本格式錯誤：常用目的地異常';
+  let records = 0;
+  let marks = 0;
+  for (const trip of state.trips) {
+    if (!trip || typeof trip !== 'object' || Array.isArray(trip)) return '帳本格式錯誤：行程必須是物件';
+    for (const listName of ['members', 'deletedMembers', 'expenses', 'topups', 'settlementPaid']) {
+      if (trip[listName] !== undefined && !Array.isArray(trip[listName])) return '帳本格式錯誤：' + listName + ' 必須是陣列';
+    }
+    if (Array.isArray(trip.members) && trip.members.length > MAX_MEMBERS_PER_TRIP) return '帳本太大了：單一行程成員數超過上限';
+    if (Array.isArray(trip.deletedMembers) && trip.deletedMembers.length > 200) return '帳本格式錯誤：已刪除成員過多';
+    if (Array.isArray(trip.settlementPaid) && trip.settlementPaid.length > 1000) return '帳本格式錯誤：已付款標記異常';
+    records += (Array.isArray(trip.expenses) ? trip.expenses.length : 0) + (Array.isArray(trip.topups) ? trip.topups.length : 0);
+    if (records > MAX_RECORDS) return '帳本太大了：消費與儲值總數超過上限';
+    marks += Array.isArray(trip.settlementPaid) ? trip.settlementPaid.length : 0;
+    if (marks > MAX_SETTLEMENT_MARKS) return '帳本太大了：已付款標記超過上限';
+  }
+  return '';
+}
+/* v7.2b 墓碑接近上限警示（後台回應帶欄位，前端節流提示） */
+function tombstoneWarningFields(state) {
+  const count = state && Array.isArray(state.deletedIds) ? state.deletedIds.length : 0;
+  if (count < Math.floor(MAX_DELETED_IDS * TOMBSTONE_WARN_RATIO)) return {};
+  return {
+    tombstoneCount: count,
+    tombstoneLimit: MAX_DELETED_IDS,
+    tombstoneWarning: '刪除紀錄（墓碑）已累積 ' + count + ' 筆，接近上限 ' + MAX_DELETED_IDS +
+      ' 筆。請先匯出備份，並請管理人找時間整理舊行程，避免之後同步被上限擋下。',
+  };
+}
+/* v7.2b 限流鍵 IP 正規化：IPv6 以 /64 為單位，同一網段換尾碼不能繞限流；
+   IPv4-mapped IPv6 還原成 IPv4；無法解析時退回原字串小寫。 */
+function normalizeIpForRateLimit(ip) {
+  let s = String(ip || 'unknown').trim().toLowerCase();
+  if (s.startsWith('[') && s.endsWith(']')) s = s.slice(1, -1);
+  const zone = s.indexOf('%');
+  if (zone >= 0) s = s.slice(0, zone);
+  if (s.startsWith('::ffff:') && /^::ffff:\d+\.\d+\.\d+\.\d+$/.test(s)) return s.slice(7);
+  if (!s.includes(':')) return s || 'unknown';
+  let head = s, tail = '';
+  const dbl = s.indexOf('::');
+  if (dbl >= 0) { head = s.slice(0, dbl); tail = s.slice(dbl + 2); }
+  const headParts = head ? head.split(':') : [];
+  const tailParts = tail ? tail.split(':') : [];
+  if (dbl < 0 && headParts.length !== 8) return s;
+  if (headParts.length + tailParts.length > 8) return s;
+  const groups = headParts.concat(Array(8 - headParts.length - tailParts.length).fill('0'), tailParts);
+  if (groups.length !== 8 || groups.some(function (g) { return !/^[0-9a-f]{1,4}$/.test(g); })) return s;
+  return 'v6:' + groups.slice(0, 4).map(function (g) { return parseInt(g, 16).toString(16); }).join(':') + '::/64';
 }
 
 /* ---------- 核心處理（可注入 store / env / ip，測試不連網） ---------- */
@@ -513,7 +584,7 @@ async function handleLedgerRequest(input, deps) {
     return fail(400, '新角色碼格式錯誤：必須是同一本帳且互不相同');
   }
   const key = roomKey(parsed.roomId);
-  const ip = String((input && input.ip) || 'unknown');
+  const ip = normalizeIpForRateLimit((input && input.ip) || 'unknown'); /* v7.2b IPv6 /64 正規化 */
   const rateKey = 'ratelimit:v1:' + sha256Hex(ip + ':' + sha256Hex(parsed.roomId));
   let rateCount;
   try {
@@ -530,10 +601,11 @@ async function handleLedgerRequest(input, deps) {
   } catch (e) { return fail(502, '儲存服務暫時無法連線，請稍後再試'); }
   const globalMax = Number(options.globalRateLimitMax) > 0 ? Number(options.globalRateLimitMax) : GLOBAL_RATE_LIMIT_MAX;
   if (globalCount > globalMax) return fail(429, '同步太頻繁了，請等一分鐘再試');
-  /* v6.7 限流先行，惡意大 payload 不先耗驗證 CPU */
+  /* v7.2b 未驗證前只做便宜檢查（body 大小已在解析前擋、陣列長度上限先行）；
+     完整 schema 驗證移到身分驗證後（push/createRoom 內），錯誤碼行為見 v72b 測試。 */
   if (action === 'create' || action === 'push') {
-    const stateError = validateState(body.state);
-    if (stateError) return fail(400, stateError);
+    const cheapError = cheapValidateState(body.state);
+    if (cheapError) return fail(400, cheapError);
   }
   if (action === 'create') {
     let createCount;
@@ -542,6 +614,19 @@ async function handleLedgerRequest(input, deps) {
     } catch (e) { return fail(502, '儲存服務暫時無法連線，請稍後再試'); }
     const createMax = Number(options.createRateLimitMax) > 0 ? Number(options.createRateLimitMax) : CREATE_RATE_LIMIT_MAX;
     if (createCount > createMax) return fail(429, '建立帳本太頻繁了，請等一分鐘再試');
+    /* v7.2b 全域建房預算：先每分鐘、再每日；單 IP 先擋下者不消耗全域預算 */
+    let globalCreateCount;
+    try {
+      globalCreateCount = await store.incrExpire('ratelimit:create-global:v1:minute', RATE_LIMIT_WINDOW_SEC);
+    } catch (e) { return fail(502, '儲存服務暫時無法連線，請稍後再試'); }
+    const globalCreateMax = Number(options.globalCreateRateLimitMax) > 0 ? Number(options.globalCreateRateLimitMax) : GLOBAL_CREATE_RATE_LIMIT_MAX;
+    if (globalCreateCount > globalCreateMax) return fail(429, '目前建立帳本的人太多了，請等一分鐘再試');
+    let dailyCreateCount;
+    try {
+      dailyCreateCount = await store.incrExpire('ratelimit:create-global:v1:day', 86400);
+    } catch (e) { return fail(502, '儲存服務暫時無法連線，請稍後再試'); }
+    const dailyCreateMax = Number(options.globalCreateDailyLimitMax) > 0 ? Number(options.globalCreateDailyLimitMax) : GLOBAL_CREATE_DAILY_LIMIT_MAX;
+    if (dailyCreateCount > dailyCreateMax) return fail(429, '今天建立帳本的數量已達上限，請明天再試');
   }
 
   try {
@@ -555,15 +640,80 @@ async function handleLedgerRequest(input, deps) {
   }
 }
 
-async function readRecord(store, key) {
-  const raw = await store.get(key);
-  if (raw == null) return null;
-  try {
-    const record = JSON.parse(raw);
-    return (record && typeof record === 'object') ? record : null;
-  } catch (e) {
-    return null;
+/* v7.2b readRecord 結構驗證：損壞回專屬錯誤（code=corrupt_record），絕不當成
+   「房間不存在」去覆寫或誤報同步碼錯誤。能驗身分時先驗身分（錯碼仍 401，
+   不洩漏房間存在）；連驗證材料都損壞、無法驗身分時才直接回損壞錯誤。 */
+const CORRUPT_RECORD_ERROR = '雲端帳本資料損壞，已停止同步且不會覆寫。請先匯出本機備份，並聯絡管理者處理。';
+function corruptRecordFail() {
+  return fail(500, CORRUPT_RECORD_ERROR, { code: 'corrupt_record' });
+}
+function isVerifierEntry(e) {
+  return !!e && typeof e === 'object' && typeof e.salt === 'string' && !!e.salt &&
+    typeof e.verifier === 'string' && !!e.verifier;
+}
+function recordAuthUsable(record) {
+  if (!record || typeof record !== 'object' || Array.isArray(record)) return false;
+  if (record.roles && typeof record.roles === 'object' && !Array.isArray(record.roles)) {
+    return ['admin', 'member', 'readonly'].some(function (r) { return isVerifierEntry(record.roles[r]); });
   }
+  return isVerifierEntry(record); /* 舊 v5 單一 verifier */
+}
+function validateRecordStructure(record) {
+  if (!record || typeof record !== 'object' || Array.isArray(record)) return false;
+  if (record.v !== undefined && record.v !== 1 && record.v !== 2) return false;
+  if (!Number.isInteger(record.version) || record.version < 1) return false;
+  if (!record.state || typeof record.state !== 'object' || Array.isArray(record.state)) return false;
+  if (!Array.isArray(record.state.trips)) return false;
+  if (!recordAuthUsable(record)) return false;
+  if (record.roles !== undefined) {
+    if (!record.roles || typeof record.roles !== 'object' || Array.isArray(record.roles)) return false;
+    for (const r of ['admin', 'member', 'readonly']) {
+      if (record.roles[r] !== undefined && !isVerifierEntry(record.roles[r])) return false;
+    }
+    if (!isVerifierEntry(record.roles.admin)) return false;
+  }
+  if (record.prev !== undefined && record.prev !== null) {
+    if (typeof record.prev !== 'object' || Array.isArray(record.prev) ||
+        !record.prev.state || typeof record.prev.state !== 'object' ||
+        !Array.isArray(record.prev.state.trips)) return false;
+  }
+  if (record.prevList !== undefined) {
+    if (!Array.isArray(record.prevList)) return false;
+    for (const e of record.prevList) {
+      if (!e || typeof e !== 'object' || Array.isArray(e) ||
+          !e.state || typeof e.state !== 'object' || !Array.isArray(e.state.trips)) return false;
+    }
+  }
+  if (record.createdAt !== undefined && typeof record.createdAt !== 'number') return false;
+  if (record.updatedAt !== undefined && typeof record.updatedAt !== 'number') return false;
+  return true;
+}
+/* 回 { record, corrupt }：record=null 且 corrupt=false 表示房間不存在。 */
+async function readRecordInfo(store, key) {
+  const raw = await store.get(key);
+  if (raw == null) return { record: null, corrupt: false };
+  let record;
+  try { record = JSON.parse(raw); } catch (e) { return { record: null, corrupt: true }; }
+  if (!record || typeof record !== 'object' || Array.isArray(record)) return { record: null, corrupt: true };
+  return { record, corrupt: !validateRecordStructure(record) };
+}
+async function readRecord(store, key) {
+  const info = await readRecordInfo(store, key);
+  return info.record;
+}
+/* 載入房間並驗身分：回 { record, role } 或 { error }（401/損壞專屬錯誤）。 */
+async function loadRoom(store, key, secret) {
+  const info = await readRecordInfo(store, key);
+  if (!info.record) {
+    if (info.corrupt) { roleOf(null, secret); return { error: corruptRecordFail() }; }
+    roleOf(null, secret); /* 時間齊平，不洩漏帳本存在與否 */
+    return { error: fail(401, '同步碼錯誤，無法存取這個帳本') };
+  }
+  if (!recordAuthUsable(info.record)) { roleOf(null, secret); return { error: corruptRecordFail() }; }
+  const role = roleOf(info.record, secret);
+  if (!role) return { error: fail(401, '同步碼錯誤，無法存取這個帳本') };
+  if (info.corrupt) return { error: corruptRecordFail() };
+  return { record: info.record, role };
 }
 
 function clampFutureTimestamps(state) {
@@ -583,11 +733,15 @@ function clampFutureTimestamps(state) {
   return state;
 }
 async function createRoom(store, key, parsed, state, codes) {
-  const existing = await readRecord(store, key);
-  if (existing) {
-    if (!roleOf(existing, parsed.secret)) return fail(401, '同步碼錯誤，無法存取這個帳本');
+  const existingInfo = await readRecordInfo(store, key);
+  if (existingInfo.record || existingInfo.corrupt) {
+    const loaded = await loadRoom(store, key, parsed.secret);
+    if (loaded.error) return loaded.error; /* 錯碼 401／損壞專屬錯誤，都不覆寫 */
     return fail(409, '這個同步碼的帳本已經建立了，請改用「加入／立即同步」，不要重複建立');
   }
+  /* v7.2b 新房無既有身分可驗：便宜檢查已先行，完整驗證在寫入前做 */
+  const stateError = validateState(state);
+  if (stateError) return fail(400, stateError);
   const parsedCodes = parseRoleCodes(codes, parsed.roomId, parsed.secret);
   if (!parsedCodes) return fail(400, '角色碼格式錯誤：管理人／團員／唯讀碼必須是同一本帳且互不相同');
   const roles = {
@@ -601,23 +755,23 @@ async function createRoom(store, key, parsed, state, codes) {
   const record = { v: 2, roles, version: 1, state: cleanState, createdAt: now, updatedAt: now };
   const written = await store.cas(key, null, JSON.stringify(record));
   if (!written) {
-    const raced = await readRecord(store, key);
-    if (raced && !roleOf(raced, parsed.secret)) return fail(401, '同步碼錯誤，無法存取這個帳本');
+    const loaded = await loadRoom(store, key, parsed.secret);
+    if (loaded.error) return loaded.error;
     return fail(409, '這個同步碼的帳本已經建立了，請改用「加入／立即同步」，不要重複建立');
   }
-  return { status: 200, body: { ok: true, state: cleanState, version: 1, role: 'admin' } };
+  return { status: 200, body: Object.assign({ ok: true, state: cleanState, version: 1, role: 'admin' }, tombstoneWarningFields(cleanState)) };
 }
 
 async function pullRoom(store, key, parsed, sinceVersion) {
-  const record = await readRecord(store, key);
-  if (!record) { roleOf(null, parsed.secret); return fail(401, '同步碼錯誤，無法存取這個帳本'); } /* v6.8 時間齊平 */
-  const role = roleOf(record, parsed.secret);
-  if (!role) return fail(401, '同步碼錯誤，無法存取這個帳本');
+  const loaded = await loadRoom(store, key, parsed.secret);
+  if (loaded.error) return loaded.error;
+  const record = loaded.record;
+  const role = loaded.role;
   /* v5.4 輪詢省流量：版本未變只回 unchanged，不重傳整本帳 */
   if (Number.isInteger(sinceVersion) && sinceVersion === record.version) {
-    return { status: 200, body: { ok: true, unchanged: true, version: record.version, role } };
+    return { status: 200, body: Object.assign({ ok: true, unchanged: true, version: record.version, role }, tombstoneWarningFields(record.state)) };
   }
-  const body = { ok: true, state: record.state, version: record.version, role };
+  const body = Object.assign({ ok: true, state: record.state, version: record.version, role }, tombstoneWarningFields(record.state));
   if (role === 'admin' && record.prev && record.prev.state) { body.hasPrev = true; body.prevAt = record.prev.at || null; body.prevCount = retainPrevList(Array.isArray(record.prevList) ? record.prevList : [record.prev]).length; }
   return { status: 200, body };
 }
@@ -632,10 +786,10 @@ function countRecords(state) {
 /* v6.7 管理人回復上一版雲端快照（與目前版互換，再按一次可換回） */
 async function restoreRoom(store, key, parsed) {
   for (let attempt = 0; attempt < CAS_MAX_ATTEMPTS; attempt++) {
-    const record = await readRecord(store, key);
-    if (!record) { roleOf(null, parsed.secret); return fail(401, '同步碼錯誤，無法存取這個帳本'); }
-    const role = roleOf(record, parsed.secret);
-    if (!role) return fail(401, '同步碼錯誤，無法存取這個帳本');
+    const loaded = await loadRoom(store, key, parsed.secret);
+    if (loaded.error) return loaded.error;
+    const record = loaded.record;
+    const role = loaded.role;
     if (role !== 'admin') return fail(403, '只有管理人可以回復上一版雲端備份。', { role });
     if (!record.prev || !record.prev.state) return fail(409, '目前沒有可回復的上一版雲端備份');
     const restored = normalizeState(JSON.parse(JSON.stringify(record.prev.state)));
@@ -673,20 +827,23 @@ async function restoreRoom(store, key, parsed) {
       updatedAt: __now,
     });
     const written = await store.cas(key, record.version, JSON.stringify(next));
-    if (written) return { status: 200, body: { ok: true, state: next.state, version: next.version, role, restored: true, hasPrev: true, prevAt: next.prev.at, prevCount: __prevList.length } };
+    if (written) return { status: 200, body: Object.assign({ ok: true, state: next.state, version: next.version, role, restored: true, hasPrev: true, prevAt: next.prev.at, prevCount: __prevList.length }, tombstoneWarningFields(next.state)) };
   }
   return fail(409, '剛好有人同時在同步，請再試一次回復');
 }
 
 async function pushRoom(store, key, parsed, incomingState) {
   for (let attempt = 0; attempt < CAS_MAX_ATTEMPTS; attempt++) {
-    const record = await readRecord(store, key);
-    if (!record) { roleOf(null, parsed.secret); return fail(401, '同步碼錯誤，無法存取這個帳本'); } /* v6.9 時間齊平，不洩漏帳本存在與否 */
-    const role = roleOf(record, parsed.secret);
-    if (!role) return fail(401, '同步碼錯誤，無法存取這個帳本');
+    const loaded = await loadRoom(store, key, parsed.secret);
+    if (loaded.error) return loaded.error;
+    const record = loaded.record;
+    const role = loaded.role;
     if (role === 'readonly') {
       return fail(403, '唯讀權限：你只能看這本帳，不能修改或上傳。需要記帳請向管理人要團員邀請。', { role });
     }
+    /* v7.2b 身分驗證後才做完整 schema 驗證（未驗證前只有便宜檢查） */
+    const incomingError = validateState(incomingState);
+    if (incomingError) return fail(400, incomingError);
     const merged = mergeLedger(record.state, clampFutureTimestamps(JSON.parse(JSON.stringify(incomingState))));
     /* v6.8 合併結果用同一套 validator 重驗，超限不寫入，避免存得下卻再也推不上去 */
     const mergedError = validateState(merged);
@@ -696,7 +853,7 @@ async function pushRoom(store, key, parsed, incomingState) {
     }
     const __stripUpd = function (st) { const c = JSON.parse(JSON.stringify(st)); delete c.updatedAt; return JSON.stringify(c); }; /* v7.0 只跳 updatedAt 不算變更 */
     if (__stripUpd(merged) === __stripUpd(normalizeState(JSON.parse(JSON.stringify(record.state))))) {
-      return { status: 200, body: { ok: true, unchanged: true, state: record.state, version: record.version, role } }; /* v6.9 無變更不寫入不遞增版本 */
+      return { status: 200, body: Object.assign({ ok: true, unchanged: true, state: record.state, version: record.version, role }, tombstoneWarningFields(record.state)) }; /* v6.9 無變更不寫入不遞增版本 */
     }
     /* v7.1 團員新增配額：單次新增筆數/成長位元組上限，防灌爆；管理人不受限 */
     if (role === 'member') {
@@ -776,7 +933,7 @@ async function pushRoom(store, key, parsed, incomingState) {
     }
     const written = await store.cas(key, record.version, JSON.stringify(next));
     if (written) {
-      const body = { ok: true, state: merged, version: next.version, role };
+      const body = Object.assign({ ok: true, state: merged, version: next.version, role }, tombstoneWarningFields(merged));
       if (role === 'admin' && next.prev && next.prev.state) { body.hasPrev = true; body.prevAt = next.prev.at; body.prevCount = (next.prevList || []).length; }
       return { status: 200, body };
     }
@@ -790,10 +947,10 @@ async function rotateRoom(store, key, parsed, newCodes) {
   const parsedCodes = parseRoleCodes(newCodes, parsed.roomId, null);
   if (!parsedCodes) return fail(400, '新角色碼格式錯誤：必須是同一本帳且互不相同');
   for (let attempt = 0; attempt < CAS_MAX_ATTEMPTS; attempt++) {
-    const record = await readRecord(store, key);
-    if (!record) { roleOf(null, parsed.secret); return fail(401, '同步碼錯誤，無法存取這個帳本'); }
-    const role = roleOf(record, parsed.secret);
-    if (!role) return fail(401, '同步碼錯誤，無法存取這個帳本');
+    const loaded = await loadRoom(store, key, parsed.secret);
+    if (loaded.error) return loaded.error;
+    const record = loaded.record;
+    const role = loaded.role;
     if (role !== 'admin') {
       return fail(403, '只有管理人可以換同步碼或撤銷邀請。', { role });
     }
@@ -912,3 +1069,11 @@ module.exports.retainPrevList = retainPrevList;
 module.exports.collectStateIds = collectStateIds;
 module.exports.MEMBER_PUSH_MAX_NEW_RECORDS = MEMBER_PUSH_MAX_NEW_RECORDS;
 module.exports.MEMBER_PUSH_MAX_GROWTH_BYTES = MEMBER_PUSH_MAX_GROWTH_BYTES;
+module.exports.cheapValidateState = cheapValidateState;
+module.exports.normalizeIpForRateLimit = normalizeIpForRateLimit;
+module.exports.tombstoneWarningFields = tombstoneWarningFields;
+module.exports.validateRecordStructure = validateRecordStructure;
+module.exports.GLOBAL_CREATE_RATE_LIMIT_MAX = GLOBAL_CREATE_RATE_LIMIT_MAX;
+module.exports.GLOBAL_CREATE_DAILY_LIMIT_MAX = GLOBAL_CREATE_DAILY_LIMIT_MAX;
+module.exports.MAX_ID_LENGTH = MAX_ID_LENGTH;
+module.exports.MAX_DELETED_IDS = MAX_DELETED_IDS;
