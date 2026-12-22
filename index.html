@@ -81,6 +81,11 @@ button:disabled{opacity:.5; cursor:not-allowed;}
 button.day-head{display:block; width:100%; text-align:left; background:none; border:none; border-top:1px dashed var(--line); cursor:pointer; font-family:inherit; padding:10px 2px 6px; min-height:44px;}
 .day-head .day-meta{font-weight:600; color:var(--muted); font-size:.82rem; margin-left:6px;}
 .load-more-btn{width:100%; margin-top:12px;}
+.detail-collapse{border-top:1px dashed var(--line); margin-top:8px;}
+.detail-collapse>summary{cursor:pointer; font-weight:800; color:var(--teak); padding:12px 2px; min-height:44px; list-style:none;}
+.detail-collapse>summary::-webkit-details-marker{display:none;}
+.detail-collapse>summary .day-meta{font-weight:600; color:var(--muted); font-size:.82rem; margin-left:6px;}
+.detail-collapse>summary .sub-total{float:right; font-weight:700; color:var(--terra); font-variant-numeric:tabular-nums;}
 .quick-amt-row{display:flex;gap:8px;margin-top:8px;}
 .quick-amt{flex:1;min-height:44px;border-radius:999px;border:1.5px solid var(--line);background:var(--soft);font-weight:800;cursor:pointer;font-family:inherit;}
 #inAppNotice{display:none;margin:0 0 12px;padding:12px 14px;border-radius:14px;background:#E6F4EA;color:#1B5E20;font-weight:700;border:1.5px solid #A3D9A5;}
@@ -2440,6 +2445,20 @@ function showInAppNotice(text) {
   clearTimeout(__noticeTimer);
   __noticeTimer = setTimeout(function () { el.classList.remove('show'); }, 8000);
 }
+/* v6.5 明細收合：超過 5 筆收進下拉，標頭筆數小計；篩選時強制展開 */
+var DETAIL_COLLAPSE_THRESHOLD = 5;
+var __detailOpen = {};
+function detailCollapseHtml(key, title, count, totalHtml, innerHtml, forceOpen) {
+  if (count <= DETAIL_COLLAPSE_THRESHOLD) return innerHtml;
+  var open = forceOpen || !!__detailOpen[key];
+  return '<details class="detail-collapse" data-detail-key="' + escHtml(key) + '"' + (open ? ' open' : '') + '>' +
+    '<summary>' + (open ? '▾ ' : '▸ ') + escHtml(title) + '<span class="day-meta">' + count + ' 筆，點此展開／收合</span>' +
+    (totalHtml ? '<span class="sub-total">' + totalHtml + '</span>' : '') + '</summary>' + innerHtml + '</details>';
+}
+document.addEventListener('toggle', function (e) {
+  var el = e.target;
+  if (el && el.classList && el.classList.contains('detail-collapse')) __detailOpen[el.getAttribute('data-detail-key')] = el.open;
+}, true);
 function renderExpenseList() {
   var trip = activeTrip();
   var list = filteredExpenses(trip);
@@ -2530,7 +2549,7 @@ function renderCategoryStats() {
         : '<div class="empty">尚無消費，新增後自動統計。</div>';
     return;
   }
-  box.innerHTML = entries.map(function (kv) {
+  var __catInner = entries.map(function (kv) {
     var pct = s.total > 0 ? Math.round(kv[1] / s.total * 100) : 0;
     return '<div class="budget-row"><div class="row" style="align-items:baseline;">' +
       '<div style="font-weight:700;">' + escHtml(kv[0]) + '</div>' +
@@ -2538,6 +2557,8 @@ function renderCategoryStats() {
       '<div class="bar"><i style="width:' + pct + '%"></i></div></div>';
   }).join('') +
   '<div class="small" style="margin-top:8px;">合計 ' + moneyBoth(s.total) + '</div>';
+  var __filteringCat = !!($('searchInput').value.trim() || $('filterMember').value || $('filterCategory').value || $('filterDateFrom').value || $('filterDateTo').value);
+  box.innerHTML = detailCollapseHtml('categoryStats', '分類統計明細', entries.length, fmtThb(s.total), __catInner, __filteringCat);
 }
 
 function renderSettlement() {
@@ -2564,7 +2585,9 @@ function renderSettlement() {
     return '<tr><td>' + escHtml(memberName(trip, m.id)) + '</td><td>' + fmtThb(s.paid[m.id] || 0) + '</td><td>' + fmtThb(s.owed[m.id] || 0) + '</td>' +
       '<td class="' + cls + '">' + fmtThb(net) + '<br><span class="small">' + label + '</span></td></tr>';
   }).join('');
-  wrap.innerHTML = pendingWarn + '<table class="settle"><thead><tr><th>成員</th><th>已付</th><th>應付</th><th>淨額</th></tr></thead><tbody>' + rows + '</tbody></table>' +
+  var __memberCount = trip.members.length + (trip.deletedMembers || []).length;
+  wrap.innerHTML = pendingWarn + detailCollapseHtml('settleMembers', '成員結算明細', __memberCount, fmtThb(s.total),
+    '<table class="settle"><thead><tr><th>成員</th><th>已付</th><th>應付</th><th>淨額</th></tr></thead><tbody>' + rows + '</tbody></table>', false) +
     '<div class="small" style="margin-top:8px;">總支出 ' + moneyBoth(s.total) + '（含公款支出 ' + fmtThb(s.poolPaid) + '）</div>';
   var tbox = $('transferList');
   if (!s.transfers.length && !(s.poolTransfers && s.poolTransfers.length)) {
@@ -2586,6 +2609,11 @@ function renderSettlement() {
         return '<div class="transfer"><b>' + escHtml(memberName(trip, t.from)) + '</b> → <b>公款</b>：' + moneyBoth(t.amount) + '</div>';
       }).join('') : '');
   }
+  var __transferCount = (s.transfers ? s.transfers.length : 0) + ((s.poolTransfers && s.poolTransfers.length) || 0);
+  if (__transferCount > DETAIL_COLLAPSE_THRESHOLD) {
+    var __transferTotal = (s.transfers||[]).concat(s.poolTransfers||[]).reduce(function(a,t){return a+(Number(t.amount)||0);},0);
+    tbox.innerHTML = detailCollapseHtml('transfers', '轉帳明細', __transferCount, fmtThb(__transferTotal), tbox.innerHTML, false);
+  }
   var pb = poolBalance(trip);
   /* POOL-FIX v4.1：公款帳單獨列出每人「分攤 − 儲值」：欠的才補、有剩的留在公款內。 */
   var poolLines = trip.members.concat(trip.deletedMembers || []).map(function (m) {
@@ -2600,7 +2628,7 @@ function renderSettlement() {
     '<div class="row"><div>公款已支出</div><div style="text-align:right; font-weight:800;">' + fmtThb(s.poolPaid) + '</div></div>' +
     '<div class="row"><div>公款餘額</div><div style="text-align:right; font-weight:800; color:' + (pb.balance < 0 ? 'var(--red)' : 'inherit') + ';">' + fmtThb(pb.balance) + '</div></div>' +
     '<div class="small" style="margin-top:6px;">儲值合計 ' + moneyBoth(pb.topup) + '。公款支出先由儲值付，儲值不夠的部份才要補公款；個人代墊的消費另外結算，兩邊分開算才不會重複扣。</div>' +
-    (poolLines ? '<div class="small" style="margin-top:6px;">' + poolLines + '</div>' : '');
+    (poolLines ? detailCollapseHtml('poolSettleLines', '每人公款明細', poolLines.split('<br>').length, fmtThb(pb.topup), '<div class="small" style="margin-top:6px;">' + poolLines + '</div>', false) : '');
 }
 
 function renderPool() {
@@ -2615,21 +2643,23 @@ function renderPool() {
   trip.members.forEach(function (m) { per[m.id] = 0; });
   (trip.deletedMembers || []).forEach(function (m) { per[m.id] = 0; }); /* POOL-FIX v4.1：已刪除成員的儲值本來就計入餘額與合計，之前每人累計卻漏列他，行加總會對不上合計。 */
   trip.topups.forEach(function (x) { if (per[x.memberId] != null) per[x.memberId] = round2(per[x.memberId] + (Number(x.amount) || 0)); });
-  $('poolTopupSummary').innerHTML = trip.members.map(function (m) {
+  var __summaryInner = trip.members.map(function (m) {
     return '<div class="row" style="padding:4px 0;"><div>' + escHtml(m.name) + ' 累計儲值</div><div style="text-align:right; font-weight:700;">' + fmtThb(per[m.id] || 0) + '</div></div>';
   }).join('') + (trip.deletedMembers || []).map(function (m) {
     return '<div class="row" style="padding:4px 0;"><div>' + escHtml(m.name) + '（已刪除）累計儲值</div><div style="text-align:right; font-weight:700;">' + fmtThb(per[m.id] || 0) + '</div></div>';
   }).join('') + '<div class="row" style="padding:4px 0; border-top:1px solid var(--line);"><div>儲值合計</div><div style="text-align:right; font-weight:800;">' + fmtThb(pb.topup) + '</div></div>';
+  $('poolTopupSummary').innerHTML = detailCollapseHtml('poolTopupSummary', '每人累計儲值', trip.members.length + (trip.deletedMembers||[]).length, fmtThb(pb.topup), __summaryInner, false);
   var list = $('topupList');
   if (!trip.topups.length) { list.innerHTML = '<div class="empty">尚無儲值紀錄。</div>'; }
   else {
     var sorted = trip.topups.slice().sort(function (a, b) { return (b.date || '').localeCompare(a.date || ''); });
-    list.innerHTML = sorted.map(function (x) {
+    var __topupInner = sorted.map(function (x) {
       return '<div class="exp-card"><div class="exp-main"><div class="exp-title">' + escHtml(memberName(trip, x.memberId)) + ' 儲值</div>' +
         '<div class="exp-meta">' + escHtml(x.date || '') + (x.note ? ' · ' + escHtml(x.note) : '') + '</div>' +
         '<div class="exp-actions"><button type="button" class="edit-btn" data-topup-edit="' + escHtml(x.id) + '">編輯</button><button type="button" class="del-btn" data-topup-del="' + escHtml(x.id) + '">刪除</button></div></div>' +
         '<div class="exp-amt"><div class="thb">' + fmtThb(x.amount) + '</div><div class="twd">≈ ' + fmtTwd(thbToTwd(x.amount)) + '</div></div></div>';
     }).join('');
+    list.innerHTML = detailCollapseHtml('topupList', '儲值紀錄明細', sorted.length, fmtThb(pb.topup), __topupInner, false);
     list.querySelectorAll('[data-topup-del]').forEach(function (btn) {
       btn.addEventListener('click', function () { deleteTopup(btn.getAttribute('data-topup-del')); });
     });
@@ -2641,11 +2671,13 @@ function renderPool() {
   var poolExps = trip.expenses.filter(function (e) { return e.payer === 'pool'; });
   if (!poolExps.length) { pl.innerHTML = '<div class="empty">尚無公款支付的消費。</div>'; }
   else {
-    pl.innerHTML = poolExps.slice().sort(function (a, b) { return (b.date || '').localeCompare(a.date || ''); }).map(function (e) {
+    var __poolExpSorted = poolExps.slice().sort(function (a, b) { return (b.date || '').localeCompare(a.date || ''); });
+    var __poolExpInner = __poolExpSorted.map(function (e) {
       return '<div class="row" style="padding:6px 0; border-bottom:1px solid var(--line); align-items:center;"><div>' + escHtml(e.date || '') + ' · ' + escHtml(e.note || '(未填說明)') + '（' + escHtml(e.category || '其他') + '）</div><div style="text-align:right; font-weight:700;">' + fmtThb(e.amount) +
         ' <button type="button" class="edit-btn" data-pool-exp-edit="' + escHtml(e.id) + '">編輯</button>' +
         '<button type="button" class="del-btn" data-pool-exp-del="' + escHtml(e.id) + '">刪除</button></div></div>';
     }).join('');
+    pl.innerHTML = detailCollapseHtml('poolExpenseList', '公款消費明細', __poolExpSorted.length, fmtThb(pb.spent), __poolExpInner, false);
     pl.querySelectorAll('[data-pool-exp-edit]').forEach(function (btn) {
       btn.addEventListener('click', function () {
         switchTab('ledger');
@@ -2682,7 +2714,7 @@ function renderBudget() {
       '<div class="small" style="margin-top:6px;">≈ ' + fmtTwd(thbToTwd(s.total)) + ' / ' + fmtTwd(thbToTwd(bt)) + '</div>';
   } else { sum.innerHTML = '<div class="small">未設定總預算。</div>'; }
   var box = $('budgetCategoryBox');
-  box.innerHTML = CATEGORIES.map(function (c) {
+  var __budgetInner = CATEGORIES.map(function (c) {
     var spent = s.byCategory[c] || 0;
     var b = Number((trip.budget.byCategory || {})[c]) || 0;
     var pct = b > 0 ? Math.round(spent / b * 100) : 0;
@@ -2692,6 +2724,8 @@ function renderBudget() {
       '<div class="small" style="margin-top:4px;">已用 ' + fmtThb(spent) + (b > 0 ? ' / ' + fmtThb(b) + ' · <span class="' + (over ? 'over-text' : '') + '">' + pct + '%' + (over ? '（已超支！）' : '') + '</span>' : '') + '</div>' +
       (b > 0 ? '<div class="bar' + (over ? ' over' : '') + '"><i style="width:' + Math.min(pct, 100) + '%"></i></div>' : '') + '</div>';
   }).join('');
+  var __budgetSet = CATEGORIES.some(function(c){ return Number((trip.budget.byCategory||{})[c]) > 0; });
+  box.innerHTML = detailCollapseHtml('budgetCategories', '分類預算明細', CATEGORIES.length, fmtThb(s.total), __budgetInner, budgetEditing || __budgetSet);
   if (budgetEditing) {
     $('budgetTotalInput').value = keepBudget.__total;
     document.querySelectorAll('#budgetCategoryBox input[data-cat]').forEach(function (inp) {
@@ -2708,11 +2742,12 @@ function renderMembers() {
       document.getElementById('renameInput')) {
     return; /* 改名輸入中：同步重繪不打斷輸入，值與焦點保留 */
   }
-  box.innerHTML = trip.members.map(function (m) {
+  var __memberInner = trip.members.map(function (m) {
     return '<div class="member-item"><span class="m-name">' + escHtml(m.name) + '</span>' +
       '<button type="button" class="edit-btn" data-member-rename="' + escHtml(m.id) + '">改名</button>' +
       '<button type="button" class="del-btn" data-member-del="' + escHtml(m.id) + '">刪除</button></div>';
   }).join('');
+  box.innerHTML = detailCollapseHtml('memberList', '成員明細', trip.members.length, '', __memberInner, false);
   box.querySelectorAll('[data-member-rename]').forEach(function (btn) {
     btn.addEventListener('click', function () { renameMember(btn.getAttribute('data-member-rename')); });
   });
