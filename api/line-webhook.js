@@ -43,6 +43,7 @@ async function ensureTables(sql) { /* v8.5 快取,不每次DDL;push預設關 */
   if (!__tablesReady) __tablesReady = (async function(){
     await sql.query('CREATE TABLE IF NOT EXISTS family_ledger_line_bindings (line_hash text PRIMARY KEY, room_key text NOT NULL, role text NOT NULL, push_enabled boolean NOT NULL DEFAULT false, updated_at timestamptz NOT NULL DEFAULT now())', []);
     await sql.query('CREATE TABLE IF NOT EXISTS family_ledger_line_push_quota (day text PRIMARY KEY, count bigint NOT NULL DEFAULT 0)', []);
+    await sql.query('ALTER TABLE family_ledger_line_bindings ADD COLUMN IF NOT EXISTS role_fp text', []); /* v8.7 綁定指紋,換碼撤銷 */
   })().catch(function(e){ __tablesReady = null; throw e; });
   return __tablesReady;
 }
@@ -56,11 +57,12 @@ async function reply(token, accessToken, text) {
 }
 async function handleEvent(ev, ctx) {
   const { sql, secret, accessToken } = ctx;
-  const lineId = ev.source && ev.source.userId; /* v8.5 只接受一對一,群組不綁定不查結算 */
-  if (!lineId && ev.replyToken && ev.type === 'message') { await reply(ev.replyToken, accessToken, '請私訊機器人綁定與查結算，群組裡不顯示帳本。'); return; }
-  if (!lineId || !ev.replyToken) return;
+  const lineId = ev.source && ev.source.userId;
+  const isPrivate = !!(ev.source && ev.source.type === 'user' && lineId); /* v8.7 LINE私訊限制:群組/聊天室即使帶userId也不綁定不查帳 */
+  if (ev.type === 'unfollow') { if (lineId) await sql.query('DELETE FROM family_ledger_line_bindings WHERE line_hash=$1', [lineIdHash(secret, lineId)]); return; } /* v8.7 封鎖無replyToken也要解綁 */
+  if (!isPrivate) { if (ev.replyToken && (ev.type === 'message' || ev.type === 'join')) await reply(ev.replyToken, accessToken, '請私訊機器人綁定與查結算，群組裡不顯示帳本。'); return; }
+  if (!ev.replyToken) return;
   const hash = lineIdHash(secret, lineId);
-  if (ev.type === 'unfollow') { await sql.query('DELETE FROM family_ledger_line_bindings WHERE line_hash=$1', [hash]); return; } /* v8.5 封鎖即解綁 */
   if (ev.type === 'follow' || ev.type === 'join') {
     await reply(ev.replyToken, accessToken, '歡迎使用旅遊分帳機器人。\n' + bot.HELP_TEXT);
     return;
@@ -79,22 +81,38 @@ async function handleEvent(ev, ctx) {
     const record = rows.length ? (typeof rows[0].record === 'string' ? JSON.parse(rows[0].record) : rows[0].record) : null;
     const role = record ? verifyRole(record, code.secret) : null;
     if (!role) { await reply(ev.replyToken, accessToken, '邀請碼錯誤，無法綁定這本帳。請確認是管理人傳的最新邀請碼。'); return; }
+    const rv = record.roles && record.roles[role];
+    const roleFp = sha256Hex(role + ':' + ((rv && rv.salt) || '') + ':' + ((rv && rv.verifier) || record.verifier || ''));
     await sql.query(
-      'INSERT INTO family_ledger_line_bindings(line_hash,room_key,role,push_enabled,updated_at) VALUES($1,$2,$3,false,now()) ON CONFLICT(line_hash) DO UPDATE SET room_key=$2,role=$3,updated_at=now()',
-      [hash, roomKey(code.roomId), role]);
+      'INSERT INTO family_ledger_line_bindings(line_hash,room_key,role,role_fp,push_enabled,updated_at) VALUES($1,$2,$3,$4,false,now()) ON CONFLICT(line_hash) DO UPDATE SET room_key=$2,role=$3,role_fp=$4,push_enabled=false,updated_at=now()',
+      [hash, roomKey(code.roomId), role, roleFp]); /* v8.7 重新綁定推播預設關,不沿用舊團開關 */
     await reply(ev.replyToken, accessToken, '綁定成功（' + (role === 'admin' ? '管理人' : role === 'member' ? '團員' : '唯讀') + '）。傳「結算」可查總支出與每人淨額。');
     return;
   }
   if (parsed.cmd === 'unbind') {
-    await sql.query('DELETE FROM family_ledger_line_bindings WHERE line_hash=$1', [hash]);
-    await reply(ev.replyToken, accessToken, '已解除綁定。');
+    const del = await sql.query('DELETE FROM family_ledger_line_bindings WHERE line_hash=$1 RETURNING line_hash', [hash]);
+    await reply(ev.replyToken, accessToken, del.length ? '已解除綁定，推播偏好一併清除。' : '目前沒有綁定，不用解除。');
     return;
+  }
+  if (parsed.cmd === 'pushOn' || parsed.cmd === 'pushOff' || parsed.cmd === 'settlement') {
+    const binds0 = await sql.query('SELECT room_key,role,role_fp FROM family_ledger_line_bindings WHERE line_hash=$1', [hash]);
+    if (binds0.length) { /* v8.7 綁定撤銷:換碼後指紋不符/舊綁定無指紋,自動解綁要求重新綁定 */
+      const rr = await sql.query('SELECT record FROM family_ledger_rooms WHERE room_key=$1', [binds0[0].room_key]);
+      const rec0 = rr.length ? (typeof rr[0].record === 'string' ? JSON.parse(rr[0].record) : rr[0].record) : null;
+      const rv0 = rec0 && rec0.roles && rec0.roles[binds0[0].role];
+      const fp0 = rec0 ? sha256Hex(binds0[0].role + ':' + ((rv0 && rv0.salt) || '') + ':' + ((rv0 && rv0.verifier) || rec0.verifier || '')) : '';
+      if (!rec0 || !binds0[0].role_fp || binds0[0].role_fp !== fp0) {
+        await sql.query('DELETE FROM family_ledger_line_bindings WHERE line_hash=$1', [hash]);
+        await reply(ev.replyToken, accessToken, '綁定已撤銷（邀請碼可能已換新）。請用管理人傳的最新邀請碼重新綁定。');
+        return;
+      }
+    }
   }
   if (parsed.cmd === 'pushOn' || parsed.cmd === 'pushOff') {
     const rows = await sql.query('UPDATE family_ledger_line_bindings SET push_enabled=$2,updated_at=now() WHERE line_hash=$1 RETURNING line_hash',
       [hash, parsed.cmd === 'pushOn']);
     await reply(ev.replyToken, accessToken, rows.length
-      ? (parsed.cmd === 'pushOn' ? '推播已開：只推結算/公款不足等重要事件，每日上限不洗版。' : '推播已關。')
+      ? (parsed.cmd === 'pushOn' ? '已記錄推播偏好：機器人主動推播尚未啟用，啟用後只推重要事件，每日上限不洗版。目前不會收到主動推播。' : '推播偏好已關。') /* v8.7 推播開關誠實,不假裝已推 */
       : '尚未綁定，請先傳「綁定 <邀請碼>」。');
     return;
   }
@@ -140,3 +158,4 @@ async function handler(req, res) {
 module.exports = handler;
 module.exports.verifyRole = verifyRole;
 module.exports.lineIdHash = lineIdHash;
+module.exports.handleEvent = handleEvent; /* v8.7 測試 */
