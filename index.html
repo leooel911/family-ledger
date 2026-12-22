@@ -695,7 +695,7 @@ header.app-head .btn-ghost{color:#FBF4E8;background:rgba(255,255,255,.14);border
   <!-- ============ 設定 ============ -->
   <section class="tab-panel" id="tab-settings">
     <p class="settings-lead">常用設定在這裡，進階功能收在最下方。</p>
-    <p class="sub" id="appVersionNote" style="text-align:right;margin:0 4px 8px;">旅遊分帳 v7.7</p>
+    <p class="sub" id="appVersionNote" style="text-align:right;margin:0 4px 8px;">旅遊分帳 v7.8</p>
     <div class="card">
       <h2>行程</h2>
       <p class="sub" id="tripModeHint">目前行程，改好按「儲存行程」。</p>
@@ -925,7 +925,7 @@ header.app-head .btn-ghost{color:#FBF4E8;background:rgba(255,255,255,.14);border
 </details>
   </section>
   <footer class="app-footer">
-    <a href="https://kavida-studio.vercel.app/" target="_blank" rel="noopener noreferrer">旅遊分帳 · Developed by KAVIDA</a> <span>v7.7</span>
+    <a href="https://kavida-studio.vercel.app/" target="_blank" rel="noopener noreferrer">旅遊分帳 · Developed by KAVIDA</a> <span>v7.8</span>
   </footer>
 </div>
 
@@ -3829,6 +3829,12 @@ function notePollFailure(status, retryAfterSec) {
   if (ms > 0) { __pollNextAt = Date.now() + ms; __pollFailCount++; }
   return ms;
 }
+function retryWaitText(ms) { /* v7.8 狀態可見：退避等待誠實顯示，不讓使用者猜 */
+  var sec = Math.ceil((Number(ms) || 0) / 1000);
+  if (sec <= 0) return '';
+  var wait = sec < 60 ? ('約 ' + sec + ' 秒') : ('約 ' + Math.ceil(sec / 60) + ' 分鐘');
+  return '；' + wait + '後自動重試，紀錄已存本機不會消失';
+}
 function notePollSuccess() { __pollFailCount = 0; __pollNextAt = 0; } /* v5.4：畫面可見時每 20 秒自動拉取，團員新紀錄不用手動更新 */
 function shouldAutoSync(env) {
   return !!(env && env.enabled && env.online && env.visible && !env.refreshing && !env.pushing && !env.modalOpen);
@@ -4462,9 +4468,10 @@ function markSyncFailure(err, prefix) {
   meta.pendingSync = true;
   /* v6.8 400/403/413 重推同一份不會成功：停自動重推，避免 pending 迴圈與誤判紀錄消失；手動同步或改資料後再試 */
   if (err && [400, 403, 413].indexOf(err.status) >= 0) meta.syncBlocked = true;
-  if (err && (err.status === 401 || err.status === 429)) notePollFailure(err.status, err.retryAfterSec); /* v7.7 */ /* v7.1 退避不每20秒重推 */
+  var __retryMs = 0;
+  if (err && (err.status === 401 || err.status === 429)) __retryMs = notePollFailure(err.status, err.retryAfterSec); /* v7.7/v7.8 */
   saveSyncMeta(meta);
-  setSyncStatus((prefix || '同步失敗：') + meta.lastError + syncPendingSuffix(), 'bad');
+  setSyncStatus((prefix || '同步失敗：') + meta.lastError + syncPendingSuffix() + retryWaitText(__retryMs), 'bad');
   return meta;
 }
 
