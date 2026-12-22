@@ -24,7 +24,7 @@ const RATE_LIMIT_MAX = 120; // 每分鐘、每 IP + room
 const GLOBAL_RATE_LIMIT_MAX = 600; // v6.7 每分鐘每 IP 總量，換 roomId 不能繞限流
 const MAX_MERGED_BYTES = 3800000; // v6.7 合併後總量上限，防累積灌爆同步卡死
 const MAX_SETTLEMENT_MARKS = 20000;
-const CREATE_RATE_LIMIT_MAX = 10; // v6.3 每分鐘每 IP 建立房間上限，防換 roomId 灌爆免費額度
+const CREATE_RATE_LIMIT_MAX = 5; /* v6.9 免費額度保護 */ // v6.3 每分鐘每 IP 建立房間上限，防換 roomId 灌爆免費額度
 const RATE_LIMIT_WINDOW_SEC = 60;
 const CAS_MAX_ATTEMPTS = 3;
 
@@ -278,7 +278,9 @@ function validateState(state) {
   }
   if (state.favoriteDestinations !== undefined) {
     if (!Array.isArray(state.favoriteDestinations) || state.favoriteDestinations.length > 100) return '帳本格式錯誤：常用目的地異常';
+    const seenFavIds = new Set();
     for (const d of state.favoriteDestinations) {
+      if (d && d.id) { if (seenFavIds.has(d.id)) return '帳本格式錯誤：常用目的地 id 重複'; seenFavIds.add(d.id); } /* v6.9 */
       if (!d || typeof d !== 'object' || typeof d.name !== 'string' || !d.name || d.name.length > 100) return '帳本格式錯誤：常用目的地異常';
       if (d.id !== undefined && (typeof d.id !== 'string' || d.id.length > 100)) return '帳本格式錯誤：常用目的地異常';
       if (d.updatedAt !== undefined && typeof d.updatedAt !== 'number') return '帳本格式錯誤：常用目的地時間異常';
@@ -296,7 +298,7 @@ function validateState(state) {
   if (state.activeTripId !== undefined && state.activeTripId !== null && typeof state.activeTripId !== 'string') return '帳本格式錯誤：目前行程異常';
   let records = 0;
   let totalMarks = 0;
-  const seenTripIds = new Set();
+  const seenTripIds = new Set(); const seenGlobalIds = new Set(); /* v6.9 全帳本 ID 唯一，墓碑不跨行程誤刪 */
   for (let i = 0; i < state.trips.length; i++) {
     const trip = state.trips[i];
     if (!trip || typeof trip !== 'object' || Array.isArray(trip)) {
@@ -328,10 +330,10 @@ function validateState(state) {
     }
     // v6.5 完整 schema：型別/日期有效/ID唯一/付款人存在/自訂分攤非負，防污染結算與渲染崩潰
     if (typeof trip.id !== 'string' || !trip.id || trip.id.length > 100 || RESERVED_IDS.includes(trip.id)) return '帳本格式錯誤：行程 id 異常';
-    if (seenTripIds.has(trip.id)) return '帳本格式錯誤：行程 id 重複';
-    seenTripIds.add(trip.id);
+    if (seenTripIds.has(trip.id) || seenGlobalIds.has(trip.id)) return '帳本格式錯誤：行程 id 重複';
+    seenTripIds.add(trip.id); seenGlobalIds.add(trip.id);
     if (trip.name !== undefined && (typeof trip.name !== 'string' || trip.name.length > 100 || /[\r\n]/.test(trip.name))) return '帳本格式錯誤：行程名稱異常';
-    if (trip.destination !== undefined && (typeof trip.destination !== 'string' || trip.destination.length > 100)) return '帳本格式錯誤：目的地異常';
+    if (trip.destination !== undefined && (typeof trip.destination !== 'string' || trip.destination.length > 100 || /[\r\n\u0000-\u001F\u202A-\u202E\u2066-\u2069]/.test(trip.destination))) return '帳本格式錯誤：目的地異常'; /* v6.9 */
     if (trip.theme !== undefined && (typeof trip.theme !== 'string' || trip.theme.length > 50)) return '帳本格式錯誤：主題異常';
     for (const dk of ['startDate', 'endDate']) {
       if (trip[dk] !== undefined && trip[dk] !== '' && trip[dk] !== null && !isValidDateStr(trip[dk])) return '帳本格式錯誤：行程日期異常';
@@ -356,21 +358,24 @@ function validateState(state) {
         if (trip.fx[ck] !== undefined && !/^[A-Z]{3}$/.test(String(trip.fx[ck]))) return '帳本格式錯誤：幣種異常';
       }
       if (trip.fx.rate !== undefined && (typeof trip.fx.rate !== 'number' || !isFinite(trip.fx.rate) || trip.fx.rate < 0 || trip.fx.rate > 1e6)) return '帳本格式錯誤：匯率異常';
+      if (trip.fx.source !== undefined && trip.fx.source !== null && typeof trip.fx.source !== 'string') return '帳本格式錯誤：匯率來源異常'; /* v6.9 */
+      if (trip.fx.error !== undefined && trip.fx.error !== null && typeof trip.fx.error !== 'string') return '帳本格式錯誤：匯率錯誤欄位異常';
+      if (trip.fx.mode !== undefined && !['auto','manual'].includes(trip.fx.mode)) return '帳本格式錯誤：匯率模式異常';
     }
     if (Array.isArray(trip.deletedMembers) && trip.deletedMembers.length > 200) return '帳本格式錯誤：已刪除成員過多';
     const memberIds = new Set();
     for (const m of [].concat(trip.members||[], trip.deletedMembers||[])) {
       if (!m || typeof m.id !== 'string' || !m.id || m.id.length > 100 || RESERVED_IDS.includes(m.id) || typeof m.name !== 'string' || !m.name || m.name.length > 50 || /[\r\n]/.test(m.name)) return '帳本格式錯誤：成員異常';
       if (m.updatedAt !== undefined && typeof m.updatedAt !== 'number') return '帳本格式錯誤：成員更新時間異常';
-      if (memberIds.has(m.id)) return '帳本格式錯誤：成員 id 重複或同時在成員與已刪除名單';
-      memberIds.add(m.id);
+      if (memberIds.has(m.id) || seenGlobalIds.has(m.id)) return '帳本格式錯誤：成員 id 重複或同時在成員與已刪除名單';
+      memberIds.add(m.id); seenGlobalIds.add(m.id);
     }
     const seenIds = new Set();
     for (const listName of ['expenses','topups']) {
       for (const r of (Array.isArray(trip[listName]) ? trip[listName] : [])) {
-        if (typeof r.id !== 'string' || !r.id || r.id.length > 200 || RESERVED_IDS.includes(r.id) || seenIds.has(r.id)) return '帳本格式錯誤：紀錄 id 重複或異常';
-        seenIds.add(r.id);
-        if (r.note !== undefined && (typeof r.note !== 'string' || r.note.length > 500)) return '帳本格式錯誤：說明異常';
+        if (typeof r.id !== 'string' || !r.id || r.id.length > 200 || RESERVED_IDS.includes(r.id) || seenIds.has(r.id) || seenGlobalIds.has(r.id)) return '帳本格式錯誤：紀錄 id 重複或異常';
+        seenIds.add(r.id); seenGlobalIds.add(r.id);
+        if (r.note !== undefined && (typeof r.note !== 'string' || r.note.length > 500 || /[\r\n\u0000-\u001F\u202A-\u202E\u2066-\u2069]/.test(r.note))) return '帳本格式錯誤：說明異常'; /* v6.9 防分享文字偽造 */
         if (r.category !== undefined && (typeof r.category !== 'string' || r.category.length > 50 || RESERVED_IDS.includes(r.category) || /[\r\n]/.test(r.category))) return '帳本格式錯誤：分類異常';
         if (r.date) { const d = new Date(r.date + 'T00:00:00Z'); if (isNaN(d) || d.toISOString().slice(0,10) !== r.date) return '帳本格式錯誤：日期不存在'; }
         if (listName === 'expenses') {
@@ -381,7 +386,7 @@ function validateState(state) {
             if (typeof r.custom !== 'object' || !['ratio','amount'].includes(r.custom.type) || !r.custom.values || typeof r.custom.values !== 'object') return '帳本格式錯誤：自訂分攤異常';
             let sum = 0;
             for (const [k,v] of Object.entries(r.custom.values)) {
-              if (!memberIds.has(k) || typeof v !== 'number' || !isFinite(v) || v < 0) return '帳本格式錯誤：自訂分攤異常';
+              if (!memberIds.has(k) || typeof v !== 'number' || !isFinite(v) || v < 0 || v > 1e9) return '帳本格式錯誤：自訂分攤異常'; /* v6.9 ratio 上限 */
               sum += Number(v);
             }
             if (sum <= 0) return '帳本格式錯誤：自訂分攤不能全部是 0';
@@ -396,8 +401,8 @@ function validateState(state) {
       const seenMarks = new Set();
       for (const m of trip.settlementPaid) {
         if (!m || typeof m !== 'object' || Array.isArray(m)) return '帳本格式錯誤：已付款標記異常';
-        if (typeof m.id !== 'string' || !m.id || m.id.length > 500 || seenMarks.has(m.id)) return '帳本格式錯誤：已付款標記 id 異常';
-        seenMarks.add(m.id);
+        if (typeof m.id !== 'string' || !m.id || m.id.length > 500 || seenMarks.has(m.id) || seenGlobalIds.has(m.id)) return '帳本格式錯誤：已付款標記 id 異常';
+        seenMarks.add(m.id); seenGlobalIds.add(m.id);
         if (!['personal', 'pool'].includes(m.kind)) return '帳本格式錯誤：已付款標記種類異常';
         if (typeof m.from !== 'string' || typeof m.to !== 'string' || m.from === m.to) return '帳本格式錯誤：已付款標記雙方異常';
         if (m.kind === 'pool') {
@@ -405,8 +410,8 @@ function validateState(state) {
           const refundMark = m.from === '__pool__' && memberIds.has(m.to); /* v6.7 公款退款 */
           if (!topupMark && !refundMark) return '帳本格式錯誤：已付款標記成員不存在';
         } else if (!memberIds.has(m.from) || !memberIds.has(m.to)) return '帳本格式錯誤：已付款標記成員不存在';
-        const mAmt = Number(m.amount);
-        if (!isFinite(mAmt) || mAmt <= 0 || mAmt > 1e12) return '帳本格式錯誤：已付款標記金額異常';
+        const mAmt = m.amount;
+        if (typeof mAmt !== 'number' || !isFinite(mAmt) || mAmt <= 0 || mAmt > 1e12) return '帳本格式錯誤：已付款標記金額異常'; /* v6.9 型別一致 */
         if (m.paid !== undefined && typeof m.paid !== 'boolean') return '帳本格式錯誤：已付款標記狀態異常';
         if (m.paidAt != null && !isFinite(Number(m.paidAt))) return '帳本格式錯誤：已付款標記時間異常';
         if (m.updatedAt != null && !isFinite(Number(m.updatedAt))) return '帳本格式錯誤：已付款標記時間異常';
@@ -522,8 +527,10 @@ function clampFutureTimestamps(state) {
   clampObj(state);
   (state.deletedIds || []).forEach(clampObj);
   (state.customCurrencies || []).forEach(clampObj);
+  (state.favoriteDestinations || []).forEach(clampObj); /* v6.9 */
   (state.trips || []).forEach(function (t) {
     clampObj(t);
+    if (t.fx && typeof t.fx.updatedAt === 'string') { const __ft = Date.parse(t.fx.updatedAt); if (__ft > limit) t.fx.updatedAt = new Date(now).toISOString(); } /* v6.9 */
     ['members','deletedMembers','expenses','topups','settlementPaid'].forEach(function (k) { (t[k] || []).forEach(clampObj); });
   });
   return state;
@@ -584,11 +591,25 @@ async function restoreRoom(store, key, parsed) {
     if (!role) return fail(401, '同步碼錯誤，無法存取這個帳本');
     if (role !== 'admin') return fail(403, '只有管理人可以回復上一版雲端備份。', { role });
     if (!record.prev || !record.prev.state) return fail(409, '目前沒有可回復的上一版雲端備份');
+    const restored = normalizeState(JSON.parse(JSON.stringify(record.prev.state)));
+    if (validateState(restored)) return fail(409, '上一版雲端備份格式異常，無法回復，請匯出目前帳本後聯絡管理者'); /* v6.9 */
+    const __now = Date.now(), __restoredIds = new Set();
+    (restored.trips || []).forEach(function (t) {
+      t.updatedAt = __now; __restoredIds.add(t.id);
+      ['members','deletedMembers','expenses','topups','settlementPaid'].forEach(function (k) {
+        (t[k] || []).forEach(function (r) { r.updatedAt = __now; __restoredIds.add(r.id); });
+      });
+    });
+    restored.deletedIds = (restored.deletedIds || []).filter(function (d) { return !__restoredIds.has(d.id); }); /* v6.9 舊裝置墓碑不推翻回復 */
+    restored.updatedAt = __now;
+    const __swap = { state: record.state, at: __now, reason: 'restore-swap' };
+    const __prevList = [__swap].concat(Array.isArray(record.prevList) ? record.prevList.slice(1) : []).slice(0, 3);
     const next = Object.assign({}, record, {
       version: (Number(record.version) || 0) + 1,
-      state: record.prev.state,
-      prev: { state: record.state, at: Date.now(), reason: 'restore-swap' },
-      updatedAt: Date.now(),
+      state: restored,
+      prev: __swap,
+      prevList: __prevList,
+      updatedAt: __now,
     });
     const written = await store.cas(key, record.version, JSON.stringify(next));
     if (written) return { status: 200, body: { ok: true, state: next.state, version: next.version, role, restored: true, hasPrev: true, prevAt: next.prev.at } };
@@ -599,9 +620,7 @@ async function restoreRoom(store, key, parsed) {
 async function pushRoom(store, key, parsed, incomingState) {
   for (let attempt = 0; attempt < CAS_MAX_ATTEMPTS; attempt++) {
     const record = await readRecord(store, key);
-    if (!record) {
-      return fail(401, '同步碼錯誤，無法存取這個帳本'); /* 不洩漏帳本存在與否 */
-    }
+    if (!record) { roleOf(null, parsed.secret); return fail(401, '同步碼錯誤，無法存取這個帳本'); } /* v6.9 時間齊平，不洩漏帳本存在與否 */
     const role = roleOf(record, parsed.secret);
     if (!role) return fail(401, '同步碼錯誤，無法存取這個帳本');
     if (role === 'readonly') {
@@ -614,14 +633,28 @@ async function pushRoom(store, key, parsed, incomingState) {
     if (Buffer.byteLength(JSON.stringify(merged), 'utf8') > MAX_MERGED_BYTES) {
       return fail(413, '帳本太大了，無法再同步。請先匯出備份，刪除舊行程後再試。');
     }
+    if (JSON.stringify(merged) === JSON.stringify(normalizeState(JSON.parse(JSON.stringify(record.state))))) {
+      return { status: 200, body: { ok: true, unchanged: true, state: record.state, version: record.version, role } }; /* v6.9 無變更不寫入不遞增版本 */
+    }
     const beforeCount = countRecords(record.state);
     const afterCount = countRecords(merged);
+    /* v6.9 以 ID 差集判定刪除，新增不能抵銷等量替換 */
+    const __beforeIds = new Set(), __afterIds = new Set();
+    ((record.state && record.state.trips) || []).forEach(function (t) { (t.expenses||[]).concat(t.topups||[]).forEach(function (r) { __beforeIds.add(r.id); }); });
+    (merged.trips || []).forEach(function (t) { (t.expenses||[]).concat(t.topups||[]).forEach(function (r) { __afterIds.add(r.id); }); });
+    let deletedRecordCount = 0;
+    __beforeIds.forEach(function (id) { if (!__afterIds.has(id)) deletedRecordCount++; });
+    const __beforeTomb = new Set(((record.state && record.state.deletedIds) || []).map(function (d) { return d.id; }));
+    const newTombCount = (merged.deletedIds || []).filter(function (d) { return !__beforeTomb.has(d.id); }).length;
     const beforeTrips = ((record.state && record.state.trips) || []).length;
     const afterTrips = (merged.trips || []).length;
     /* v6.7 團員不能一次刪掉大半帳本；大量刪除請管理人操作 */
     /* v6.8 團員分批刪也擋：單次刪超過 10 筆或兩成、或刪到全空，請管理人 */
-    if (role === 'member' && beforeCount > 0 && afterCount < beforeCount &&
-        (afterCount === 0 || (beforeCount - afterCount) > 10 || (beforeCount >= 50 && (beforeCount - afterCount) >= beforeCount * 0.2))) {
+    if (role === 'member' && newTombCount > 50) {
+      return fail(403, '一次新增太多刪除紀錄了。大量刪除請請管理人操作，避免誤刪全團帳本。', { role }); /* v6.9 假墓碑灌滿防護 */
+    }
+    if (role === 'member' && beforeCount > 0 && deletedRecordCount > 0 &&
+        (afterCount === 0 || deletedRecordCount > 10 || (beforeCount >= 50 && deletedRecordCount >= beforeCount * 0.2))) {
       return fail(403, '一次刪除太多紀錄了。大量刪除或匯入取代請請管理人操作，避免誤刪全團帳本。', { role });
     }
     if (role === 'member' && beforeTrips > 0 && afterTrips === 0) {
@@ -634,24 +667,32 @@ async function pushRoom(store, key, parsed, incomingState) {
       createdAt: record.createdAt || Date.now(),
       updatedAt: Date.now(),
     });
-    /* v6.8 刪除或團員竄改既有金額/付款人，都保留上一版快照供管理人回復 */
+    /* v6.9 破壞面擴大偵測：刪紀錄/行程/成員、改既有金額付款人儲值分攤、匯率、結算標記、墓碑新增 */
     let memberEditedExisting = false;
-    if (role === 'member') {
-      const beforeById = new Map();
-      ((record.state && record.state.trips) || []).forEach(function (t) {
-        (t.expenses || []).forEach(function (e) { beforeById.set(e.id, e); });
+    const __beforeRec = new Map(), __beforeTrip = new Map();
+    ((record.state && record.state.trips) || []).forEach(function (t) {
+      __beforeTrip.set(t.id, t);
+      (t.expenses || []).concat(t.topups || []).forEach(function (e) { __beforeRec.set(e.id, e); });
+    });
+    (merged.trips || []).forEach(function (t) {
+      const bt = __beforeTrip.get(t.id);
+      if (bt && bt.fx && t.fx && bt.fx.rate !== t.fx.rate) memberEditedExisting = true;
+      if (bt && JSON.stringify(bt.settlementPaid || []) !== JSON.stringify(t.settlementPaid || [])) memberEditedExisting = true;
+      if (bt && (bt.members || []).length > (t.members || []).length) memberEditedExisting = true;
+      (t.expenses || []).concat(t.topups || []).forEach(function (e) {
+        const b = __beforeRec.get(e.id);
+        if (b && (b.amount !== e.amount || b.payer !== e.payer || b.memberId !== e.memberId ||
+            JSON.stringify(b.participants || []) !== JSON.stringify(e.participants || []) ||
+            JSON.stringify(b.custom || null) !== JSON.stringify(e.custom || null))) memberEditedExisting = true;
       });
-      (merged.trips || []).forEach(function (t) {
-        (t.expenses || []).forEach(function (e) {
-          const b = beforeById.get(e.id);
-          if (b && (b.amount !== e.amount || b.payer !== e.payer)) memberEditedExisting = true;
-        });
-      });
-    }
-    if (afterCount < beforeCount || afterTrips < beforeTrips || memberEditedExisting) {
-      if (Buffer.byteLength(JSON.stringify(record.state), 'utf8') <= 1500000) {
-        next.prev = { state: record.state, at: Date.now(), reason: memberEditedExisting ? 'before-member-edit' : 'before-delete' };
-      }
+    });
+    const destructive = deletedRecordCount > 0 || afterTrips < beforeTrips || memberEditedExisting || newTombCount > 0;
+    if (destructive) {
+      /* v6.9 快照多代保留 3 代，連續破壞不覆寫原版；大帳本也存，不靜默跳過 */
+      const snap = { state: record.state, at: Date.now(), reason: memberEditedExisting ? 'before-edit' : 'before-delete' };
+      const prevList = [snap].concat(Array.isArray(record.prevList) ? record.prevList : (record.prev ? [record.prev] : [])).slice(0, 3);
+      next.prevList = prevList;
+      next.prev = prevList[0];
     }
     const written = await store.cas(key, record.version, JSON.stringify(next));
     if (written) {
@@ -676,6 +717,9 @@ async function rotateRoom(store, key, parsed, newCodes) {
     if (role !== 'admin') {
       return fail(403, '只有管理人可以換同步碼或撤銷邀請。', { role });
     }
+    for (const __r of ['admin','member','readonly']) {
+      if (roleOf(record, parsedCodes[__r].secret)) return fail(400, '新同步碼不能重用舊碼，請重新產生全新三組碼'); /* v6.9 撤銷不被抵銷 */
+    }
     const next = {
       v: 2,
       roles: {
@@ -686,6 +730,7 @@ async function rotateRoom(store, key, parsed, newCodes) {
       version: (Number(record.version) || 0) + 1,
       state: record.state,
       prev: record.prev || null,
+      prevList: record.prevList || (record.prev ? [record.prev] : []),
       createdAt: record.createdAt || Date.now(),
       updatedAt: Date.now(),
     };
