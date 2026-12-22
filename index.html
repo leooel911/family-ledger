@@ -262,6 +262,28 @@ select:focus,input:focus,textarea:focus{box-shadow:0 0 0 3px rgba(199,154,91,.25
     </div>
   </header>
 
+  <section class="card" id="onboardingCard" style="display:none;">
+    <h2>建立第一趟旅程</h2>
+    <p class="sub">空白開始，不會預填任何目的地、成員或預算。填好下面幾項就能開始記帳，之後都能修改。</p>
+    <label for="onboardDestination">目的地</label>
+    <input type="text" id="onboardDestination" maxlength="40" placeholder="例如：首爾、清邁、沖繩">
+    <div class="row stack-sm">
+      <div><label for="onboardStart">開始日期</label><input type="date" id="onboardStart"></div>
+      <div><label for="onboardEnd">結束日期</label><input type="date" id="onboardEnd"></div>
+    </div>
+    <label for="onboardMembers">成員 <span class="hint">用逗號分開，例如：阿明, 小華</span></label>
+    <input type="text" id="onboardMembers" maxlength="200" placeholder="輸入同行成員姓名">
+    <div class="row stack-sm">
+      <div><label for="onboardLocalCurrency">當地幣種</label><select id="onboardLocalCurrency"></select></div>
+      <div><label for="onboardHomeCurrency">回家幣種</label><select id="onboardHomeCurrency"></select></div>
+    </div>
+    <div style="height:14px;"></div>
+    <button type="button" class="btn btn-primary" id="createFirstTripBtn">建立旅程，開始記帳</button>
+    <div style="height:8px;"></div>
+    <button type="button" class="btn btn-ghost" id="onboardSampleBtn">用範例試試（範例可刪除）</button>
+    <p class="sub" style="margin-top:10px;">收到團員邀請連結的人不用建立，點邀請連結加入就會直接看到雲端帳本。</p>
+  </section>
+
   <nav class="tabs" aria-label="功能分頁">
     <button type="button" class="tab-btn active" data-tab="ledger">記帳</button>
     <button type="button" class="tab-btn" data-tab="settle">結算</button>
@@ -454,7 +476,7 @@ select:focus,input:focus,textarea:focus{box-shadow:0 0 0 3px rgba(199,154,91,.25
         <div><label for="tripEndInput">結束日期</label><input type="date" id="tripEndInput"></div>
       </div>
       <label for="tripDestinationInput">目的地 / 國家城市 <span class="hint">自由輸入，不用改程式</span></label>
-      <input type="text" id="tripDestinationInput" maxlength="40" placeholder="例如：東京迪士尼、清邁、首爾" list="destinationList">
+      <input type="text" id="tripDestinationInput" maxlength="40" placeholder="例如：首爾、清邁、沖繩" list="destinationList">
       <datalist id="destinationList"></datalist>
       <div id="destinationFavBox" style="margin-top:8px;"></div>
       <div class="row" style="margin-top:8px;">
@@ -467,7 +489,7 @@ select:focus,input:focus,textarea:focus{box-shadow:0 0 0 3px rgba(199,154,91,.25
         <div><label for="newTripLocalSelect">新行程幣種（當地）</label><select id="newTripLocalSelect"></select></div>
         <div><label for="newTripHomeSelect">新行程幣種（回家）</label><select id="newTripHomeSelect"></select></div>
       </div>
-      <p class="sub">新增行程時用這組幣種，不會沿用舊行程的幣種與目的地。目的地含東京／迪士尼／日本等地名、且你沒自己改過幣種時，幣種自動改為日圓；新行程預設成員憲哥、萱、小實，可在下方成員區改。</p>
+      <p class="sub">新增行程時用這組幣種，不會沿用舊行程的幣種與目的地。目的地含東京／迪士尼／日本等地名、且你沒自己改過幣種時，幣種自動改為日圓；新行程會沿用目前行程的成員姓名，可在下方成員區改。</p>
       <div style="height:12px;"></div>
       <button type="button" class="btn btn-teak" id="addTripBtn">新增行程</button>
       <div class="row" style="margin-top:8px;">
@@ -617,7 +639,7 @@ select:focus,input:focus,textarea:focus{box-shadow:0 0 0 3px rgba(199,154,91,.25
       <button type="button" class="btn btn-teak" id="exportJsonBtn" style="margin-bottom:8px;">匯出 JSON 備份（全部行程）</button>
       <button type="button" class="btn btn-ghost" id="importJsonBtn" style="margin-bottom:8px;">匯入 JSON 備份…</button>
       <input type="file" id="importJsonInput" accept=".json,application/json" style="display:none;">
-      <button type="button" class="btn btn-ghost" id="loadSampleBtn" style="margin-bottom:8px;">載入範例行程（3 人結算示範）</button>
+      <button type="button" class="btn btn-ghost" id="loadSampleBtn" style="margin-bottom:8px;">用範例試試（範例可刪除）</button>
       <div class="note-box">匯入前會自動先下載一份現有資料備份，避免匯入錯誤把資料蓋掉。</div>
     </div>
 
@@ -657,7 +679,7 @@ var CURRENCY_NAMES = { THB: '泰銖', TWD: '台幣', USD: '美元', JPY: '日圓
 var CURRENCY_SYMBOLS = { THB: '฿', TWD: 'NT$', USD: '$', JPY: '¥', KRW: '₩', HKD: 'HK$', CNY: '¥', EUR: '€', GBP: '£', AUD: 'A$', SGD: 'S$', MYR: 'RM', VND: '₫', PHP: '₱', IDR: 'Rp' };
 var FX_SOURCES = { erapi: 'ER-API', frankfurter: 'Frankfurter（歐洲央行匯率，歐元交叉換算）' };
 /* ---- 自由編輯：自訂幣種與常用目的地（全部存在 localStorage，備份 JSON 會一起帶走） ---- */
-var DEFAULT_DESTINATIONS = ['清邁', '東京迪士尼'];
+var DEFAULT_DESTINATIONS = []; /* 新使用者空白開始，不預填目的地 */
 function customCurrencyMap() {
   var m = {};
   var list = (typeof state !== 'undefined' && state && Array.isArray(state.customCurrencies)) ? state.customCurrencies : [];
@@ -925,7 +947,7 @@ function renderThemeDots() {
     });
   });
 }
-/* ---- V4：行程名＝目的地時只顯示一次（「東京迪士尼 · 東京迪士尼」是 bug） ---- */
+/* 行程名＝目的地時只顯示一次，避免重複 */
 function tripDisplayName(t) {
   var n = (t.name || '').trim(), d = (t.destination || '').trim();
   if (!d) return n;
@@ -935,7 +957,7 @@ function tripDisplayName(t) {
   return n + ' · ' + d;
 }
 function detectTheme(trip) {
-  /* V3 修正：目的地優先於行程名稱判斷（行程名常沿用「東京迪士尼」，目的地改清邁/首爾時不能被名稱蓋過）。 */
+  /* 目的地優先於行程名稱判斷主題色 */
   var d = (trip && trip.destination) || '';
   var n = (trip && trip.name) || '';
   var rules = [
@@ -970,53 +992,41 @@ function updateAdvSummary() {
   try { var l = JSON.parse(localStorage.getItem(LINE_CONFIG_KEY) || 'null'); if (l && l.liffId) liffTxt = 'LINE：已設定'; } catch (e) {}
   el.textContent = syncTxt + ' · ' + liffTxt;
 }
-function defaultTrip(name) {
+function defaultTrip(name, memberNames) {
   return {
     id: uid(), name: name || '我的旅程',
     destination: '',
-    theme: '', /* V3：主題色全自動，依目的地判斷；''=自動，不叫使用者選 */
+    theme: '',
     fx: defaultFx(),
-    startDate: todayStr(), endDate: todayStr(),
-    members: [{ id: uid(), name: '憲哥', updatedAt: Date.now() }, { id: uid(), name: '萱', updatedAt: Date.now() }, { id: uid(), name: '小實', updatedAt: Date.now() }],
+    startDate: '', endDate: '',
+    members: (memberNames || []).map(function (n) { return { id: uid(), name: n, updatedAt: Date.now() }; }),
     deletedMembers: [],
     expenses: [], topups: [],
     budget: { total: 0, byCategory: {} }
   };
 }
-/* 預設行程：東京迪士尼（僅同行 3 人：憲哥、萱、小實）。
-   幣種 JPY→TWD、匯率自動抓取；日期留空，請 Cc 在設定頁填寫。
-   預設匯率 0.2049 只是開啟 App 前的暫用值（2026-12-10 ER-API 約值），
-   開啟後 fetchFxRate 會自動抓最新匯率覆蓋；抓不到會保留上次匯率並明確提示。 */
-var TOKYO_DISNEY_DEFAULT_RATE = 0.2049;
-function defaultState() {
-  var t = defaultTrip('東京迪士尼');
-  t.destination = '東京迪士尼樂園 / 迪士尼海洋';
-  t.fx = { from: 'JPY', to: 'TWD', rate: TOKYO_DISNEY_DEFAULT_RATE, mode: 'auto',
-    source: '預設匯率（開啟後自動抓取更新）', updatedAt: null, autoRate: null, error: null };
-  t.startDate = '';
-  t.endDate = '';
-  t.members = [
-    { id: uid(), name: '憲哥', updatedAt: Date.now() },
-    { id: uid(), name: '萱', updatedAt: Date.now() },
-    { id: uid(), name: '小實', updatedAt: Date.now() }
-  ];
-  t.budget = { total: 155000, byCategory: { '交通': 15000, '住宿': 60000, '購物': 20000, '門票': 30000, '餐飲': 30000 } };
-  return { version: 1, rate: DEFAULT_RATE, trips: [t], activeTripId: t.id, deletedIds: [],
-    customCurrencies: [],
-    favoriteDestinations: DEFAULT_DESTINATIONS.map(function (n) { return { id: uid(), name: n }; }) };
+/* v5.3.1：全新使用者空白開始。defaultState 只回空白狀態，
+   不預填目的地、成員、預算；範例只能由使用者按「用範例試試」載入。
+   既有本機/雲端資料不走這裡，過去有效紀錄完整保留。 */
+var JPY_TWD_FALLBACK_RATE = 0.2049; /* 使用者選日圓時的暫用匯率，開啟後自動抓取覆蓋 */
+function emptyState() {
+  return { version: 1, rate: DEFAULT_RATE, trips: [], activeTripId: null, deletedIds: [],
+    customCurrencies: [], favoriteDestinations: [] };
 }
+function defaultState() { return emptyState(); }
 function load() {
   try {
     var raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) { state = defaultState(); save(); return; }
+    if (!raw) { state = emptyState(); save(); return; }
     var parsed = JSON.parse(raw);
-    if (!parsed || !Array.isArray(parsed.trips) || !parsed.trips.length) {
+    if (!parsed || !Array.isArray(parsed.trips)) {
       try { localStorage.setItem(STORAGE_KEY + '-backup-before-reset', raw); } catch (e2) {}
-      state = defaultState(); save(); return;
+      state = emptyState(); save(); return;
     }
+    /* trips 為空陣列是合法的空白狀態（新使用者/刪掉最後一趟），不塞預設行程 */
     state = parsed;
     if (!Number(state.rate) || Number(state.rate) <= 0) state.rate = DEFAULT_RATE;
-    if (!getTrip(state.activeTripId)) state.activeTripId = state.trips[0].id;
+    if (!getTrip(state.activeTripId)) state.activeTripId = state.trips.length ? state.trips[0].id : null;
     state.trips.forEach(function (t) { normalizeFx(t, state.rate); });
     if (!Array.isArray(state.customCurrencies)) state.customCurrencies = [];
     if (!Array.isArray(state.favoriteDestinations)) state.favoriteDestinations = [];
@@ -1036,7 +1046,7 @@ function load() {
     });
   } catch (e) {
     try { var rawBad = localStorage.getItem(STORAGE_KEY); if (rawBad) localStorage.setItem(STORAGE_KEY + '-backup-before-reset', rawBad); } catch (e2) {}
-    state = defaultState();
+    state = emptyState();
   }
 }
 function save() {
@@ -1048,7 +1058,7 @@ function getTrip(id) {
   state.trips.forEach(function (t) { if (t.id === id) found = t; });
   return found;
 }
-function activeTrip() { return getTrip(state.activeTripId) || state.trips[0]; }
+function activeTrip() { return getTrip(state.activeTripId) || state.trips[0] || null; }
 function memberName(trip, memberId) {
   if (memberId === 'pool') return '公款';
   var found = null;
@@ -1275,7 +1285,61 @@ function filteredExpenses(trip) {
   return list;
 }
 
+function renderOnboarding() {
+  var empty = !state.trips.length;
+  var card = $('onboardingCard');
+  if (card) card.style.display = empty ? 'block' : 'none';
+  document.querySelectorAll('.tabs, .tab-panel').forEach(function (el) { el.style.display = empty ? 'none' : ''; });
+  var tripRow = document.querySelector('.trip-row');
+  if (tripRow) tripRow.style.display = empty ? 'none' : '';
+  if (!empty) return;
+  ['onboardLocalCurrency', 'onboardHomeCurrency'].forEach(function (id) {
+    var sel = $(id); if (!sel) return;
+    var keep = sel.value;
+    sel.innerHTML = effectiveCurrencies().map(function (c) {
+      return '<option value="' + escHtml(c) + '">' + escHtml(currencyName(c)) + '</option>';
+    }).join('');
+    sel.value = keep && effectiveCurrencies().indexOf(keep) !== -1 ? keep : (id === 'onboardLocalCurrency' ? 'TWD' : 'TWD');
+  });
+  var badge = $('rateBadge'); if (badge) badge.textContent = '尚未建立旅程';
+  var sub = $('headSubtitle'); if (sub) sub.textContent = '空白開始 · 建立你的第一趟旅程';
+}
+function createFirstTrip() {
+  var dest = ($('onboardDestination').value || '').trim();
+  var start = $('onboardStart').value || '';
+  var end = $('onboardEnd').value || start;
+  var names = ($('onboardMembers').value || '').split(/[,，、\n]/).map(function (n) { return n.trim(); }).filter(Boolean);
+  if (!dest) { showToast('請填目的地'); return; }
+  if (start && end && end < start) { showToast('結束日 ' + end + ' 早於開始日 ' + start + '，日期前後矛盾，請改好再建立'); return; }
+  if (!names.length) { showToast('請填至少一位成員姓名'); return; }
+  if (names.length > 20) { showToast('成員最多 20 位'); return; }
+  var seen = {};
+  for (var i = 0; i < names.length; i++) {
+    if (names[i] === '公款' || names[i] === '公款錢包') { showToast('「' + names[i] + '」會跟公款錢包混淆，請換一個名字'); return; }
+    if (seen[names[i]]) { showToast('成員「' + names[i] + '」重複了'); return; }
+    seen[names[i]] = true;
+  }
+  var from = $('onboardLocalCurrency').value || 'TWD';
+  var to = $('onboardHomeCurrency').value || 'TWD';
+  var t = defaultTrip(dest, names);
+  t.destination = dest;
+  t.startDate = start; t.endDate = end;
+  t.theme = pickThemeForNewTrip(dest, dest);
+  if (from === to) {
+    t.fx = { from: from, to: to, rate: 1, mode: 'auto', source: '相同幣種', updatedAt: new Date().toISOString(), autoRate: 1, error: null };
+  } else {
+    var defRate = (from === 'JPY' && to === 'TWD') ? JPY_TWD_FALLBACK_RATE : (from === 'THB' && to === 'TWD') ? DEFAULT_RATE : 1;
+    t.fx = { from: from, to: to, rate: defRate, mode: 'auto', source: '自動抓取中…', updatedAt: null, autoRate: null, error: null };
+  }
+  state.trips.push(t);
+  state.activeTripId = t.id;
+  save(); renderAll();
+  showToast('已建立旅程「' + dest + '」，可以開始記帳');
+  fetchFxRate(t);
+}
 function renderAll() {
+  renderOnboarding();
+  if (!state.trips.length) { updateAdvSummary(); return; }
   applyTheme(); /* V3：依目前行程目的地自動換主題色 */
   updateAdvSummary(); /* V3：進階設定標題旁顯示同步/LIFF 狀態 */
   renderTripSelect();
@@ -2515,7 +2579,7 @@ async function backendLedgerRequest(action, cfg, extra) {
   return data || {};
 }
 /* 全新預設帳本（完全無消費、無儲值）加入既有帳本時直接採用雲端，
-   避免兩份東京迪士尼預設行程；本機有資料才 ID 級合併。 */
+   避免空白本機蓋掉雲端；本機有紀錄才 ID 級合併。 */
 function localLedgerIsFresh(s) {
   if (!s || !Array.isArray(s.trips)) return false;
   if (s.trips.length > 1) return false;
@@ -3281,14 +3345,13 @@ function deleteMember(id) {
 var renamingTrip = false;
 function deleteTrip() {
   var trip = activeTrip();
-  if (state.trips.length <= 1) { showToast('至少要留一個行程，無法刪除'); return; }
   showConfirm('刪除行程「' + trip.name + '」？', '影響：' + tripRecordSummary(trip) + '，全部會一起刪除，無法復原。同步後團員手機也會刪除這個行程。\n建議先匯出 JSON 備份再刪。', '刪除行程', function () {
     if (!state.deletedIds) state.deletedIds = [];
     state.deletedIds.push({ id: trip.id, kind: 'trip', updatedAt: Date.now() });
     state.trips = state.trips.filter(function (t) { return t.id !== trip.id; });
-    state.activeTripId = state.trips[0].id;
+    state.activeTripId = state.trips.length ? state.trips[0].id : null;
     save(); renderAll();
-    showToast('已刪除行程');
+    showToast(state.trips.length ? '已刪除行程' : '已刪除行程，回到空白開始');
   });
 }
 
@@ -3369,10 +3432,12 @@ function importJsonFile(file) {
   reader.readAsText(file);
 }
 function loadSampleData() {
-  if (state.trips.some(function (x) { return x.name === '範例行程（3 人結算示範）'; })) {
+  if (state.trips.some(function (x) { return x.name === '範例行程（可刪除）'; })) {
     showToast('範例行程已經在了，不重複新增'); return;
   }
-  var t = defaultTrip('範例行程（3 人結算示範）');
+  var t = defaultTrip('範例行程（可刪除）', ['成員 A', '成員 B', '成員 C']);
+  t.destination = '範例目的地';
+  t.startDate = todayStr(); t.endDate = todayStr();
   var a = t.members[0], b = t.members[1];
   var c = t.members[2];
   t.expenses = [
@@ -3388,7 +3453,7 @@ function loadSampleData() {
   state.trips.push(t);
   state.activeTripId = t.id;
   save(); renderAll();
-  showToast('已載入範例行程，請到「結算」頁查看');
+  showToast('已載入範例行程（可刪除），請到「結算」頁查看');
 }
 
 /* ---- 分頁 ---- */
@@ -3607,14 +3672,15 @@ function bindEvents() {
       });
       return;
     }
-    var t = defaultTrip(name);
+    var __cur = activeTrip();
+    var t = defaultTrip(name, __cur ? __cur.members.map(function (m) { return m.name; }) : []);
     t.theme = pickThemeForNewTrip(tripDestinationDirty ? ($('tripDestinationInput').value || '').trim() : '', name);
     /* CNX-FIX2-B4：目的地只用使用者打過字的內容，否則留空，絕不沿用舊行程目的地。 */
     t.destination = tripDestinationDirty ? ($('tripDestinationInput').value || '').trim() : '';
     t.startDate = start; t.endDate = end;
     /* CNX-FIX2-B4：幣種用新行程選單（預設 THB→TWD），不用舊行程的幣種；
 "
-       目的地是東京迪士尼且使用者沒自己改過幣種時，自動改為 JPY→TWD。 */
+       目的地是日本且使用者沒自己改過幣種時，自動改為 JPY→TWD。 */
     var nFrom = ($('newTripLocalSelect') && $('newTripLocalSelect').value) || 'THB';
     var nTo = ($('newTripHomeSelect') && $('newTripHomeSelect').value) || 'TWD';
     if (!newTripCurrencyDirty) {
@@ -3624,7 +3690,7 @@ function bindEvents() {
     if (nFrom === nTo) {
       t.fx = { from: nFrom, to: nTo, rate: 1, mode: 'auto', source: '相同幣種', updatedAt: new Date().toISOString(), autoRate: 1, error: null };
     } else {
-      var defRate = (nFrom === 'JPY' && nTo === 'TWD') ? TOKYO_DISNEY_DEFAULT_RATE
+      var defRate = (nFrom === 'JPY' && nTo === 'TWD') ? JPY_TWD_FALLBACK_RATE
         : (nFrom === 'THB' && nTo === 'TWD') ? DEFAULT_RATE : 0;
       t.fx = { from: nFrom, to: nTo, rate: defRate > 0 ? defRate : 1, mode: 'auto', source: '自動抓取中…', updatedAt: null, autoRate: null, error: null };
     }
@@ -3781,6 +3847,8 @@ function bindEvents() {
     importJsonFile(file); /* 確認匯入後才自動備份現有資料，取消不下載 */
   });
   $('loadSampleBtn').addEventListener('click', loadSampleData);
+  $('createFirstTripBtn').addEventListener('click', createFirstTrip);
+  $('onboardSampleBtn').addEventListener('click', loadSampleData);
   $('clearDataBtn').addEventListener('click', function () {
     var allExp = 0; state.trips.forEach(function (t) { allExp += (t.expenses || []).length; });
     showConfirm('清除全部資料？', '會刪除全部 ' + state.trips.length + ' 個行程、' + allExp + ' 筆消費與公款預算，無法復原。開啟同步的話，雲端與團員手機的帳本也會同步刪除。\n請確認已先匯出 JSON 備份。', '清除全部資料', function () {
@@ -3792,37 +3860,18 @@ function bindEvents() {
         (t.members || []).forEach(function (m) { __oldIds.push(m.id); });
       });
       localStorage.removeItem(STORAGE_KEY);
-      state = defaultState();
+      state = emptyState();
       (state.customCurrencies || []).forEach(function (c) { __oldIds.push('currency:' + c.code); });
       (state.favoriteDestinations || []).forEach(function (d) { __oldIds.push(d.id); });
       state.deletedIds = __oldIds.map(function (id) { return { id: id, kind: 'any', updatedAt: Date.now() }; });
       state.updatedAt = Date.now();
       save(); renderAll();
-      showToast('已清除全部資料，回到初始狀態（雲端將同步刪除）');
+      showToast('已清除全部資料，回到空白開始（雲端將同步刪除）');
     });
   });
 }
 
-/* CNX-FIX2-B7：舊資料沿用。手機已有舊 THB 行程時，v2 不會強制覆蓋舊資料（會丟資料），
-"
-   但第一次打開 v2 時，若偵測到沒有東京迪士尼行程，就自動新增一個（舊行程全部保留、
-"
-   目前行程不切換），並提示一次請在上方行程選單切換。只做一次（state.tokyoDisneyAddedV2）。 */
-function ensureTokyoDisneyTrip() {
-  if (!state || !Array.isArray(state.trips)) return false;
-  if (state.tokyoDisneyAddedV2) return false;
-  var has = state.trips.some(function (t) {
-    return ((t.name || '').indexOf('東京迪士尼') !== -1) || ((t.destination || '').indexOf('東京迪士尼') !== -1);
-  });
-  state.tokyoDisneyAddedV2 = true;
-  var hasRecords = state.trips.some(function (t) { return (t.expenses || []).length || (t.topups || []).length; });
-  if (has || hasRecords) { save(); return false; }
-  var dt = defaultState().trips[0]; /* 全新東京迪士尼行程：憲哥、萱、小實，JPY→TWD，總預算 ¥155,000 */
-  state.trips.push(dt);
-  save();
-  return true;
-}
-
+/* v5.3.1：不再自動新增任何預設行程。既有資料原樣保留，新使用者空白引導。 */
 /* ---- 啟動 ---- */
 load();
 normalizeState(state);
@@ -3832,10 +3881,6 @@ bindEvents();
 bindSyncEvents();
 renderAll();
 renderSyncUI();
-if (ensureTokyoDisneyTrip()) { /* CNX-FIX2-B7：首次打開 v2 且沒有東京迪士尼行程時自動新增 */
-  renderAll();
-  showToast('已新增東京迪士尼行程，請在上方行程選單切換');
-}
 fetchFxRate(activeTrip()); /* 打開 App 就自動抓最新匯率；抓不到保留上次匯率並提示 */
 if (!handleInviteLink()) initSyncOnOpen(); /* 邀請連結：確認加入後才同步，避免未確認就拉雲端 */
 </script>
