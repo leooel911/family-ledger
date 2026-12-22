@@ -722,7 +722,7 @@ header.app-head .btn-ghost{color:#FBF4E8;background:rgba(255,255,255,.14);border
   <!-- ============ 設定 ============ -->
   <section class="tab-panel" id="tab-settings">
     <p class="settings-lead">常用設定在這裡，進階功能收在最下方。</p>
-    <p class="sub" id="appVersionNote" style="text-align:right;margin:0 4px 8px;">旅遊分帳 v8.9</p>
+    <p class="sub" id="appVersionNote" style="text-align:right;margin:0 4px 8px;">旅遊分帳 v9.0</p>
     <div class="card">
       <h2>這趟行程</h2>
       <p class="sub" id="tripModeHint">目前行程，改好按「儲存行程」。</p>
@@ -979,7 +979,7 @@ header.app-head .btn-ghost{color:#FBF4E8;background:rgba(255,255,255,.14);border
 </details>
   </section>
   <footer class="app-footer">
-    <a href="https://kavida-studio.vercel.app/" target="_blank" rel="noopener noreferrer">旅遊分帳 · Developed by KAVIDA</a> <span>v8.9</span>
+    <a href="https://kavida-studio.vercel.app/" target="_blank" rel="noopener noreferrer">旅遊分帳 · Developed by KAVIDA</a> <span>v9.0</span>
   </footer>
 </div>
 
@@ -2624,20 +2624,34 @@ function restoreDeletedRecord(id){ /* v8.5 刪錯還原 */
   state.deletedIds=(state.deletedIds||[]).filter(function(x){return x.id!==id;});
   if(!save()){renderAll();showToast('還原未落盤：手機空間不足，請先匯出備份');return;} renderAll(); showToast('已還原「'+(d.label||'')+'」，結算已更新');
 }
+var __pendingPushNotifyKey='ledger-pending-push-notify-v1';
+function queuePendingPushNotify(code){ try{localStorage.setItem(__pendingPushNotifyKey,JSON.stringify({code:code,at:Date.now()}));}catch(e){} } /* v9.0 推播等同步上傳成功才送,團員點通知看得到那筆;離線先存待辦 */
+function flushPendingPushNotify(cfg){ var raw=null; try{raw=localStorage.getItem(__pendingPushNotifyKey);}catch(e){}
+  if(!raw||!cfg||!cfg.enabled||cfg.provider!=='backend'||!isValidSyncCode(cfg.backend.code))return;
+  var pend=null; try{pend=JSON.parse(raw);}catch(e){}
+  try{localStorage.removeItem(__pendingPushNotifyKey);}catch(e){} /* 先清再送,至多一次不重複洗版 */
+  if(!pend||pend.code!==cfg.backend.code||Date.now()-(Number(pend.at)||0)>7*24*60*60*1000)return; /* 換房/過期不推錯團 */
+  var __notify=function(ep){backendLedgerRequest('pushNotify',cfg,ep?{excludeEndpoint:ep}:null).catch(function(){});}; /* 不推給自己這台裝置 */
+  if('serviceWorker' in navigator&&navigator.serviceWorker.ready){navigator.serviceWorker.ready.then(function(r){return r.pushManager.getSubscription();}).then(function(s){__notify(s&&s.endpoint);}).catch(function(){__notify(null);});}else __notify(null); }
 var __guideShownThisSession={};
 function guideDismissed(key){ try{return localStorage.getItem('ledger-guide-done-'+key)==='1';}catch(e){return false;} }
 function guideMarkDone(key){ try{localStorage.setItem('ledger-guide-done-'+key,'1');}catch(e){} }
 function renderGuideCard(){ /* v8.5 跳出視窗引導:系統偵測狀態主動跳,做完按確認退下不佔版面,不重複打擾 */
   if($('confirmModal')&&$('confirmModal').classList.contains('show')) return;
+  var __ae=document.activeElement; /* v9.0 打字/填表中不跳引導打斷,同步輪詢重繪也不搶畫面;不記已顯示,忙完下次重繪再帶 */
+  if(__ae&&(/^(INPUT|TEXTAREA|SELECT)$/.test(__ae.tagName||''))&&!__ae.readOnly&&!__ae.disabled) return;
   var cfg; try{cfg=loadSyncConfig();}catch(e){cfg={};}
   var joined=!!(cfg.enabled&&((cfg.provider==='backend'&&cfg.backend&&isValidSyncCode(cfg.backend.code))||cfg.provider==='github')); /* v8.6 GitHub同步視為已同步 */
   var trip=state.trips.length?activeTrip():null;
   var key='',title='',text='',action='',label='';
+  var __selfId=(typeof selfMemberId==='function')?selfMemberId(trip||{}):'';
+  var __otherMemberActive=!!trip&&((trip.expenses||[]).concat(trip.topups||[]).some(function(r){return (r.createdBy&&r.createdBy!==__selfId)||(r.updatedBy&&r.updatedBy!==__selfId);})||(trip.settlementPaid||[]).some(function(m){return m.markedBy&&m.markedBy!==__selfId;})); /* v9.0 已有團員實際記帳=邀請已達成,不再每場催傳邀請 */
+  if(__otherMemberActive&&joined&&cfg.backend&&cfg.backend.role==='admin'&&!guideDismissed('invite-'+trip.id))guideMarkDone('invite-'+trip.id);
   if(!trip){key='no-trip';title='先選一條路';text='被邀請加入：貼上邀請連結按「用邀請加入」。\n自己開新帳：依 1 目的地、2 成員、3 幣種三步建立。\n按確認後視窗退下，不佔版面。';action='onboard';label='開始';}
   else if(selfMemberUnset(trip)){key='self-'+trip.id; /* v8.9 本機未同步也先選本人,誰記誰改誰刪才有名字 */title='第 1 步：選你是哪一位';text='按確認後點你的名字，之後誰記誰改誰刪會顯示你，付款人預設你自己。選完就可以記帳。';action='self';label='選我的名字';}
-  else if(joined&&cfg.backend&&cfg.backend.role==='admin'&&!guideDismissed('invite-'+trip.id)){key='invite-'+trip.id; /* v8.9 已先記消費也不能漏邀請引導 */ if(cfg.backend.codes&&isValidSyncCode(cfg.backend.codes.member||'')){title='邀請團員一起記帳';text='按確認後選 AirDrop、LINE 或訊息傳邀請連結；對方點連結直接進網頁，按加入就能記帳。';action='invite';label='傳邀請連結';}else{title='邀請碼不在這支手機';text='這支手機是管理人，但沒有保存團員邀請碼，傳不了邀請。按確認到邀請區，用「換同步碼」產生新邀請（舊連結失效、資料不遺失）。';action='settings-invite';label='去產生新邀請';}}
+  else if(joined&&cfg.backend&&cfg.backend.role==='admin'&&!guideDismissed('invite-'+trip.id)&&!__otherMemberActive){key='invite-'+trip.id; /* v8.9 已先記消費也不能漏邀請引導 */ if(cfg.backend.codes&&isValidSyncCode(cfg.backend.codes.member||'')){title='邀請團員一起記帳';text='按確認後選 AirDrop、LINE 或訊息傳邀請連結；對方點連結直接進網頁，按加入就能記帳。';action='invite';label='傳邀請連結';}else{title='邀請碼不在這支手機';text='這支手機是管理人，但沒有保存團員邀請碼，傳不了邀請。按確認到邀請區，用「換同步碼」產生新邀請（舊連結失效、資料不遺失）。';action='settings-invite';label='去產生新邀請';}}
   else if(!joined){key='sync-'+trip.id;title='下一步：開啟同步邀請團員';text='按確認後到邀請區，先建立同步，再傳邀請連結給團員；被邀請者點連結或貼連結加入。';action='settings-invite';label='去建立同步';}
-  else if(joined&&typeof pushSupported==='function'&&pushSupported()&&Notification.permission!=='granted'&&!guideDismissed('push-'+trip.id)){key='push-'+trip.id;title='開啟新增消費推播？';text=(Notification.permission==='denied'?'通知目前被手機拒絕：先到手機設定允許本網站通知，再回來開推播。\n':'')+'1 加入主畫面\n2 用主畫面圖示開啟\n3 點開啟推播通知\n4 手機授權點允許\n按確認帶你到推播設定，做完視窗退下。';action='push';label='去開推播';} /* v8.9 被拒絕也偵測帶路,不假裝沒事 */
+  else if(joined&&cfg.backend&&cfg.backend.role!=='readonly'&&!guideDismissed('push-'+trip.id)&&(!(typeof pushSupported==='function'&&pushSupported())||Notification.permission!=='granted'||(typeof __pushSubState!=='undefined'&&__pushSubState==='unsubscribed'))){key='push-'+trip.id;title='開啟新增消費推播？';text=(!(typeof pushSupported==='function'&&pushSupported())?'這支手機目前的開啟方式不支援推播（LINE 裡開啟、或還沒加入主畫面）：先加入主畫面、用圖示開啟，再回來開推播。\n':Notification.permission==='denied'?'通知目前被手機拒絕：先到手機設定允許本網站通知，再回來開推播。\n':Notification.permission==='granted'?'通知已授權，但這台裝置還沒完成推播訂閱，按確認去完成訂閱才會收到。\n':'')+'1 加入主畫面\n2 用主畫面圖示開啟\n3 點開啟推播通知\n4 手機授權點允許\n按確認帶你到推播設定，做完視窗退下。';action='push';label='去開推播';} /* v9.0 不支援/被拒絕/已授權未訂閱都偵測帶路;唯讀後台不給訂閱,不帶死路 */
   else return;
   if(__guideShownThisSession[key]||guideDismissed(key)) return;
   __guideShownThisSession[key]=true;
@@ -2717,6 +2731,10 @@ function resumeExpenseDraft(){ /* v8.5 還原完整分攤;編輯草稿走編輯�
 }
 /* v8.5 免費網頁推播:需主畫面+授權+後台VAPID設定,未設定誠實顯示 */
 function pushSupported(){return ('serviceWorker' in navigator)&&('PushManager' in window)&&('Notification' in window);}
+var __pushSubState='unknown';var __pushProbeAt=0; /* v9.0 已授權未訂閱偵測:授權不等於訂閱 */
+function probePushSubscription(){ if(!(typeof pushSupported==='function'&&pushSupported())){__pushSubState='unsupported';return;}
+  if(Date.now()-__pushProbeAt<30000)return; __pushProbeAt=Date.now();
+  try{navigator.serviceWorker.ready.then(function(reg){return reg.pushManager.getSubscription();}).then(function(sub){var v=sub?'subscribed':'unsubscribed';var changed=__pushSubState!==v;__pushSubState=v;if(changed&&v==='unsubscribed'&&typeof renderGuideCard==='function')renderGuideCard();}).catch(function(){});}catch(e){} }
 var __pushStatusMsg='';var __pushConfigChecked=false;var __pushConfigured=null;var __pushRoomKey='__none__';var __pushConfigRetryAt=0; /* v8.9 暫時失敗可重檢,不鎖死整場 */ /* v8.8 推播狀態綁房間,換房/換碼重檢不沿用舊狀態 */
 function checkPushConfigOnce(){ /* v8.8 依目前房間重檢:未加入時不鎖死,加入/換房/換碼後重新確認 */
   var __cfg0; try{__cfg0=loadSyncConfig();}catch(e){__cfg0=null;}
@@ -2724,17 +2742,19 @@ function checkPushConfigOnce(){ /* v8.8 依目前房間重檢:未加入時不鎖
   if(__pushConfigChecked&&__pushRoomKey===__room&&!(__pushConfigRetryAt&&Date.now()>=__pushConfigRetryAt)) return; /* v8.9 到重試時間自動重檢 */
   if(__pushRoomKey!=='__none__'&&__pushRoomKey!==__room){__pushStatusMsg='';__pushConfigured=null;} /* v8.8 換房舊推播狀態作廢 */
   __pushRoomKey=__room; __pushConfigChecked=true;
-  var btn=$('pushEnableBtn'); if(btn){btn.disabled=true;btn.textContent='推播設定確認中…';}
+  var btn=$('pushEnableBtn'); var __roPush=(typeof isReadonlyRole==='function'&&isReadonlyRole()); /* v9.0 唯讀推播鈕誠實停用,非同步回來不重新啟用 */
+  if(btn){btn.disabled=true;btn.textContent=__roPush?'唯讀不能開啟推播':'推播設定確認中…';}
+  if(__roPush)return;
   var cfg; try{cfg=loadSyncConfig();}catch(e){cfg=null;}
   if(!(cfg&&cfg.enabled&&cfg.backend&&isValidSyncCode(cfg.backend.code))){ if(btn){btn.disabled=true;btn.textContent='加入同步帳本後可開啟推播';} return; }
   backendLedgerRequest('pushConfig',cfg).then(function(conf){
     __pushConfigured=!!(conf&&conf.configured);
     __pushConfigRetryAt=__pushConfigured?0:Date.now()+60000; /* v8.9 後台未設定一分鐘後重檢,不永久鎖 */
-    if(btn){btn.disabled=!__pushConfigured;btn.textContent=__pushConfigured?'開啟推播通知':'推播後台設定中';}
+    if(btn){var __ro2=(typeof isReadonlyRole==='function'&&isReadonlyRole());btn.disabled=__ro2||!__pushConfigured;btn.textContent=__ro2?'唯讀不能開啟推播':__pushConfigured?'開啟推播通知':'推播後台設定中';}
     if(!__pushConfigured)renderPushStatus('推播後台設定中，完成前不開放按鈕；應用程式內通知維持正常。');
-  }).catch(function(){ __pushConfigRetryAt=Date.now()+30000; if(btn){btn.disabled=false;btn.textContent='推播設定確認失敗，點此重試';} }); /* v8.9 網路暫時失敗:按鈕可點重試(開啟流程會再確認),30秒後也會自動重檢 */
+  }).catch(function(){ __pushConfigRetryAt=Date.now()+30000; if(btn){var __ro3=(typeof isReadonlyRole==='function'&&isReadonlyRole());btn.disabled=__ro3;btn.textContent=__ro3?'唯讀不能開啟推播':'推播設定確認失敗，點此重試';} }); /* v8.9 網路暫時失敗:按鈕可點重試(開啟流程會再確認),30秒後也會自動重檢 */
 }
-function renderPushStatus(msg){ /* v8.5 訊息不被重繪洗掉 */ if(msg)__pushStatusMsg=msg; checkPushConfigOnce();
+function renderPushStatus(msg){ /* v8.5 訊息不被重繪洗掉 */ if(msg)__pushStatusMsg=msg; checkPushConfigOnce(); probePushSubscription(); /* v9.0 */
   var el=$('pushStatusText'); if(!el) return;
   if(__pushStatusMsg){el.textContent=__pushStatusMsg;return;}
   if(!pushSupported()){el.textContent='這台裝置/瀏覽器不支援網頁推播（LINE 內開啟也不行）。請加入主畫面後用圖示開啟再試；應用程式內通知維持正常。';return;}
@@ -2764,6 +2784,7 @@ async function enableWebPush(){ /* v8.8 回傳成敗,引導只在成功後退下
     }
     var subRes=await backendLedgerRequest('pushSubscribe',cfg,{subscription:sub.toJSON()});
     if(!subRes||!subRes.subscribed){ try{await sub.unsubscribe();}catch(e){} renderPushStatus('推播尚未開啟：後台未存入這台裝置訂閱，已取消本機訂閱不假裝開啟。'); showToast('推播尚未開啟'); return false; } /* v8.7 開關誠實 */
+    __pushSubState='subscribed'; /* v9.0 */
     renderPushStatus('推播已開啟：團員新增消費時會通知你，只推重要新增。');
     showToast('推播已開啟');
     try{if(state.trips.length)guideMarkDone('push-'+activeTrip().id);}catch(e){} /* v8.8 真開啟才讓引導退下 */
@@ -2776,7 +2797,7 @@ async function disableWebPush(){ /* v8.5 關閉推播:本機退訂+後台移除 
     if(!sub){ renderPushStatus('這台裝置目前沒有推播訂閱，不用關閉。其他裝置的訂閱要在那台裝置關。'); return; } /* v8.7 誠實 */
     if(cfg.enabled&&cfg.backend&&isValidSyncCode(cfg.backend.code)){ var unRes=await backendLedgerRequest('pushUnsubscribe',cfg,{endpoint:sub.endpoint}); if(!unRes||!unRes.unsubscribed) throw new Error('後台未移除訂閱，推播尚未關閉'); }
     await sub.unsubscribe();
-    __pushStatusMsg=''; renderPushStatus((typeof unRes!=='undefined'&&unRes&&unRes.removed===false)?'推播已關閉：後台原本就沒有這台裝置的訂閱，本機訂閱已取消。':'推播已關閉，不會再收到新增消費通知。'); showToast('推播已關閉'); /* v8.8 後台無訂閱誠實顯示 */
+    __pushSubState='unsubscribed'; __pushStatusMsg=''; renderPushStatus((typeof unRes!=='undefined'&&unRes&&unRes.removed===false)?'推播已關閉：後台原本就沒有這台裝置的訂閱，本機訂閱已取消。':'推播已關閉，不會再收到新增消費通知。'); showToast('推播已關閉'); /* v8.8 後台無訂閱誠實顯示 */
   }catch(e){renderPushStatus('關閉推播失敗：'+(e&&e.message?e.message:e));}
 }
 function urlB64ToUint8Array(s){var p='='.repeat((4-s.length%4)%4);var b=(s+p).replace(/-/g,'+').replace(/_/g,'/');var raw=atob(b);var out=new Uint8Array(raw.length);for(var i=0;i<raw.length;i++)out[i]=raw.charCodeAt(i);return out;}
@@ -4576,7 +4597,7 @@ function applyReadonlyMode() {
   });
   document.querySelectorAll('[data-edit],[data-del],[data-exp-copy],[data-topup-edit],[data-topup-del],' + /* v8.2 */
     '[data-pool-exp-edit],[data-pool-exp-del],[data-member-rename],[data-member-del],[data-dest-apply],[data-dest-del],[data-restore-deleted],' /* v8.9 唯讀還原鈕直接停用,不按了才被擋 */ + /* v7.3 唯讀公款編輯刪除一併鎖 */
-    '[data-currency-rename],[data-currency-del],[data-settle-paid],.chip,.quick-amt,.theme-dot,' +
+    '[data-currency-rename],[data-currency-del],[data-settle-paid],.chip:not([data-self-pick]),.quick-amt,.theme-dot,' + /* v9.0 本人晶片只存本機,唯讀也可選,不帶死路 */
     '.custom-split-input,#budgetCategoryBox input[data-cat],input[name="splitMode"],input[name="customType"]')
     .forEach(function (el) { el.disabled = ro; });
   /* v6.9 團員不能做管理級破壞操作，先擋不先報成功後被雲端拒絕 */
@@ -4998,7 +5019,7 @@ function markSyncFailure(err, prefix) {
   meta.lastError = (err && err.message) ? err.message : String(err);
   meta.pendingSync = true;
   /* v6.8 400/403/413 重推同一份不會成功：停自動重推，避免 pending 迴圈與誤判紀錄消失；手動同步或改資料後再試 */
-  if (err && [400, 403, 413].indexOf(err.status) >= 0) { meta.syncBlocked = true; meta.syncBlockedVersion = 'v8.9'; meta.syncBlockedAt = Date.now(); } /* v8.5 新版自動重試 */
+  if (err && [400, 403, 413].indexOf(err.status) >= 0) { meta.syncBlocked = true; meta.syncBlockedVersion = 'v9.0'; meta.syncBlockedAt = Date.now(); } /* v8.5 新版自動重試 */
   var __retryMs = 0;
   if (err && (err.status === 401 || err.status === 429)) __retryMs = notePollFailure(err.status, err.retryAfterSec); /* v7.7/v7.8 */
   saveSyncMeta(meta);
@@ -5242,6 +5263,7 @@ async function pushToCloud() {
       else await githubPush(cfg, false);
       if (__syncDirtyGen !== genAtStart) __syncPushQueued = true; /* v6.3 上傳期間有新編輯再傳一次 */
     } while (__syncPushQueued);
+    if (typeof flushPendingPushNotify==='function') flushPendingPushNotify(cfg); /* v9.0 上傳成功才推播 */
     if (__offlineUploadNotice && !loadSyncMeta().pendingSync) {
       __offlineUploadNotice = false;
       showToast('已恢復連線，離線紀錄已自動上傳完成');
@@ -5568,7 +5590,7 @@ async function autoRefreshSync(reason) {
   __syncRefreshing = true;
   try {
     var meta = loadSyncMeta();
-    if (meta.syncBlocked && meta.syncBlockedVersion !== 'v8.9') { meta.syncBlocked = false; saveSyncMeta(meta); } /* v8.5 舊版被擋、新版開啟自動重試，不用手動刪紀錄 */
+    if (meta.syncBlocked && meta.syncBlockedVersion !== 'v9.0') { meta.syncBlocked = false; saveSyncMeta(meta); } /* v8.5 舊版被擋、新版開啟自動重試，不用手動刪紀錄 */
     if (meta.pendingSync && !meta.syncBlocked && loadSyncConfig().backend.role !== 'readonly') { /* v6.8 被拒不自動重推，改拉雲端 */
       await pushToCloud(); /* 有待傳先上傳，伺服器合併回傳含團員新紀錄 */
     } else {
@@ -5821,8 +5843,7 @@ function doSaveExpense(d) {
   }
   try { localStorage.setItem('ledger-last-payer', JSON.stringify({ tripId: trip.id, payer: d.payer })); localStorage.setItem('ledger-last-category', d.category); } catch (e) {} /* v6.9 付款人依行程記 */
   if(!save()){showToast('儲存失敗：手機空間不足，表單與草稿保留，請先匯出備份再儲存');return;} clearExpenseDraft(); /* v8.5 落盤成功才清草稿,不假成功 */
-  if (!editingExpenseId) { try { var __pcfg=loadSyncConfig(); if (__pcfg.enabled&&__pcfg.backend&&isValidSyncCode(__pcfg.backend.code)) { var __notify=function(ep){backendLedgerRequest('pushNotify',__pcfg,ep?{excludeEndpoint:ep}:null).catch(function(){});}; /* v8.9 不推給自己這台裝置 */
-      if('serviceWorker' in navigator){navigator.serviceWorker.ready.then(function(r){return r.pushManager.getSubscription();}).then(function(s){__notify(s&&s.endpoint);}).catch(function(){__notify(null);});}else __notify(null); } } catch(e){} } /* v8.5 新增消費重要推播,失敗不擋記帳 */
+  if (!editingExpenseId) { try { var __pcfg=loadSyncConfig(); if (__pcfg.enabled&&__pcfg.backend&&isValidSyncCode(__pcfg.backend.code)) queuePendingPushNotify(__pcfg.backend.code); } catch(e){} } /* v9.0 新增消費推播排隊,同步上傳成功後才送 */
   if (__saveMsg) showToast(saveToastMessage(__saveMsg)); /* v6.6 離線明確顯示已存本機待同步 */
   cancelEditMode();
   renderAll();
