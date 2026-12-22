@@ -15,7 +15,7 @@ const crypto = require('crypto');
 const { parseSyncCode } = require('../lib/code');
 const { mergeLedger, normalizeState } = require('../lib/merge');
 
-const MAX_BODY_BYTES = 1000000;
+const MAX_BODY_BYTES = 4000000; // 長期使用：多趟行程累積，4MB 內（Vercel 上限約 4.5MB）
 const MAX_TRIPS = 100;
 const MAX_RECORDS = 20000; // 全部行程的消費 + 儲值總數上限
 const MAX_MEMBERS_PER_TRIP = 200;
@@ -31,23 +31,26 @@ function roomKey(roomId) {
   return 'ledger:v1:' + sha256Hex(roomId);
 }
 function verifierFor(salt, secret) {
-  return sha256Hex(salt + secret);
+  return sha256Hex(salt + secret); /* 舊紀錄相容 */
+}
+function scryptVerifier(salt, secret) {
+  return crypto.scryptSync(String(secret), salt, 32, { N: 16384, r: 8, p: 1 }).toString('hex');
 }
 function secretMatches(record, secret) {
   if (!record || typeof record.salt !== 'string' || typeof record.verifier !== 'string') return false;
   const expected = Buffer.from(record.verifier, 'hex');
-  const actual = Buffer.from(verifierFor(record.salt, secret), 'hex');
+  const actual = Buffer.from(record.algo === 'scrypt' ? scryptVerifier(record.salt, secret) : verifierFor(record.salt, secret), 'hex');
   if (expected.length !== actual.length || expected.length === 0) return false;
   return crypto.timingSafeEqual(expected, actual);
 }
 function makeRoleVerifier(secret) {
   const salt = crypto.randomBytes(16).toString('hex');
-  return { salt, verifier: verifierFor(salt, secret) };
+  return { algo: 'scrypt', salt, verifier: scryptVerifier(salt, secret) };
 }
 function roleSecretMatches(entry, secret) {
   if (!entry || typeof entry.salt !== 'string' || typeof entry.verifier !== 'string') return false;
   const expected = Buffer.from(entry.verifier, 'hex');
-  const actual = Buffer.from(verifierFor(entry.salt, secret), 'hex');
+  const actual = Buffer.from(entry.algo === 'scrypt' ? scryptVerifier(entry.salt, secret) : verifierFor(entry.salt, secret), 'hex');
   return expected.length === actual.length && expected.length > 0 && crypto.timingSafeEqual(expected, actual);
 }
 /* 回傳 'admin'|'member'|'readonly'|null。舊 v5 紀錄（單一 verifier）視為管理人，相容升級。 */
@@ -216,7 +219,25 @@ function createNeonStore(env, sqlImpl) {
 }
 
 /* ---------- 輸入驗證 ---------- */
+function deepValidate(value, depth) {
+  if (depth > 12) return '帳本格式錯誤：巢狀太深';
+  if (typeof value === 'string') return value.length > 10000 ? '帳本格式錯誤：文字欄位太長' : '';
+  if (typeof value === 'number') return isFinite(value) ? '' : '帳本格式錯誤：數字異常';
+  if (Array.isArray(value)) {
+    for (const v of value) { const e = deepValidate(v, depth + 1); if (e) return e; }
+    return '';
+  }
+  if (value && typeof value === 'object') {
+    for (const k of Object.keys(value)) {
+      if (k === '__proto__' || k === 'constructor' || k === 'prototype') return '帳本格式錯誤：不允許的欄位';
+      const e = deepValidate(value[k], depth + 1); if (e) return e;
+    }
+  }
+  return '';
+}
 function validateState(state) {
+  const deepErr = deepValidate(state, 0);
+  if (deepErr) return deepErr;
   if (!state || typeof state !== 'object' || Array.isArray(state)) {
     return '帳本格式錯誤：state 必須是物件';
   }
@@ -263,12 +284,12 @@ async function handleLedgerRequest(input, deps) {
   let body = input && input.body;
   if (typeof body === 'string' || Buffer.isBuffer(body)) {
     const byteLength = Buffer.isBuffer(body) ? body.length : Buffer.byteLength(body, 'utf8');
-    if (byteLength > MAX_BODY_BYTES) return fail(413, '傳送的帳本太大了（超過 1MB），請先匯出備份再聯絡管理者');
+    if (byteLength > MAX_BODY_BYTES) return fail(413, '傳送的帳本太大了（超過 4MB），請先匯出備份再聯絡管理者');
     try { body = JSON.parse(Buffer.isBuffer(body) ? body.toString('utf8') : body); }
     catch (e) { return fail(400, '請求格式錯誤：不是有效的 JSON'); }
   } else if (body && typeof body === 'object') {
     if (Buffer.byteLength(JSON.stringify(body), 'utf8') > MAX_BODY_BYTES) {
-      return fail(413, '傳送的帳本太大了（超過 1MB），請先匯出備份再聯絡管理者');
+      return fail(413, '傳送的帳本太大了（超過 4MB），請先匯出備份再聯絡管理者');
     }
   } else {
     return fail(400, '請求格式錯誤：缺少內容');
@@ -356,7 +377,7 @@ async function createRoom(store, key, parsed, state, codes) {
 async function pullRoom(store, key, parsed) {
   const record = await readRecord(store, key);
   if (!record) {
-    return fail(404, '這個同步碼的帳本尚未建立（第一支手機請先按「建立新同步碼」；家人加入請確認同步碼是否正確）', { empty: true });
+    return fail(401, '同步碼錯誤，無法存取這個帳本'); /* 不洩漏帳本存在與否 */
   }
   const role = roleOf(record, parsed.secret);
   if (!role) return fail(401, '同步碼錯誤，無法存取這個帳本');
@@ -367,7 +388,7 @@ async function pushRoom(store, key, parsed, incomingState) {
   for (let attempt = 0; attempt < CAS_MAX_ATTEMPTS; attempt++) {
     const record = await readRecord(store, key);
     if (!record) {
-      return fail(404, '這個同步碼的帳本尚未建立（第一支手機請先按「建立新同步碼」；家人加入請確認同步碼是否正確）', { empty: true });
+      return fail(401, '同步碼錯誤，無法存取這個帳本'); /* 不洩漏帳本存在與否 */
     }
     const role = roleOf(record, parsed.secret);
     if (!role) return fail(401, '同步碼錯誤，無法存取這個帳本');
@@ -397,7 +418,7 @@ async function rotateRoom(store, key, parsed, newCodes) {
   if (!parsedCodes) return fail(400, '新角色碼格式錯誤：必須是同一本帳且互不相同');
   for (let attempt = 0; attempt < CAS_MAX_ATTEMPTS; attempt++) {
     const record = await readRecord(store, key);
-    if (!record) return fail(404, '這個同步碼的帳本尚未建立', { empty: true });
+    if (!record) return fail(401, '同步碼錯誤，無法存取這個帳本');
     const role = roleOf(record, parsed.secret);
     if (!role) return fail(401, '同步碼錯誤，無法存取這個帳本');
     if (role !== 'admin') {
@@ -455,6 +476,8 @@ async function handler(req, res) {
     res.statusCode = status;
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
     res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'no-referrer');
     res.end(JSON.stringify(payload));
   }
   if (!req || req.method !== 'POST') {
@@ -463,7 +486,7 @@ async function handler(req, res) {
   }
   const declared = Number(req.headers && req.headers['content-length']);
   if (declared > MAX_BODY_BYTES) {
-    send(413, { error: '傳送的帳本太大了（超過 1MB），請先匯出備份再聯絡管理者' });
+    send(413, { error: '傳送的帳本太大了（超過 4MB），請先匯出備份再聯絡管理者' });
     return;
   }
   let body = req.body;
@@ -471,7 +494,7 @@ async function handler(req, res) {
     try {
       const read = await readRawBody(req);
       if (read.tooLarge) {
-        send(413, { error: '傳送的帳本太大了（超過 1MB），請先匯出備份再聯絡管理者' });
+        send(413, { error: '傳送的帳本太大了（超過 4MB），請先匯出備份再聯絡管理者' });
         return;
       }
       body = read.raw;
