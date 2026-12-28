@@ -475,7 +475,7 @@ header.app-head .btn-ghost{color:#FBF4E8;background:rgba(255,255,255,.14);border
     <div class="field-hint" id="onboardDateHint" role="status" aria-live="polite"></div>
     </div>
     <div data-onboard-step="2" style="display:none;">
-    <label for="onboardMembers">成員（包含你自己） <span class="hint">用逗號或空格分開，例如：阿明 小華</span></label>
+    <label for="onboardMembers">成員（包含你自己） <span class="hint">用逗號或空格分開</span></label>
     <input type="text" id="onboardMembers" maxlength="200" placeholder="輸入同行成員姓名">
     <div class="field-hint" id="onboardMemberHint" role="status" aria-live="polite"></div>
     </div>
@@ -494,7 +494,6 @@ header.app-head .btn-ghost{color:#FBF4E8;background:rgba(255,255,255,.14);border
     </div>
     <button type="button" class="btn btn-primary" id="createFirstTripBtn" style="display:none;margin-top:8px;">建立旅程，開始記帳</button>
     <div style="height:8px;"></div>
-    <button type="button" class="btn btn-ghost" id="onboardSampleBtn">用範例試試（範例可刪除）</button>
     <p class="sub" id="legacyCleanNote" style="display:none;margin-top:10px;"></p>
     <div id="legacySyncPrompt" style="display:none;margin-top:12px;">
       <p class="sub">同步開啟中，不會默默刪除雲端。請用上方卡片選擇清除或保留；清除只清這台裝置並移除本機同步碼，雲端帳本不受影響，之後可用邀請連結重新加入。</p>
@@ -722,7 +721,7 @@ header.app-head .btn-ghost{color:#FBF4E8;background:rgba(255,255,255,.14);border
   <!-- ============ 設定 ============ -->
   <section class="tab-panel" id="tab-settings">
     <p class="settings-lead">常用設定在這裡，進階功能收在最下方。</p>
-    <p class="sub" id="appVersionNote" style="text-align:right;margin:0 4px 8px;">旅遊分帳 v9.3</p>
+    <p class="sub" id="appVersionNote" style="text-align:right;margin:0 4px 8px;">旅遊分帳 v9.4</p>
     <div class="card">
       <h2>這趟行程</h2>
       <p class="sub" id="tripModeHint">目前行程，改好按「儲存行程」。</p>
@@ -769,7 +768,7 @@ header.app-head .btn-ghost{color:#FBF4E8;background:rgba(255,255,255,.14);border
       <div id="memberList"></div>
       <label for="memberNameInput">新增成員姓名</label>
       <div class="row">
-        <input type="text" id="memberNameInput" maxlength="20" placeholder="例如：阿明">
+        <input type="text" id="memberNameInput" maxlength="20" placeholder="輸入成員姓名">
         <button type="button" class="btn btn-teak" id="addMemberBtn" style="flex:0 0 110px;">新增成員</button>
       </div>
       <div class="field-hint" id="memberHint" role="status" aria-live="polite"></div>
@@ -965,7 +964,6 @@ header.app-head .btn-ghost{color:#FBF4E8;background:rgba(255,255,255,.14);border
       <button type="button" class="btn btn-teak" id="exportJsonBtn" style="margin-bottom:8px;">匯出 JSON 備份（全部行程）</button>
       <button type="button" class="btn btn-ghost" id="importJsonBtn" style="margin-bottom:8px;">匯入 JSON 備份…</button>
       <input type="file" id="importJsonInput" accept=".json,application/json" style="display:none;">
-      <button type="button" class="btn btn-ghost" id="loadSampleBtn" style="margin-bottom:8px;">用範例試試（範例可刪除）</button>
       <div class="note-box">匯入前會自動先下載一份現有資料備份，避免匯入錯誤把資料蓋掉。</div>
     </div>
 
@@ -979,7 +977,7 @@ header.app-head .btn-ghost{color:#FBF4E8;background:rgba(255,255,255,.14);border
 </details>
   </section>
   <footer class="app-footer">
-    <a href="https://kavida-studio.vercel.app/" target="_blank" rel="noopener noreferrer">旅遊分帳 · Developed by KAVIDA</a> <span>v9.3</span>
+    <a href="https://kavida-studio.vercel.app/" target="_blank" rel="noopener noreferrer">旅遊分帳 · Developed by KAVIDA</a> <span>v9.4</span>
   </footer>
 </div>
 
@@ -1046,7 +1044,7 @@ function currencySymbol(code) {
 }
 function localCurrency() { var t = null; try { t = activeTrip(); } catch (e) {} return (t && t.fx && t.fx.from) || 'TWD'; }
 function homeCurrency() { var t = null; try { t = activeTrip(); } catch (e) {} return (t && t.fx && t.fx.to) || 'TWD'; }
-function defaultFx() { return { from: 'TWD', to: 'TWD', rate: 1, mode: 'auto', source: '預設匯率', updatedAt: null, autoRate: null, error: null }; }
+function defaultFx() { return { from: '', to: '', rate: 0, mode: 'auto', source: '尚未選擇幣種', updatedAt: null, autoRate: null, error: null }; }
 function normalizeFx(trip, legacyRate) {
   var fx = trip.fx || {};
   var from = (typeof fx.from === 'string' && /^[A-Z]{3}$/.test(fx.from)) ? fx.from : 'TWD';
@@ -1373,7 +1371,7 @@ function updateAdvSummary() {
 }
 function defaultTrip(name, memberNames) {
   return {
-    id: uid(), name: name || '我的旅程',
+    id: uid(), name: name || '',
     destination: '',
     theme: '',
     fx: defaultFx(),
@@ -1385,11 +1383,11 @@ function defaultTrip(name, memberNames) {
   };
 }
 /* v5.3.1：全新使用者空白開始。defaultState 只回空白狀態，
-   不預填目的地、成員、預算；範例只能由使用者按「用範例試試」載入。
+   不預填目的地、成員、預算；不提供範例行程或範例成員。
    既有本機/雲端資料不走這裡，過去有效紀錄完整保留。 */
 var JPY_TWD_FALLBACK_RATE = 0.2049; /* 使用者選日圓時的暫用匯率，開啟後自動抓取覆蓋 */
 function emptyState() {
-  return { version: 1, rate: DEFAULT_RATE, trips: [], activeTripId: null, deletedIds: [],
+  return { version: 1, rate: 0, trips: [], activeTripId: null, deletedIds: [],
     customCurrencies: [], favoriteDestinations: [] };
 }
 function defaultState() { return emptyState(); }
@@ -1400,18 +1398,19 @@ function defaultState() { return emptyState(); }
    ＋行程名/目的地含迪士尼或為預設名 → 舊內建預設，不論 theme、預算、匯率模式、日期。
    成員被改名/增刪、或有任何消費/儲值，才視為使用者真實編輯，一律保留。
    成員指紋用跳脫碼寫，避免把舊名單當內建資料出貨。 */
-var LEGACY_PRESET_MEMBERS = ['\u61b2\u54e5', '\u8431', '\u5c0f\u5be6'];
+var LEGACY_PRESET_MEMBER_HASHES = [6095378, 143764, 6309132];
+function legacyNameHash(v){var h=5381,str=String(v||'');for(var i=0;i<str.length;i++)h=(((h*33)^str.charCodeAt(i))>>>0);return h;}
 var legacyPresetCleanedCount = 0;
 var legacyPresetSyncPending = false;
 function isUntouchedLegacyPresetTrip(t) {
   if (!t || typeof t !== 'object') return false;
   if ((t.expenses || []).length || (t.topups || []).length || (t.deletedMembers || []).length) return false;
   var names = (t.members || []).map(function (m) { return m && m.name; });
-  if (names.length !== LEGACY_PRESET_MEMBERS.length) return false;
-  for (var i = 0; i < names.length; i++) if (names[i] !== LEGACY_PRESET_MEMBERS[i]) return false;
+  if (names.length !== LEGACY_PRESET_MEMBER_HASHES.length) return false;
+  for (var i = 0; i < names.length; i++) if (legacyNameHash(names[i]) !== LEGACY_PRESET_MEMBER_HASHES[i]) return false;
   var name = (t.name || '').trim(), dest = (t.destination || '').trim();
-  var presetNames = ['\u6771\u4eac\u8fea\u58eb\u5c3c', '\u6211\u7684\u65c5\u7a0b', '\u5bb6\u65cf\u65c5\u904a\u884c'];
-  if (presetNames.indexOf(name) !== -1) return true;
+  var presetNameHashes = [874648293, 2393530398, 455879423];
+  if (presetNameHashes.indexOf(legacyNameHash(name)) !== -1) return true;
   if (name.indexOf('\u8fea\u58eb\u5c3c') !== -1 || dest.indexOf('\u8fea\u58eb\u5c3c') !== -1) return true;
   return false;
 }
@@ -1421,8 +1420,8 @@ function isLegacyPresetCandidate(t) {
   if (!t || typeof t !== 'object') return false;
   if ((t.expenses || []).length || (t.topups || []).length) return false;
   var name = (t.name || '').trim(), dest = (t.destination || '').trim();
-  var presetNames = ['\u6771\u4eac\u8fea\u58eb\u5c3c', '\u6211\u7684\u65c5\u7a0b', '\u5bb6\u65cf\u65c5\u904a\u884c'];
-  return presetNames.indexOf(name) !== -1 ||
+  var presetNameHashes = [874648293, 2393530398, 455879423];
+  return presetNameHashes.indexOf(legacyNameHash(name)) !== -1 ||
     name.indexOf('\u8fea\u58eb\u5c3c') !== -1 || dest.indexOf('\u8fea\u58eb\u5c3c') !== -1;
 }
 function legacyPresetCandidates(s) {
@@ -1486,7 +1485,7 @@ function removeLegacyPresetTrips(s) {
   delete s.tokyoDisneyAddedV2;
   if (!s.trips.length && Array.isArray(s.favoriteDestinations)) {
     var favNames = s.favoriteDestinations.map(function (d) { return d && d.name; }).sort().join(',');
-    if (favNames === ['\u6771\u4eac\u8fea\u58eb\u5c3c', '\u6e05\u9081'].sort().join(',')) s.favoriteDestinations = [];
+    if (s.favoriteDestinations.length===2 && s.favoriteDestinations.every(function(d){return [874648293,6217505].indexOf(legacyNameHash(d&&d.name))!==-1;})) s.favoriteDestinations = [];
   }
   return removed;
 }
@@ -1944,7 +1943,7 @@ function showOnboardStep(n) {
     /* 目的地只建議不自動填入，幣種空白由使用者選 */ if (sel && sug && !sel.value) sel.title='建議幣種 '+sug;
     /* v7.2 未知目的地：常駐警示＋確認勾選由 validateInstant 顯示，不只跳 toast */
     var home = $('onboardHomeCurrency');
-    if (home && !home.dataset.touched && !home.value) home.value = 'TWD';
+    
   }
   if (typeof validateInstant === 'function') validateInstant();
 }
@@ -2480,7 +2479,7 @@ function renderOnboarding() {
   var __roEmpty = empty && typeof isReadonlyRole === 'function' && isReadonlyRole(); /* v7.1 唯讀空帳不顯示三步建立表單 */
   var __roNote = document.getElementById('readonlyEmptyNote');
   if (__roNote) __roNote.style.display = __roEmpty ? 'block' : 'none';
-  if (card) card.querySelectorAll('[data-onboard-step], .onboard-steps, #onboardBackBtn, #onboardNextBtn, #createFirstTripBtn, #onboardSampleBtn')
+  if (card) card.querySelectorAll('[data-onboard-step], .onboard-steps, #onboardBackBtn, #onboardNextBtn, #createFirstTripBtn')
     .forEach(function (el) { el.style.display = __roEmpty ? 'none' : ''; });
   /* v7.2 唯讀空帳標題＋副標整組切換，非唯讀/有行程時整組還原 */
   var __obTitle = document.getElementById('onboardTitle');
@@ -2510,7 +2509,7 @@ function renderOnboarding() {
     sel.innerHTML = '<option value="">請選擇幣種</option>' + effectiveCurrencies().map(function (c) {
       return '<option value="' + escHtml(c) + '">' + escHtml(currencyName(c)) + '</option>';
     }).join('');
-    sel.value = keep && effectiveCurrencies().indexOf(keep) !== -1 ? keep : (id === 'onboardLocalCurrency' ? '' : 'TWD');
+    sel.value = keep && effectiveCurrencies().indexOf(keep) !== -1 ? keep : '';
   });
   var badge = $('rateBadge'); if (badge) badge.textContent = '尚未建立旅程';
   var sub = $('headSubtitle'); if (sub) sub.textContent = __roEmpty ? '唯讀權限 · 等待管理人建立行程' : '空白開始 · 建立你的第一趟旅程'; /* v7.2 */
@@ -2541,7 +2540,7 @@ function createFirstTrip() {
     try { localStorage.removeItem(SYNC_CONFIG_KEY); localStorage.removeItem(SYNC_META_KEY); localStorage.removeItem(STORAGE_KEY + '-pending-rotate'); } catch (e) {} /* v7.0 */
   }
   var from = $('onboardLocalCurrency').value || ''; if (!from) { showToast('請先選當地幣種，任何幣種都可以，不會預設泰銖'); return; }
-  var to = $('onboardHomeCurrency').value || 'TWD';
+  var to = $('onboardHomeCurrency').value || ''; if (!to) { showToast('請先選回家幣種，任何幣種都可以'); return; }
   var t = defaultTrip(dest, names);
   t.destination = dest;
   t.startDate = start; t.endDate = end;
@@ -3761,7 +3760,6 @@ function renderNewTripCurrencySelects() {
     }).join('');
     if (keep && effectiveCurrencies().indexOf(keep) !== -1) sel.value = keep;
   });
-  if (!h.value) h.value = 'TWD';
 }
 function renderDestinationSettings() {
   var trip = activeTrip();
@@ -4595,7 +4593,7 @@ var READONLY_DISABLE_IDS = ['saveExpenseBtn','copyLastExpenseBtn','cancelEditBtn
   'saveBudgetBtn','saveBudgetBtn2','addMemberBtn','memberNameInput','saveDestinationBtn','addTripBtn', /* v6.2 取消新增不鎖，唯讀也能離開新增模式 */
   'deleteTripBtn','addDestinationFavBtn','saveCurrencyBtn','swapCurrencyBtn','saveRateBtn',
   'restoreAutoRateBtn','refreshRateBtn','refreshRateBtnTop','addCustomCurrencyBtn','importJsonBtn',
-  'loadSampleBtn','goSettingsBtn','lineJoinBtn','createBackendCodeBtn','clearDataBtn', /* v6.8 唯讀不能清全部，只清本機副本 */ /* v6.7 清除本機永遠允許，唯讀也能移除自己手機副本 */
+  'goSettingsBtn','lineJoinBtn','createBackendCodeBtn','clearDataBtn', /* v6.8 唯讀不能清全部，只清本機副本 */ /* v6.7 清除本機永遠允許，唯讀也能移除自己手機副本 */
   'inviteMemberBtn','inviteReadonlyBtn','rotateCodesBtn','memberInviteCodeShowBtn','memberInviteCodeCopyBtn','readonlyInviteCodeShowBtn','readonlyInviteCodeCopyBtn', /* v8.2 */'expDate','expAmount','expCategory','expPayer',
   'expNote','topupDate','topupMember','topupAmount','topupNote','budgetTotalInput','tripNameInput',
   'tripStartInput','tripEndInput','tripDestinationInput','localCurrencySelect','homeCurrencySelect',
@@ -5035,7 +5033,7 @@ function markSyncFailure(err, prefix) {
   meta.lastError = (err && err.message) ? err.message : String(err);
   meta.pendingSync = true;
   /* v6.8 400/403/413 重推同一份不會成功：停自動重推，避免 pending 迴圈與誤判紀錄消失；手動同步或改資料後再試 */
-  if (err && [400, 403, 413].indexOf(err.status) >= 0) { meta.syncBlocked = true; meta.syncBlockedVersion = 'v9.3'; meta.syncBlockedAt = Date.now(); } /* v8.5 新版自動重試 */
+  if (err && [400, 403, 413].indexOf(err.status) >= 0) { meta.syncBlocked = true; meta.syncBlockedVersion = 'v9.4'; meta.syncBlockedAt = Date.now(); } /* v8.5 新版自動重試 */
   var __retryMs = 0;
   if (err && (err.status === 401 || err.status === 429)) __retryMs = notePollFailure(err.status, err.retryAfterSec); /* v7.7/v7.8 */
   saveSyncMeta(meta);
@@ -5606,7 +5604,7 @@ async function autoRefreshSync(reason) {
   __syncRefreshing = true;
   try {
     var meta = loadSyncMeta();
-    if (meta.syncBlocked && meta.syncBlockedVersion !== 'v9.3') { meta.syncBlocked = false; saveSyncMeta(meta); } /* v8.5 舊版被擋、新版開啟自動重試，不用手動刪紀錄 */
+    if (meta.syncBlocked && meta.syncBlockedVersion !== 'v9.4') { meta.syncBlocked = false; saveSyncMeta(meta); } /* v8.5 舊版被擋、新版開啟自動重試，不用手動刪紀錄 */
     if (meta.pendingSync && !meta.syncBlocked && loadSyncConfig().backend.role !== 'readonly') { /* v6.8 被拒不自動重推，改拉雲端 */
       await pushToCloud(); /* 有待傳先上傳，伺服器合併回傳含團員新紀錄 */
     } else {
@@ -6189,7 +6187,7 @@ function downloadFile(filename, text, mime) {
 var __exportSkipRecord = false; /* 匯入前的自動備份不算正式匯出，匯入後仍會提醒 */
 function exportJson() {
   var stamp = todayStr();
-  downloadFile('family-ledger-backup-' + stamp + '-' + new Date().toTimeString().slice(0, 8).replace(/:/g, '') + '.json', JSON.stringify(state, null, 2));
+  downloadFile('travel-ledger-backup-' + stamp + '-' + new Date().toTimeString().slice(0, 8).replace(/:/g, '') + '.json', JSON.stringify(state, null, 2));
   if (!__exportSkipRecord && typeof recordBackupExport === 'function') recordBackupExport(); /* v6.6 匯出成功記錄時間，不再重複提醒 */
   showToast('已下載 JSON 備份');
   if (typeof renderV66Banners === 'function') renderV66Banners();
@@ -6205,7 +6203,7 @@ function exportCsv() {
   var csv = '\uFEFF' + rows.map(function (r) {
     return r.map(function (v) { var t = String(v); if (/^[\s\u0000-\u001F]*[=+\-@]/.test(t)) t = "'" + t; /* v6.7 CSV 公式注入中和含前置空白 */ return '"' + t.replace(/"/g, '""') + '"'; }).join(',');
   }).join('\n');
-  downloadFile('family-ledger-' + trip.name.replace(/[\\/:*?"<>|]/g, '') + '-' + todayStr() + '.csv', csv, 'text/csv');
+  downloadFile('travel-ledger-' + trip.name.replace(/[\\/:*?"<>|]/g, '') + '-' + todayStr() + '.csv', csv, 'text/csv');
   showToast('已匯出 CSV（' + (rows.length - 1) + ' 筆）');
 }
 function importJsonFile(file) {
@@ -6306,39 +6304,6 @@ function importJsonFile(file) {
   };
   reader.readAsText(file);
 }
-function loadSampleData() {
-  if (typeof isReadonlyRole === 'function' && isReadonlyRole()) { showToast('唯讀權限只能查看，不能載入範例'); return; }
-  var syncOnSample = false;
-  try { syncOnSample = typeof syncIsEnabled === 'function' && syncIsEnabled(); } catch (e) {}
-  if (syncOnSample && state.trips.length && !loadSampleData._confirmed) {
-    showConfirm('載入範例行程？', '同步開啟中：範例行程會同步給所有團員，大家手機都會多一趟範例，且你會切到範例行程。確定要載入嗎？',
-      '確定載入範例', function () { loadSampleData._confirmed = true; loadSampleData(); loadSampleData._confirmed = false; });
-    return;
-  }
-  if (state.trips.some(function (x) { return x.name === '範例行程（可刪除）'; })) {
-    showToast('範例行程已經在了，不重複新增'); return;
-  }
-  var t = defaultTrip('範例行程（可刪除）', ['成員 A', '成員 B', '成員 C']);
-  t.destination = '範例目的地'; t.fx = { from: 'TWD', to: 'TWD', rate: 1, mode: 'auto', source: '範例幣種，可修改', updatedAt: null, autoRate: 1, error: null };
-  t.startDate = todayStr(); t.endDate = todayStr();
-  var a = t.members[0], b = t.members[1];
-  var c = t.members[2];
-  t.expenses = [
-    { id: uid(), createdAt: Date.now(), date: todayStr(), amount: 300, category: '餐飲', note: 'A 付 300 平均分', payer: a.id, split: 'avg', participants: [a.id, b.id, c.id], custom: null },
-    { id: uid(), createdAt: Date.now() + 1, date: todayStr(), amount: 150, category: '購物', note: 'B 付 150 自付', payer: b.id, split: 'self', participants: [b.id], custom: null },
-    { id: uid(), createdAt: Date.now() + 2, date: todayStr(), amount: 90, category: '交通', note: '公款付 90 平均分', payer: 'pool', split: 'avg', participants: [a.id, b.id, c.id], custom: null }
-  ];
-  t.topups = [
-    { id: uid(), date: todayStr(), memberId: a.id, amount: 60, note: '範例儲值' },
-    { id: uid(), date: todayStr(), memberId: b.id, amount: 60, note: '範例儲值' }
-  ];
-  t.budget = { total: 1000, byCategory: { '餐飲': 500, '購物': 300, '交通': 200 } };
-  state.trips.push(t);
-  state.activeTripId = t.id;
-  save(); renderAll();
-  showToast('已載入範例行程（可刪除），請到「結算」頁查看');
-}
-
 
 /* ---- v6.6 備份提醒 / 加到主畫面 / 離線確認（提醒狀態只存本機，不進帳本、不進備份） ---- */
 var BACKUP_META_KEY = 'family-ledger-backup-meta-v1';
@@ -6566,7 +6531,7 @@ function bindEvents() {
     renderNewTripCurrencySelects();
     var l = $('newTripLocalSelect'), h = $('newTripHomeSelect');
     if (l) l.value = '';
-    if (h) h.value = 'TWD';
+    if (h) h.value = '';
     setNewTripMode(true);
     switchTab('settings');
     showToast('新增行程模式：填好按下方「新增行程」，目前行程不會被改掉');
@@ -6852,7 +6817,7 @@ function bindEvents() {
 "
        目的地是日本且使用者沒自己改過幣種時，自動改為 JPY→TWD。 */
     var nFrom = ($('newTripLocalSelect') && $('newTripLocalSelect').value) || '';
-    var nTo = ($('newTripHomeSelect') && $('newTripHomeSelect').value) || 'TWD';
+    var nTo = ($('newTripHomeSelect') && $('newTripHomeSelect').value) || ''; if (!nTo) { showToast('請先選回家幣種，任何幣種都可以'); return; }
     if (!newTripCurrencyDirty) {
       var sug = suggestFxForDestination(t.destination, nFrom, nTo);
       nFrom = sug.from; nTo = sug.to;
@@ -7083,7 +7048,6 @@ function bindEvents() {
       showToast(removed ? '已清除舊預設，回到空白開始（雲端帳本不受影響）' : '沒有找到舊預設行程');
     });
   });
-  $('loadSampleBtn').addEventListener('click', loadSampleData);
   $('createFirstTripBtn').addEventListener('click', createFirstTrip);
   $('onboardNextBtn').addEventListener('click', function () {
     if (validateOnboardStep(__onboardStep)) showOnboardStep(__onboardStep + 1);
@@ -7103,7 +7067,6 @@ function bindEvents() {
   var __nextDismiss = $('nextStepDismissBtn');
   if (__nextDismiss) __nextDismiss.addEventListener('click', function () { $('nextStepCard').style.display = 'none'; }); /* v7.2 */
   showOnboardStep(1);
-  $('onboardSampleBtn').addEventListener('click', loadSampleData);
   $('clearDataBtn').addEventListener('click', function () {
     var allExp = 0, allTop = 0, allMem = 0;
     state.trips.forEach(function (t) { allExp += (t.expenses || []).length; allTop += (t.topups || []).length; allMem += (t.members || []).length; });
