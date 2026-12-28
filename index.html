@@ -402,6 +402,17 @@ header.app-head .btn-ghost{color:#FBF4E8;background:rgba(255,255,255,.14);border
 .next-step-card p{white-space:pre-line;}
 .currency-confirm{display:flex;align-items:center;gap:8px;font-size:.95rem;}
 .currency-confirm input{width:22px;height:22px;min-height:22px;flex:0 0 auto;}
+
+/* v9.6 輸入框對比：已輸入深色清楚、placeholder 灰但看得見，深淺模式分明 */
+select,input,textarea{color:#141A16!important;-webkit-text-fill-color:#141A16;opacity:1;background:#FFFFFF!important;font-weight:600;}
+input::placeholder,textarea::placeholder{color:#68736B!important;-webkit-text-fill-color:#68736B;opacity:1!important;font-weight:400;}
+input[type="date"],input[type="number"],input[type="text"],input[type="search"],input[type="password"],select{color:#141A16!important;-webkit-text-fill-color:#141A16;}
+input:disabled,select:disabled,textarea:disabled{color:#3E4A42!important;-webkit-text-fill-color:#3E4A42;opacity:1;background:#EEF1EC!important;}
+@media (prefers-color-scheme: dark){
+  select,input,textarea{color:#F4F7F4!important;-webkit-text-fill-color:#F4F7F4;background:#252C26!important;}
+  input::placeholder,textarea::placeholder{color:#B9C4BB!important;-webkit-text-fill-color:#B9C4BB;opacity:1!important;}
+  input:disabled,select:disabled,textarea:disabled{color:#D7DED8!important;-webkit-text-fill-color:#D7DED8;background:#1E251F!important;}
+}
 </style>
 </head>
 <body>
@@ -721,7 +732,7 @@ header.app-head .btn-ghost{color:#FBF4E8;background:rgba(255,255,255,.14);border
   <!-- ============ 設定 ============ -->
   <section class="tab-panel" id="tab-settings">
     <p class="settings-lead">常用設定在這裡，進階功能收在最下方。</p>
-    <p class="sub" id="appVersionNote" style="text-align:right;margin:0 4px 8px;">旅遊分帳 v9.5</p>
+    <p class="sub" id="appVersionNote" style="text-align:right;margin:0 4px 8px;">旅遊分帳 v9.6</p>
     <div class="card">
       <h2>這趟行程</h2>
       <p class="sub" id="tripModeHint">目前行程，改好按「儲存行程」。</p>
@@ -977,7 +988,7 @@ header.app-head .btn-ghost{color:#FBF4E8;background:rgba(255,255,255,.14);border
 </details>
   </section>
   <footer class="app-footer">
-    <a href="https://kavida-studio.vercel.app/" target="_blank" rel="noopener noreferrer">旅遊分帳 · Developed by KAVIDA</a> <span>v9.5</span>
+    <a href="https://kavida-studio.vercel.app/" target="_blank" rel="noopener noreferrer">旅遊分帳 · Developed by KAVIDA</a> <span>v9.6</span>
   </footer>
 </div>
 
@@ -5038,7 +5049,7 @@ function markSyncFailure(err, prefix) {
   meta.lastError = (err && err.message) ? err.message : String(err);
   meta.pendingSync = true;
   /* v6.8 400/403/413 重推同一份不會成功：停自動重推，避免 pending 迴圈與誤判紀錄消失；手動同步或改資料後再試 */
-  if (err && [400, 403, 413].indexOf(err.status) >= 0) { meta.syncBlocked = true; meta.syncBlockedVersion = 'v9.5'; meta.syncBlockedAt = Date.now(); } /* v8.5 新版自動重試 */
+  if (err && [400, 403, 413].indexOf(err.status) >= 0) { meta.syncBlocked = true; meta.syncBlockedVersion = 'v9.6'; meta.syncBlockedAt = Date.now(); } /* v8.5 新版自動重試 */
   var __retryMs = 0;
   if (err && (err.status === 401 || err.status === 429)) __retryMs = notePollFailure(err.status, err.retryAfterSec); /* v7.7/v7.8 */
   saveSyncMeta(meta);
@@ -5609,7 +5620,7 @@ async function autoRefreshSync(reason) {
   __syncRefreshing = true;
   try {
     var meta = loadSyncMeta();
-    if (meta.syncBlocked && meta.syncBlockedVersion !== 'v9.5') { meta.syncBlocked = false; saveSyncMeta(meta); } /* v8.5 舊版被擋、新版開啟自動重試，不用手動刪紀錄 */
+    if (meta.syncBlocked && meta.syncBlockedVersion !== 'v9.6') { meta.syncBlocked = false; saveSyncMeta(meta); } /* v8.5 舊版被擋、新版開啟自動重試，不用手動刪紀錄 */
     if (meta.pendingSync && !meta.syncBlocked && loadSyncConfig().backend.role !== 'readonly') { /* v6.8 被拒不自動重推，改拉雲端 */
       await pushToCloud(); /* 有待傳先上傳，伺服器合併回傳含團員新紀錄 */
     } else {
@@ -7444,10 +7455,32 @@ window.addEventListener('storage', function (e) {
     }
   } catch (err) {}
 });
-/* v6.7 PWA：離線冷啟動可開（網路優先，同步 API 不快取） */
-if ('serviceWorker' in navigator && location.protocol === 'https:') {
-  window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });
-}
+/* v9.6 LINE 快取修正：強制檢查新版、SW 接管後只重載一次，不迴圈 */
+(function(){
+  var APP_VERSION='9.6';
+  function reloadOnce(key){
+    try{ if(sessionStorage.getItem(key)) return; sessionStorage.setItem(key,'1'); }catch(e){}
+    var u=new URL(location.href); u.searchParams.set('__v',APP_VERSION+'-'+Date.now()); location.replace(u.toString());
+  }
+  /* LINE LIFF / WebView 常吃舊 index：開頁向伺服器要最新版號，不同就重載一次 */
+  try{
+    fetch('./index.html?__check='+Date.now(),{cache:'no-store',headers:{'Cache-Control':'no-cache'}}).then(function(r){return r.ok?r.text():'';}).then(function(t){
+      var m=t.match(/旅遊分帳 v([0-9]+\.[0-9]+)/);
+      if(m&&m[1]!==APP_VERSION) reloadOnce('tl-reload-'+m[1]);
+    }).catch(function(){});
+  }catch(e){}
+  if('serviceWorker' in navigator && location.protocol==='https:'){
+    var hadController=!!navigator.serviceWorker.controller;
+    navigator.serviceWorker.addEventListener('controllerchange',function(){
+      if(hadController) reloadOnce('tl-sw-reload-'+APP_VERSION);
+    });
+    window.addEventListener('load',function(){
+      navigator.serviceWorker.register('sw.js?v='+APP_VERSION,{updateViaCache:'none'}).then(function(reg){
+        if(reg&&reg.update) return reg.update();
+      }).catch(function(){});
+    });
+  }
+})();
 </script>
 </body>
 </html>
