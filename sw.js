@@ -1,8 +1,8 @@
 'use strict';
-/* 旅遊分帳 Service Worker v9.4：離線冷啟動可開。
+/* 旅遊分帳 Service Worker v9.5：離線冷啟動可開。
    網路優先：有網路永遠拿最新版；離線才用快取的 app shell。
    同步 API（/api/）永不快取，帳本資料不進 Cache Storage。 */
-var CACHE = 'travel-ledger-shell-v9.4';
+var CACHE = 'travel-ledger-shell-v9.5';
 var SHELL = ['./', './index.html', './manifest.webmanifest', './icon.svg'];
 
 self.addEventListener('install', function (e) {
@@ -45,15 +45,15 @@ self.addEventListener('push', function (event) {
   event.waitUntil(self.registration.showNotification(data.title || '旅遊分帳', {
     body: data.body || '團員新增了一筆消費',
     icon: '/icon.svg', badge: '/icon.svg',
-    data: { url: data.url || '/' }, tag: data.tag || 'ledger-new', renotify: true /* v9.4 同tag新消費重新提醒,不被舊通知靜默取代 */
+    data: { url: data.url || '/' }, tag: data.tag || 'ledger-new', renotify: true /* v9.5 同tag新消費重新提醒,不被舊通知靜默取代 */
   }));
 });
 self.addEventListener('notificationclick', function (event) {
   event.notification.close();
   var url = (event.notification.data && event.notification.data.url) || '/';
-  if (typeof url !== 'string' || url.charAt(0) !== '/' || url.charAt(1) === '/' || url.indexOf('\\') !== -1 || /[\u0000-\u001F\u007F]/.test(url)) url = '/'; /* v9.4 通知連結只開本站路徑,反斜線/控制字元(/\\evil)也不開外部網址 */
+  if (typeof url !== 'string' || url.charAt(0) !== '/' || url.charAt(1) === '/' || url.indexOf('\\') !== -1 || /[\u0000-\u001F\u007F]/.test(url)) url = '/'; /* v9.5 通知連結只開本站路徑,反斜線/控制字元(/\\evil)也不開外部網址 */
   event.waitUntil(clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (list) {
-    for (var i = 0; i < list.length; i++) { if ('focus' in list[i]) { var c=list[i]; if (c.url && new URL(c.url).pathname !== url && 'navigate' in c) return c.navigate(url).then(function(n){return (n||c).focus();}).catch(function(){return c.focus();}); return c.focus(); } } /* v9.4 已開視窗也要導到通知路徑,不只聚焦舊頁 */
+    for (var i = 0; i < list.length; i++) { if ('focus' in list[i]) { var c=list[i]; if (c.url && new URL(c.url).pathname !== url && 'navigate' in c) return c.navigate(url).then(function(n){return (n||c).focus();}).catch(function(){return c.focus();}); return c.focus(); } } /* v9.5 已開視窗也要導到通知路徑,不只聚焦舊頁 */
     return clients.openWindow(url);
   }));
 });
