@@ -564,7 +564,13 @@ table.settle td:first-child{white-space:normal;min-width:56px;}
 }
 
 /* ===== v9.11 結算圖卡與結案流程：米白留白、細線、無 emoji ===== */
-.settle-card-preview{background:#F7F3EA;color:#22312A;border:1px solid #E3DCCB;border-radius:18px;padding:22px 20px 16px;box-shadow:0 10px 28px rgba(34,49,42,.08)}
+.settle-card-preview{position:relative;overflow:hidden;isolation:isolate;background:#F7F3EA;color:#22312A;border:1px solid #E3DCCB;border-radius:18px;padding:22px 20px 16px;box-shadow:0 10px 28px rgba(34,49,42,.08)}
+/* v9.12 復古海報目的地背景：五色淡化、紙面覆蓋，文字可讀優先 */
+.settle-card-preview .sc-poster{position:absolute;inset:0;z-index:0;pointer-events:none}
+.settle-card-preview .sc-poster svg{display:block;width:100%;height:100%}
+.settle-card-preview .sc-paper{position:absolute;inset:0;z-index:1;pointer-events:none;background:linear-gradient(180deg,rgba(247,243,234,.86) 0%,rgba(247,243,234,.68) 38%,rgba(247,243,234,.78) 72%,rgba(247,243,234,.92) 100%)}
+.settle-card-preview .sc-content{position:relative;z-index:2;text-shadow:0 1px 0 rgba(247,243,234,.9)}
+.settle-card-preview .sc-bar{background:rgba(232,225,207,.82)}
 .settle-card-preview .sc-eyebrow{font-size:.72rem;letter-spacing:.22em;color:#7A7566}
 .settle-card-preview .sc-title{font-size:1.35rem;font-weight:800;margin:6px 0 2px}
 .settle-card-preview .sc-sub{font-size:.85rem;color:#6B7268}
@@ -584,6 +590,20 @@ table.settle td:first-child{white-space:normal;min-width:56px;}
 .close-step .cs-body{flex:1;min-width:0}
 .close-step .cs-t{font-weight:800}
 .close-step .cs-d{font-size:.88rem;opacity:.75;margin-top:2px}
+
+/* ===== v9.12 品牌字定版（Cc 2027-01-01：品牌名稱超醜、細節重要）=====
+   頁尾與結算圖卡不再用系統字體打品牌名，改品牌字第 3 版定版向量：
+   K 完整直束加斜筆、A 無橫槓、V 標準、I 單直束、D 方圓碗接合平滑，
+   筆畫 40、字距約 40 光學收緊、viewBox 0 0 1096 256（規格見 brand-font-reference）。
+   小角落安靜不搶：頁尾寬 62px、圖卡寬 76px；overflow visible＋容器留白，K 不裁切。
+   顏色走 currentColor：頁尾隨 --muted 深淺模式自動切換，圖卡米白底用深墨綠。 */
+.brand-wordmark{display:inline-block;line-height:0;overflow:visible;flex:0 0 auto}
+.brand-wordmark svg{display:block;width:100%;height:auto;overflow:visible}
+.app-footer a{display:inline-flex;align-items:center;gap:7px;flex-wrap:wrap;justify-content:center}
+.app-footer .brand-wordmark{width:62px;color:var(--muted)}
+.settle-card-preview .sc-brand{color:#3E5648;line-height:0}
+.settle-card-preview .sc-brand .brand-wordmark{width:76px}
+@media (prefers-color-scheme: dark){.app-footer .brand-wordmark{color:var(--muted)}}
 </style>
 </head>
 <body>
@@ -931,7 +951,7 @@ table.settle td:first-child{white-space:normal;min-width:56px;}
     <div class="zone-head"><h2 class="zone-title">設定</h2><p class="zone-sub">行程、成員、幣種與邀請。進階功能收在最下方，不常用不用開。</p>
     <div class="zone-nav" aria-label="設定區內捷徑"><button type="button" class="zone-chip" data-scroll-to="group-trip">行程與成員</button><button type="button" class="zone-chip" data-scroll-to="group-currency">幣種與邀請</button><button type="button" class="zone-chip" data-scroll-to="group-more">更多設定</button></div>
     </div>
-    <p class="sub" id="appVersionNote" style="text-align:right;margin:0 4px 8px;">旅遊分帳 v9.11</p>
+    <p class="sub" id="appVersionNote" style="text-align:right;margin:0 4px 8px;">旅遊分帳 v9.12</p>
     <div class="group-head" id="group-trip"><span class="group-title">行程與成員</span></div>
     <div class="card">
       <h3>這趟行程</h3>
@@ -1190,7 +1210,7 @@ table.settle td:first-child{white-space:normal;min-width:56px;}
 </details>
   </section>
   <footer class="app-footer">
-    <a href="https://kavida-studio.vercel.app/" target="_blank" rel="noopener noreferrer">旅遊分帳 · Developed by KAVIDA</a> <span>v9.11</span>
+    <a href="https://kavida-studio.vercel.app/" target="_blank" rel="noopener noreferrer" aria-label="旅遊分帳，Developed by KAVIDA"><span>旅遊分帳 · Developed by</span><span class="brand-wordmark" aria-hidden="true"><svg viewBox="0 0 1096 256" focusable="false"><g fill="none" stroke="currentColor" stroke-width="40" stroke-linecap="butt" stroke-linejoin="round"><path d="M20 13 L20 243"/><path d="M165 20 L58 128 L165 240"/><path d="M243 238 L313 25 L383 238"/><path d="M461 18 L531 230 L601 18"/><path d="M773 33 H795 C831 33 857 71 857 128 C857 185 831 223 795 223 H773"/><path d="M685 13 L685 243"/><path d="M935 238 L1005 25 L1075 238"/></g></svg></span></a> <span>v9.12</span>
   </footer>
 </div>
 
@@ -3641,6 +3661,112 @@ function stalePaidHtml(trip, stale) {
 }
 
 /* ===== v9.11 結算圖卡資料（純邏輯）＋結案流程 ===== */
+/* v9.12 品牌字第 3 版定版向量（單一來源：結算預覽與下載圖卡共用，路徑照規格原值） */
+var KAVIDA_WORDMARK_PATHS=['M20 13 L20 243','M165 20 L58 128 L165 240','M243 238 L313 25 L383 238','M461 18 L531 230 L601 18','M773 33 H795 C831 33 857 71 857 128 C857 185 831 223 795 223 H773','M685 13 L685 243','M935 238 L1005 25 L1075 238'];
+function kavidaWordmarkSvg(){return '<span class="brand-wordmark" role="img" aria-label="KAVIDA"><svg viewBox="0 0 1096 256" focusable="false"><g fill="none" stroke="currentColor" stroke-width="40" stroke-linecap="butt" stroke-linejoin="round">'+KAVIDA_WORDMARK_PATHS.map(function(d){return '<path d="'+d+'"/>';}).join('')+'</g></svg></span>';}
+function drawKavidaWordmark(x,right,bottom,width,color){var s=width/1096;x.save();x.translate(right-width,bottom-256*s);x.scale(s,s);x.strokeStyle=color;x.lineWidth=40;x.lineCap='butt';x.lineJoin='round';KAVIDA_WORDMARK_PATHS.forEach(function(d){x.stroke(new Path2D(d));});x.restore();}
+
+/* ===== v9.12 復古海報目的地背景（Cc：依目的地指標圖案淡化作圖卡背景）=====
+   五色鎖定：深墨綠 #23483B、米白 #F7F3EA、橘紅 #D96C47、芥末黃 #D9A441、鐵鏽紅 #A84A32。
+   圖案只作低透明度背景，紙面覆蓋保文字可讀；辨識不到用通用山景，不猜國家。 */
+function destinationPoster(destination,tripName){
+  var t=((destination||'')+' '+(tripName||'')).toLowerCase();
+  var rules=[
+    ['hongkong','HONG KONG',/香港|hong\s*kong|尖沙咀|中環|維多利亞|太平山/],
+    ['japan','JAPAN',/日本|東京|大阪|京都|北海道|沖繩|japan|tokyo|osaka|kyoto|hokkaido|okinawa/],
+    ['thailand','THAILAND',/泰國|清邁|曼谷|thailand|chiang\s*mai|bangkok/],
+    ['taiwan','TAIWAN',/台灣|臺灣|臺北|台北|台中|臺中|高雄|台南|臺南|taiwan|taipei/],
+    ['korea','KOREA',/韓國|首爾|釜山|korea|seoul|busan/]
+  ];
+  for(var i=0;i<rules.length;i++) if(rules[i][2].test(t)) return {key:rules[i][0],label:rules[i][1]};
+  return {key:'generic',label:'ON THE ROAD'};
+}
+function destinationPosterSvg(poster){
+  var common='<circle cx="842" cy="176" r="112" fill="#D96C47" opacity=".34"/><circle cx="842" cy="176" r="150" fill="none" stroke="#D9A441" stroke-width="5" opacity=".28"/>'+
+    '<path d="M0 1180 L210 1010 L390 1120 L590 940 L790 1080 L1080 900 L1080 1350 L0 1350 Z" fill="#23483B" opacity=".16"/>'+
+    '<path d="M0 1260 L260 1120 L520 1210 L780 1080 L1080 1180 L1080 1350 L0 1350 Z" fill="#A84A32" opacity=".12"/>';
+  var motif='';
+  if(poster.key==='hongkong'){
+    /* 維多利亞港天際線＋山頂纜車斜線＋天星小輪剪影，置右上與底部避開金額區 */
+    motif='<g opacity=".52"><path d="M610 520 L1080 300 L1080 560 L610 560 Z" fill="#23483B" opacity=".20"/>'+
+      '<g fill="#23483B"><rect x="650" y="360" width="54" height="200"/><rect x="716" y="300" width="64" height="260"/><path d="M792 560 L792 250 L838 205 L884 560 Z"/><rect x="896" y="330" width="58" height="230"/><path d="M966 560 L966 285 L1012 240 L1058 560 Z"/></g>'+
+      '<g fill="#F7F3EA" opacity=".72"><rect x="668" y="392" width="10" height="14"/><rect x="688" y="430" width="10" height="14"/><rect x="738" y="345" width="10" height="14"/><rect x="758" y="405" width="10" height="14"/><rect x="826" y="330" width="10" height="14"/><rect x="918" y="380" width="10" height="14"/><rect x="1002" y="350" width="10" height="14"/></g>'+
+      '<path d="M70 610 L470 350" stroke="#A84A32" stroke-width="7"/><path d="M70 632 L470 372" stroke="#23483B" stroke-width="4"/>'+
+      '<g transform="translate(250 455) rotate(-33)"><rect x="-58" y="-34" width="116" height="68" rx="10" fill="#D9A441"/><rect x="-42" y="-20" width="24" height="28" fill="#F7F3EA"/><rect x="-8" y="-20" width="24" height="28" fill="#F7F3EA"/><rect x="26" y="-20" width="24" height="28" fill="#F7F3EA"/></g>'+
+      '<g opacity=".9"><path d="M455 1248 L665 1248 L630 1288 L490 1288 Z" fill="#23483B"/><rect x="500" y="1212" width="120" height="36" rx="7" fill="#D96C47"/><rect x="520" y="1222" width="18" height="18" fill="#F7F3EA"/><rect x="552" y="1222" width="18" height="18" fill="#F7F3EA"/><rect x="584" y="1222" width="18" height="18" fill="#F7F3EA"/></g>'+
+      '<path d="M80 1288 Q210 1262 340 1288 T600 1288" fill="none" stroke="#23483B" stroke-width="5" opacity=".5"/></g>';
+  }else if(poster.key==='japan'){
+    motif='<g opacity=".40"><path d="M430 560 L760 250 L1080 560 Z" fill="#23483B"/><path d="M665 335 L760 250 L855 335 L805 365 L760 335 L715 365 Z" fill="#F7F3EA"/>'+
+      '<g fill="#A84A32"><rect x="120" y="470" width="28" height="210"/><rect x="292" y="470" width="28" height="210"/><rect x="82" y="438" width="276" height="30" rx="8"/><rect x="104" y="512" width="232" height="22"/></g></g>';
+  }else if(poster.key==='thailand'){
+    motif='<g opacity=".40"><g fill="#23483B"><path d="M760 560 L760 390 L835 300 L910 390 L910 560 Z"/><path d="M835 300 L835 205 L858 300 Z"/><path d="M610 560 L610 450 L675 385 L740 450 L740 560 Z"/><path d="M930 560 L930 450 L995 385 L1060 450 L1060 560 Z"/></g>'+
+      '<path d="M585 470 Q835 390 1085 470" fill="none" stroke="#A84A32" stroke-width="14"/><circle cx="835" cy="190" r="16" fill="#D9A441"/></g>';
+  }else if(poster.key==='taiwan'){
+    motif='<g opacity=".40"><g fill="#23483B"><path d="M800 560 L828 300 L856 210 L884 300 L912 560 Z"/><rect x="846" y="150" width="20" height="80"/></g>'+
+      '<g fill="#D9A441"><rect x="812" y="360" width="88" height="18"/><rect x="806" y="420" width="100" height="18"/><rect x="800" y="480" width="112" height="18"/></g>'+
+      '<path d="M60 620 L300 430 L520 620 Z" fill="#A84A32" opacity=".55"/></g>';
+  }else if(poster.key==='korea'){
+    motif='<g opacity=".40"><path d="M560 470 Q790 370 1040 470 L980 520 L620 520 Z" fill="#23483B"/><rect x="650" y="520" width="300" height="90" fill="#A84A32"/>'+
+      '<g fill="#F7F3EA"><rect x="690" y="545" width="42" height="65"/><rect x="780" y="545" width="42" height="65"/><rect x="870" y="545" width="42" height="65"/></g>'+
+      '<path d="M180 620 L250 360 L320 620 Z" fill="#23483B"/><circle cx="250" cy="330" r="34" fill="#D9A441"/></g>';
+  }else{
+    motif='<g opacity=".38"><path d="M470 610 L760 320 L1080 610 Z" fill="#23483B"/><path d="M675 405 L760 320 L845 405 L798 435 L760 405 L722 435 Z" fill="#F7F3EA"/>'+
+      '<path d="M90 1240 Q360 1080 560 1180 T1010 1120" fill="none" stroke="#A84A32" stroke-width="8"/></g>';
+  }
+  return '<div class="sc-poster" aria-hidden="true"><svg viewBox="0 0 1080 1350" preserveAspectRatio="xMidYMid slice" focusable="false">'+common+motif+'</svg></div><div class="sc-paper" aria-hidden="true"></div>';
+}
+function drawDestinationPoster(x,poster){
+  function poly(points,color,alpha){x.save();x.globalAlpha=alpha;x.fillStyle=color;x.beginPath();x.moveTo(points[0][0],points[0][1]);for(var i=1;i<points.length;i++)x.lineTo(points[i][0],points[i][1]);x.closePath();x.fill();x.restore();}
+  function rect(px,py,w,h,color,alpha){x.save();x.globalAlpha=alpha;x.fillStyle=color;x.fillRect(px,py,w,h);x.restore();}
+  function circle(px,py,r,color,alpha){x.save();x.globalAlpha=alpha;x.fillStyle=color;x.beginPath();x.arc(px,py,r,0,Math.PI*2);x.fill();x.restore();}
+  function line(x1,y1,x2,y2,color,w,alpha){x.save();x.globalAlpha=alpha;x.strokeStyle=color;x.lineWidth=w;x.beginPath();x.moveTo(x1,y1);x.lineTo(x2,y2);x.stroke();x.restore();}
+  circle(842,176,112,'#D96C47',.30);
+  x.save();x.globalAlpha=.24;x.strokeStyle='#D9A441';x.lineWidth=5;x.beginPath();x.arc(842,176,150,0,Math.PI*2);x.stroke();x.restore();
+  poly([[0,1180],[210,1010],[390,1120],[590,940],[790,1080],[1080,900],[1080,1350],[0,1350]],'#23483B',.14);
+  poly([[0,1260],[260,1120],[520,1210],[780,1080],[1080,1180],[1080,1350],[0,1350]],'#A84A32',.10);
+  if(poster.key==='hongkong'){
+    poly([[610,520],[1080,300],[1080,560],[610,560]],'#23483B',.08);
+    rect(650,360,54,200,'#23483B',.42);rect(716,300,64,260,'#23483B',.42);
+    poly([[792,560],[792,250],[838,205],[884,560]],'#23483B',.42);
+    rect(896,330,58,230,'#23483B',.42);poly([[966,560],[966,285],[1012,240],[1058,560]],'#23483B',.42);
+    line(70,610,470,350,'#A84A32',7,.34);line(70,632,470,372,'#23483B',4,.30);
+    x.save();x.translate(250,455);x.rotate(-33*Math.PI/180);x.globalAlpha=.42;x.fillStyle='#D9A441';
+    x.beginPath();x.roundRect(-58,-34,116,68,10);x.fill();x.fillStyle='#F7F3EA';
+    [-42,-8,26].forEach(function(px){x.fillRect(px,-20,24,28);});x.restore();
+    poly([[455,1248],[665,1248],[630,1288],[490,1288]],'#23483B',.40);
+    rect(500,1212,120,36,'#D96C47',.40);
+    [520,552,584].forEach(function(px){rect(px,1222,18,18,'#F7F3EA',.60);});
+  }else if(poster.key==='japan'){
+    poly([[430,560],[760,250],[1080,560]],'#23483B',.30);
+    poly([[665,335],[760,250],[855,335],[805,365],[760,335],[715,365]],'#F7F3EA',.55);
+    rect(120,470,28,210,'#A84A32',.34);rect(292,470,28,210,'#A84A32',.34);
+    rect(82,438,276,30,'#A84A32',.34);rect(104,512,232,22,'#A84A32',.34);
+  }else if(poster.key==='thailand'){
+    poly([[760,560],[760,390],[835,300],[910,390],[910,560]],'#23483B',.32);
+    poly([[835,300],[835,205],[858,300]],'#23483B',.32);
+    poly([[610,560],[610,450],[675,385],[740,450],[740,560]],'#23483B',.28);
+    poly([[930,560],[930,450],[995,385],[1060,450],[1060,560]],'#23483B',.28);
+    circle(835,190,16,'#D9A441',.45);
+  }else if(poster.key==='taiwan'){
+    poly([[800,560],[828,300],[856,210],[884,300],[912,560]],'#23483B',.34);
+    rect(846,150,20,80,'#23483B',.34);
+    rect(812,360,88,18,'#D9A441',.42);rect(806,420,100,18,'#D9A441',.42);rect(800,480,112,18,'#D9A441',.42);
+    poly([[60,620],[300,430],[520,620]],'#A84A32',.20);
+  }else if(poster.key==='korea'){
+    poly([[560,470],[790,370],[1040,470],[980,520],[620,520]],'#23483B',.32);
+    rect(650,520,300,90,'#A84A32',.30);
+    [690,780,870].forEach(function(px){rect(px,545,42,65,'#F7F3EA',.50);});
+    poly([[180,620],[250,360],[320,620]],'#23483B',.30);circle(250,330,34,'#D9A441',.42);
+  }else{
+    poly([[470,610],[760,320],[1080,610]],'#23483B',.30);
+    poly([[675,405],[760,320],[845,405],[798,435],[760,405],[722,435]],'#F7F3EA',.55);
+  }
+  var grad=x.createLinearGradient(0,0,0,1350);
+  grad.addColorStop(0,'rgba(247,243,234,.84)');grad.addColorStop(.38,'rgba(247,243,234,.66)');
+  grad.addColorStop(.72,'rgba(247,243,234,.76)');grad.addColorStop(1,'rgba(247,243,234,.90)');
+  x.fillStyle=grad;x.fillRect(0,0,1080,1350);
+}
+
 function settlementCardData(trip){
   var s=computeSettlement(trip);
   var members=trip.members.concat(trip.deletedMembers||[]);
@@ -3664,14 +3790,15 @@ function renderSettlementCard(){
   var db=$('downloadSettleCardBtn'); if(db) db.onclick=downloadSettlementCard;
   var sb=$('shareSettleCardBtn'); if(sb) sb.onclick=shareSettlementCard;
   var maxDay=Math.max.apply(null,d.days.map(function(x){return x.amount;}).concat([1]));
-  box.innerHTML='<div class="settle-card-preview"><div class="sc-eyebrow">SETTLEMENT</div>'+
+  var poster=destinationPoster(d.destination,d.tripName);
+  box.innerHTML='<div class="settle-card-preview sc-destination-'+poster.key+'">'+destinationPosterSvg(poster)+'<div class="sc-content"><div class="sc-eyebrow">SETTLEMENT · '+poster.label+'</div>'+
     '<div class="sc-title">'+escHtml(d.tripName)+'</div><div class="sc-sub">'+escHtml([d.destination,d.startDate&&d.endDate?(d.startDate+' 至 '+d.endDate):d.startDate].filter(Boolean).join(' · ')||'結算摘要')+'</div>'+
     '<div class="sc-total">'+fmtThb(d.total)+'</div><div class="sc-sub">總支出 · '+d.expenseCount+' 筆 · '+d.memberCount+' 人 · 每人平均 '+fmtThb(d.avgPerPerson)+'</div><div class="sc-rule"></div>'+
     '<div class="sc-h">每人分攤</div>'+(d.perPerson.map(function(m){return '<div class="sc-row"><span>'+escHtml(m.name)+'</span><b>'+fmtThb(m.share)+'</b></div>';}).join('')||'<div class="sc-sub">尚無成員</div>')+
     '<div class="sc-h">誰給誰</div>'+(d.transfers.length?d.transfers.map(function(t){return '<div class="sc-row"><span>'+escHtml(t.from)+' → '+escHtml(t.to)+'</span><b>'+fmtThb(t.amount)+'</b></div>';}).join(''):'<div class="sc-sub">已打平，不需要轉帳</div>')+
     '<div class="sc-h">分類消費</div>'+(d.categories.slice(0,5).map(function(c){return '<div class="sc-row"><span>'+escHtml(c.name)+'</span><b>'+fmtThb(c.amount)+' · '+c.pct+'%</b></div><div class="sc-bar"><i style="width:'+c.pct+'%"></i></div>';}).join('')||'<div class="sc-sub">尚無消費</div>')+
     '<div class="sc-h">每日趨勢</div>'+(d.days.slice(-7).map(function(x){return '<div class="sc-row"><span>'+escHtml(x.date)+'</span><b>'+fmtThb(x.amount)+'</b></div><div class="sc-bar"><i style="width:'+Math.round(x.amount/maxDay*100)+'%"></i></div>';}).join('')||'<div class="sc-sub">尚無消費</div>')+
-    '<div class="sc-foot"><span>Busy doing nothing.</span><span class="sc-brand">K∧VI〉∧</span></div></div>';
+    '<div class="sc-foot"><span>Busy doing nothing.</span><span class="sc-brand">'+kavidaWordmarkSvg()+'</span></div></div></div>';
   var s=computeSettlement(trip);
   var pay=settlementPaidStatus(trip,s.transfers,(s.poolTransfers||[]).concat(s.poolRefunds||[]));
   var archived=isTripArchived(trip);
@@ -3698,11 +3825,12 @@ function drawSettlementCardCanvas(){
   var c=document.createElement('canvas'); c.width=1080; c.height=1350;
   var x=c.getContext('2d');
   x.fillStyle='#F7F3EA'; x.fillRect(0,0,1080,1350);
+  var poster=destinationPoster(d.destination,d.tripName); drawDestinationPoster(x,poster);
   x.fillStyle='#22312A'; x.textBaseline='alphabetic';
   function T(txt,px,py,size,weight,color,align){x.font=(weight||400)+' '+size+'px -apple-system,"PingFang TC","Noto Sans TC",sans-serif';x.fillStyle=color||'#22312A';x.textAlign=align||'left';x.fillText(txt,px,py);}
   function rule(py){x.strokeStyle='#D8D0BC';x.lineWidth=2;x.beginPath();x.moveTo(90,py);x.lineTo(990,py);x.stroke();}
   function bar(py,pct){x.fillStyle='#E8E1CF';x.beginPath();x.roundRect(90,py,900,10,5);x.fill();x.fillStyle='#3E5648';x.beginPath();x.roundRect(90,py,Math.max(10,900*pct/100),10,5);x.fill();}
-  T('S E T T L E M E N T',90,110,28,400,'#7A7566');
+  T('S E T T L E M E N T  ·  '+poster.label,90,110,28,400,'#7A7566');
   T(d.tripName,90,175,56,800);
   T([d.destination,d.startDate&&d.endDate?(d.startDate+' 至 '+d.endDate):''].filter(Boolean).join(' · ')||'結算摘要',90,220,30,400,'#6B7268');
   T(fmtThb(d.total),90,320,84,800);
@@ -3719,7 +3847,7 @@ function drawSettlementCardCanvas(){
   T('每 日 趨 勢',90,y+6,26,400,'#7A7566'); y+=54;
   d.days.slice(-3).forEach(function(v){T(v.date,90,y,30,400);T(fmtThb(v.amount),990,y,30,700,'#22312A','right');bar(y+10,Math.round(v.amount/maxDay*100));y+=54;});
   T('Busy doing nothing.',90,1280,26,400,'#8A8474');
-  T('K∧VI〉∧',990,1280,30,700,'#3E5648','right');
+  drawKavidaWordmark(x,990,1284,148,'#3E5648'); /* v9.12 下載圖卡品牌字向量，不用文字拼 */
   return c;
 }
 function downloadSettlementCard(){
@@ -5361,7 +5489,7 @@ function markSyncFailure(err, prefix) {
   meta.lastError = (err && err.message) ? err.message : String(err);
   meta.pendingSync = true;
   /* v6.8 400/403/413 重推同一份不會成功：停自動重推，避免 pending 迴圈與誤判紀錄消失；手動同步或改資料後再試 */
-  if (err && [400, 403, 413].indexOf(err.status) >= 0) { meta.syncBlocked = true; meta.syncBlockedVersion = 'v9.11'; meta.syncBlockedAt = Date.now(); } /* v8.5 新版自動重試 */
+  if (err && [400, 403, 413].indexOf(err.status) >= 0) { meta.syncBlocked = true; meta.syncBlockedVersion = 'v9.12'; meta.syncBlockedAt = Date.now(); } /* v8.5 新版自動重試 */
   var __retryMs = 0;
   if (err && (err.status === 401 || err.status === 429)) __retryMs = notePollFailure(err.status, err.retryAfterSec); /* v7.7/v7.8 */
   saveSyncMeta(meta);
@@ -5932,7 +6060,7 @@ async function autoRefreshSync(reason) {
   __syncRefreshing = true;
   try {
     var meta = loadSyncMeta();
-    if (meta.syncBlocked && meta.syncBlockedVersion !== 'v9.11') { meta.syncBlocked = false; saveSyncMeta(meta); } /* v8.5 舊版被擋、新版開啟自動重試，不用手動刪紀錄 */
+    if (meta.syncBlocked && meta.syncBlockedVersion !== 'v9.12') { meta.syncBlocked = false; saveSyncMeta(meta); } /* v8.5 舊版被擋、新版開啟自動重試，不用手動刪紀錄 */
     if (meta.pendingSync && !meta.syncBlocked && loadSyncConfig().backend.role !== 'readonly') { /* v6.8 被拒不自動重推，改拉雲端 */
       await pushToCloud(); /* 有待傳先上傳，伺服器合併回傳含團員新紀錄 */
     } else {
@@ -7787,8 +7915,8 @@ window.addEventListener('storage', function (e) {
 });
 /* v9.6 LINE 快取修正：強制檢查新版、SW 接管後只重載一次，不迴圈 */
 (function(){
-  var APP_VERSION='9.11';
-  var APP_BUILD='9.11-20270101-settlecard'; /* v9.10 同版號修正也要能更新：比對建置標記，不只比版號 */
+  var APP_VERSION='9.12';
+  var APP_BUILD='9.12-20270101-brandposter'; /* v9.10 同版號修正也要能更新：比對建置標記，不只比版號 */
   function reloadOnce(key){
     try{ if(sessionStorage.getItem(key)) return; sessionStorage.setItem(key,'1'); }catch(e){}
     var u=new URL(location.href); u.searchParams.set('__v',APP_BUILD+'-'+Date.now()); location.replace(u.toString());
