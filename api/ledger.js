@@ -746,7 +746,7 @@ async function handleLedgerRequest(input, deps) {
     return fail(400, '請求格式錯誤：內容必須是物件');
   }
   const action = body.action;
-  if (!['create','pull','push','rotate','restore','pushConfig','pushSubscribe','pushUnsubscribe','pushNotify'].includes(action)) { /* v8.4 推播 */
+  if (!['create','pull','push','rotate','restore','pushConfig','pushSubscribe','pushUnsubscribe','pushNotify','pushTest'].includes(action)) { /* v8.4 推播 */
     return fail(400, '請求格式錯誤：不支援的動作');
   }
   const parsed = parseSyncCode(body.code);
@@ -796,7 +796,7 @@ async function handleLedgerRequest(input, deps) {
     if (action === 'pull') return await pullRoom(store, key, parsed, body.sinceVersion);
     if (action === 'rotate') return await rotateRoom(store, key, parsed, body.newCodes, idempotencyKey);
     if (action === 'restore') return await restoreRoom(store, key, parsed, idempotencyKey, body);
-    if (action === 'pushConfig' || action === 'pushSubscribe' || action === 'pushUnsubscribe' || action === 'pushNotify') return await pushAction(store, key, parsed, action, body);
+    if (action === 'pushConfig' || action === 'pushSubscribe' || action === 'pushUnsubscribe' || action === 'pushNotify' || action === 'pushTest') return await pushAction(store, key, parsed, action, body);
     return await pushRoom(store, key, parsed, body.state, ackOnlyOk);
   } catch (e) {
     return fail(502, '儲存服務暫時無法連線，請稍後再試');
@@ -1047,8 +1047,11 @@ async function pushAction(store, key, parsed, action, body) {
   /* pushNotify v8.5 每房每日30則+10秒冷卻,平行送出,失效訂閱清除 */
   if (!cfg) return { status: 200, body: { ok: true, configured: false, sent: 0, retryAfterSec: 3600, note: '推播後台尚未設定，未送出' } }; /* v9.2 未設定一小時後再試,不燒待辦上限 */
   const subsAll = Array.isArray(record.pushSubs) ? record.pushSubs : [];
+  const __testEp = (action === 'pushTest' && body && typeof body.endpoint === 'string' && body.endpoint.length <= 2000 && validPushEndpoint(body.endpoint)) ? sha256Hex(body.endpoint) : null; /* v9.8 測試推播只送自己這台,驗證開啟是否真的通 */
+  if (action === 'pushTest' && !__testEp) return fail(400, '測試推播格式異常，請先開啟推播');
+  if (action === 'pushTest' && !subsAll.some(function(x){return x&&x.hash===__testEp;})) return { status: 200, body: { ok: true, configured: true, sent: 0, notSubscribed: true, note: '這台裝置尚未完成推播訂閱，請先點開啟推播通知' } };
   const __excl = (body && typeof body.excludeEndpoint === 'string' && body.excludeEndpoint.length <= 2000 && validPushEndpoint(body.excludeEndpoint)) ? sha256Hex(body.excludeEndpoint) : null; /* v8.9 記帳者自己裝置不收自己推播,endpoint有界且只認推播服務網域 */
-  const subs0 = __excl ? subsAll.filter(function (x) { return x && x.hash !== __excl; }) : subsAll;
+  const subs0 = __testEp ? subsAll.filter(function (x) { return x && x.hash === __testEp; }) : (__excl ? subsAll.filter(function (x) { return x && x.hash !== __excl; }) : subsAll);
   if (!subs0.length) return { status: 200, body: { ok: true, configured: true, sent: 0, excludedSelf: !!(__excl && subsAll.length), noRecipients: !subsAll.length } }; /* v9.2 無任何訂閱是終局,前端待辦不空轉;只剩自己不耗配額/冷卻 */
   const today = new Date().toISOString().slice(0,10); const nowMs = Date.now();
   const quota = (record.pushQuota && record.pushQuota.day === today) ? record.pushQuota : { day: today, count: 0, lastAt: 0 };
@@ -1069,8 +1072,8 @@ async function pushAction(store, key, parsed, action, body) {
   }
   if (!claimed) return fail(409, '同步衝突，推播未送出');
   webpush.setVapidDetails(cfg.subject, cfg.publicKey, cfg.privateKey);
-  const payload = JSON.stringify({ title: '旅遊分帳', body: '團員新增了一筆消費，點開查看', url: '/', tag: 'ledger-new' });
-  const subs = (Array.isArray(claimed.pushSubs) ? claimed.pushSubs : []).filter(function (x) { return !__excl || (x && x.hash !== __excl); }); /* v8.9 送出當下再排除自己 */
+  const payload = JSON.stringify(__testEp ? { title: '旅遊分帳測試推播', body: '收到這則代表推播已通。團員新增消費時會這樣通知你。', url: '/', tag: 'ledger-test' } : { title: '旅遊分帳', body: '團員新增了一筆消費，點開查看', url: '/', tag: 'ledger-new' });
+  const subs = (Array.isArray(claimed.pushSubs) ? claimed.pushSubs : []).filter(function (x) { return __testEp ? (x && x.hash === __testEp) : (!__excl || (x && x.hash !== __excl)); }); /* v8.9 送出當下再排除自己;v9.8 測試只送自己 */
   const results = await Promise.all(subs.map(async function(sub){
     try { await webpush.sendNotification({ endpoint: sub.endpoint, keys: sub.keys }, payload, { TTL: 3600, timeout: 5000 }); return { sub, ok: true }; }
     catch (e) { return { sub, ok: false, status: e && e.statusCode }; }
