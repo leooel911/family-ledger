@@ -586,13 +586,17 @@ table.settle td:first-child{white-space:normal;min-width:56px;}
 .settle-card-preview .sc-bar i{display:block;height:100%;background:#3E5648;border-radius:99px}
 .settle-card-preview .sc-foot{display:flex;justify-content:space-between;align-items:flex-end;margin-top:16px;color:#8A8474;font-size:.72rem}
 .settle-card-preview .sc-brand{letter-spacing:.14em;font-weight:700;color:#3E5648}
+/* v9.14 結案六步跑位修復：.btn 全域 width:100% 在 flex 列把文字擠成一字一行、按鈕壓字。
+   按鈕改自動寬不伸縮，文字保底寬橫排；窄屏按鈕下移整列，不壓字。 */
 .close-steps{display:grid;gap:10px}
-.close-step{display:flex;gap:12px;align-items:flex-start;border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+.close-step{display:flex;gap:12px;align-items:flex-start;border:1px solid var(--line);border-radius:14px;padding:12px 14px;min-width:0}
 .close-step .cs-num{flex:0 0 auto;width:28px;height:28px;border:1px solid var(--line);border-radius:50%;display:grid;place-items:center;font-size:.85rem}
 .close-step.done .cs-num{background:#3E5648;color:#F7F3EA;border-color:#3E5648}
-.close-step .cs-body{flex:1;min-width:0}
+.close-step .cs-body{flex:1 1 auto;min-width:120px;overflow-wrap:break-word;word-break:normal}
 .close-step .cs-t{font-weight:800}
-.close-step .cs-d{font-size:.88rem;opacity:.75;margin-top:2px}
+.close-step .cs-d{font-size:.88rem;opacity:.75;margin-top:2px;line-height:1.55}
+.close-step .btn{width:auto;flex:0 0 auto;white-space:nowrap;min-height:44px;padding:10px 14px;font-size:.92rem}
+@media (max-width:420px){.close-step{flex-wrap:wrap}.close-step .cs-body{flex:1 1 calc(100% - 40px)}.close-step .btn{flex:1 1 calc(100% - 40px);width:auto;margin-left:40px}}
 
 /* ===== v9.13 品牌字定版（Cc 2027-01-01：品牌名稱超醜、細節重要）=====
    頁尾與結算圖卡不再用系統字體打品牌名，改品牌字第 3 版定版向量：
@@ -954,7 +958,7 @@ table.settle td:first-child{white-space:normal;min-width:56px;}
     <div class="zone-head"><h2 class="zone-title">設定</h2><p class="zone-sub">行程、成員、幣種與邀請。進階功能收在最下方，不常用不用開。</p>
     <div class="zone-nav" aria-label="設定區內捷徑"><button type="button" class="zone-chip" data-scroll-to="group-trip">行程與成員</button><button type="button" class="zone-chip" data-scroll-to="group-currency">幣種與邀請</button><button type="button" class="zone-chip" data-scroll-to="group-more">更多設定</button></div>
     </div>
-    <p class="sub" id="appVersionNote" style="text-align:right;margin:0 4px 8px;">旅遊分帳 v9.13</p>
+    <p class="sub" id="appVersionNote" style="text-align:right;margin:0 4px 8px;">旅遊分帳 v9.14</p>
     <div class="group-head" id="group-trip"><span class="group-title">行程與成員</span></div>
     <div class="card">
       <h3>這趟行程</h3>
@@ -1213,7 +1217,7 @@ table.settle td:first-child{white-space:normal;min-width:56px;}
 </details>
   </section>
   <footer class="app-footer">
-    <a href="https://kavida-studio.vercel.app/" target="_blank" rel="noopener noreferrer" aria-label="旅遊分帳，Developed by KAVIDA"><span>旅遊分帳 · Developed by</span><span class="brand-wordmark" aria-hidden="true"><svg viewBox="0 0 1096 256" focusable="false"><g fill="none" stroke="currentColor" stroke-width="40" stroke-linecap="butt" stroke-linejoin="round"><path d="M20 13 L20 243"/><path d="M165 20 L58 128 L165 240"/><path d="M243 238 L313 25 L383 238"/><path d="M461 18 L531 230 L601 18"/><path d="M773 33 H795 C831 33 857 71 857 128 C857 185 831 223 795 223 H773"/><path d="M685 13 L685 243"/><path d="M935 238 L1005 25 L1075 238"/></g></svg></span></a> <span>v9.13</span>
+    <a href="https://kavida-studio.vercel.app/" target="_blank" rel="noopener noreferrer" aria-label="旅遊分帳，Developed by KAVIDA"><span>旅遊分帳 · Developed by</span><span class="brand-wordmark" aria-hidden="true"><svg viewBox="0 0 1096 256" focusable="false"><g fill="none" stroke="currentColor" stroke-width="40" stroke-linecap="butt" stroke-linejoin="round"><path d="M20 13 L20 243"/><path d="M165 20 L58 128 L165 240"/><path d="M243 238 L313 25 L383 238"/><path d="M461 18 L531 230 L601 18"/><path d="M773 33 H795 C831 33 857 71 857 128 C857 185 831 223 795 223 H773"/><path d="M685 13 L685 243"/><path d="M935 238 L1005 25 L1075 238"/></g></svg></span></a> <span>v9.14</span>
   </footer>
 </div>
 
@@ -5512,7 +5516,7 @@ function markSyncFailure(err, prefix) {
   meta.lastError = (err && err.message) ? err.message : String(err);
   meta.pendingSync = true;
   /* v6.8 400/403/413 重推同一份不會成功：停自動重推，避免 pending 迴圈與誤判紀錄消失；手動同步或改資料後再試 */
-  if (err && [400, 403, 413].indexOf(err.status) >= 0) { meta.syncBlocked = true; meta.syncBlockedVersion = 'v9.13'; meta.syncBlockedAt = Date.now(); } /* v8.5 新版自動重試 */
+  if (err && [400, 403, 413].indexOf(err.status) >= 0) { meta.syncBlocked = true; meta.syncBlockedVersion = 'v9.14'; meta.syncBlockedAt = Date.now(); } /* v8.5 新版自動重試 */
   var __retryMs = 0;
   if (err && (err.status === 401 || err.status === 429)) __retryMs = notePollFailure(err.status, err.retryAfterSec); /* v7.7/v7.8 */
   saveSyncMeta(meta);
@@ -6083,7 +6087,7 @@ async function autoRefreshSync(reason) {
   __syncRefreshing = true;
   try {
     var meta = loadSyncMeta();
-    if (meta.syncBlocked && meta.syncBlockedVersion !== 'v9.13') { meta.syncBlocked = false; saveSyncMeta(meta); } /* v8.5 舊版被擋、新版開啟自動重試，不用手動刪紀錄 */
+    if (meta.syncBlocked && meta.syncBlockedVersion !== 'v9.14') { meta.syncBlocked = false; saveSyncMeta(meta); } /* v8.5 舊版被擋、新版開啟自動重試，不用手動刪紀錄 */
     if (meta.pendingSync && !meta.syncBlocked && loadSyncConfig().backend.role !== 'readonly') { /* v6.8 被拒不自動重推，改拉雲端 */
       await pushToCloud(); /* 有待傳先上傳，伺服器合併回傳含團員新紀錄 */
     } else {
@@ -7938,8 +7942,8 @@ window.addEventListener('storage', function (e) {
 });
 /* v9.6 LINE 快取修正：強制檢查新版、SW 接管後只重載一次，不迴圈 */
 (function(){
-  var APP_VERSION='9.13';
-  var APP_BUILD='9.13-20270101-hkposter'; /* v9.10 同版號修正也要能更新：比對建置標記，不只比版號 */
+  var APP_VERSION='9.14';
+  var APP_BUILD='9.14-20270101-closefix'; /* v9.10 同版號修正也要能更新：比對建置標記，不只比版號 */
   function reloadOnce(key){
     try{ if(sessionStorage.getItem(key)) return; sessionStorage.setItem(key,'1'); }catch(e){}
     var u=new URL(location.href); u.searchParams.set('__v',APP_BUILD+'-'+Date.now()); location.replace(u.toString());
