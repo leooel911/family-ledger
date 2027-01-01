@@ -562,6 +562,28 @@ table.settle td:first-child{white-space:normal;min-width:56px;}
   .tab-btn{color:var(--muted);}
   .tab-btn.active{background:#3E5648;color:#F2F5F2;}
 }
+
+/* ===== v9.11 結算圖卡與結案流程：米白留白、細線、無 emoji ===== */
+.settle-card-preview{background:#F7F3EA;color:#22312A;border:1px solid #E3DCCB;border-radius:18px;padding:22px 20px 16px;box-shadow:0 10px 28px rgba(34,49,42,.08)}
+.settle-card-preview .sc-eyebrow{font-size:.72rem;letter-spacing:.22em;color:#7A7566}
+.settle-card-preview .sc-title{font-size:1.35rem;font-weight:800;margin:6px 0 2px}
+.settle-card-preview .sc-sub{font-size:.85rem;color:#6B7268}
+.settle-card-preview .sc-total{font-size:2rem;font-weight:800;margin:16px 0 2px}
+.settle-card-preview .sc-rule{height:1px;background:#D8D0BC;margin:14px 0}
+.settle-card-preview .sc-row{display:flex;justify-content:space-between;gap:12px;padding:5px 0;font-size:.95rem}
+.settle-card-preview .sc-row b{font-variant-numeric:tabular-nums;white-space:nowrap}
+.settle-card-preview .sc-h{font-size:.78rem;letter-spacing:.18em;color:#7A7566;margin:14px 0 6px}
+.settle-card-preview .sc-bar{height:5px;background:#E8E1CF;border-radius:99px;overflow:hidden;margin:3px 0 8px}
+.settle-card-preview .sc-bar i{display:block;height:100%;background:#3E5648;border-radius:99px}
+.settle-card-preview .sc-foot{display:flex;justify-content:space-between;align-items:flex-end;margin-top:16px;color:#8A8474;font-size:.72rem}
+.settle-card-preview .sc-brand{letter-spacing:.14em;font-weight:700;color:#3E5648}
+.close-steps{display:grid;gap:10px}
+.close-step{display:flex;gap:12px;align-items:flex-start;border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+.close-step .cs-num{flex:0 0 auto;width:28px;height:28px;border:1px solid var(--line);border-radius:50%;display:grid;place-items:center;font-size:.85rem}
+.close-step.done .cs-num{background:#3E5648;color:#F7F3EA;border-color:#3E5648}
+.close-step .cs-body{flex:1;min-width:0}
+.close-step .cs-t{font-weight:800}
+.close-step .cs-d{font-size:.88rem;opacity:.75;margin-top:2px}
 </style>
 </head>
 <body>
@@ -824,7 +846,7 @@ table.settle td:first-child{white-space:normal;min-width:56px;}
   <!-- ============ 結算區：誰給誰＋公款錢包＋分享 ============ -->
   <section class="tab-panel" id="tab-settle">
     <div class="zone-head"><h2 class="zone-title">結算</h2><p class="zone-sub">照著「最少轉帳」付就好。公款儲值與餘額也在這一區。</p>
-    <div class="zone-nav" aria-label="結算區內捷徑"><button type="button" class="zone-chip" data-scroll-to="group-who">誰給誰</button><button type="button" class="zone-chip" data-scroll-to="group-pool">公款</button><button type="button" class="zone-chip" data-scroll-to="group-share">分享</button></div>
+    <div class="zone-nav" aria-label="結算區內捷徑"><button type="button" class="zone-chip" data-scroll-to="group-who">誰給誰</button><button type="button" class="zone-chip" data-scroll-to="group-pool">公款</button><button type="button" class="zone-chip" data-scroll-to="group-card">圖卡</button><button type="button" class="zone-chip" data-scroll-to="group-close">結案</button><button type="button" class="zone-chip" data-scroll-to="group-share">分享</button></div>
     </div>
     <div class="group-head" id="group-who"><span class="group-title">誰給誰</span><span class="group-hint">個人代墊結算</span></div>
     <div class="card">
@@ -874,6 +896,23 @@ table.settle td:first-child{white-space:normal;min-width:56px;}
       <h3>公款支付的消費</h3>
       <div id="poolExpenseList"></div>
     </div>
+
+    <div class="group-head" id="group-card"><span class="group-title">結算圖卡</span><span class="group-hint">一張圖看懂這趟花費</span></div>
+    <div class="card">
+      <h3>結算圖卡</h3>
+      <p class="sub">總支出、每人分攤、誰給誰、分類與每日趨勢，整理成一張可分享的圖。</p>
+      <div id="settleCardPreview"></div>
+      <div class="row" style="margin-top:12px;">
+        <button type="button" class="btn btn-primary" id="downloadSettleCardBtn">下載圖卡 PNG</button>
+        <button type="button" class="btn btn-ghost" id="shareSettleCardBtn">分享圖卡</button>
+      </div>
+    </div>
+    <div class="group-head" id="group-close"><span class="group-title">結案流程</span><span class="group-hint">照順序走完，這趟就結案</span></div>
+    <div class="card">
+      <h3>結案六步</h3>
+      <p class="sub">核對明細、產生結算、分享圖卡、標記已付、封存行程、匯出紀錄。</p>
+      <div id="closeSteps" class="close-steps"></div>
+    </div>
     <div class="group-head" id="group-share"><span class="group-title">分享</span><span class="group-hint">傳給團員看</span></div>
     <div class="card">
       <h3>分享結算到 LINE</h3>
@@ -892,7 +931,7 @@ table.settle td:first-child{white-space:normal;min-width:56px;}
     <div class="zone-head"><h2 class="zone-title">設定</h2><p class="zone-sub">行程、成員、幣種與邀請。進階功能收在最下方，不常用不用開。</p>
     <div class="zone-nav" aria-label="設定區內捷徑"><button type="button" class="zone-chip" data-scroll-to="group-trip">行程與成員</button><button type="button" class="zone-chip" data-scroll-to="group-currency">幣種與邀請</button><button type="button" class="zone-chip" data-scroll-to="group-more">更多設定</button></div>
     </div>
-    <p class="sub" id="appVersionNote" style="text-align:right;margin:0 4px 8px;">旅遊分帳 v9.10</p>
+    <p class="sub" id="appVersionNote" style="text-align:right;margin:0 4px 8px;">旅遊分帳 v9.11</p>
     <div class="group-head" id="group-trip"><span class="group-title">行程與成員</span></div>
     <div class="card">
       <h3>這趟行程</h3>
@@ -1151,7 +1190,7 @@ table.settle td:first-child{white-space:normal;min-width:56px;}
 </details>
   </section>
   <footer class="app-footer">
-    <a href="https://kavida-studio.vercel.app/" target="_blank" rel="noopener noreferrer">旅遊分帳 · Developed by KAVIDA</a> <span>v9.10</span>
+    <a href="https://kavida-studio.vercel.app/" target="_blank" rel="noopener noreferrer">旅遊分帳 · Developed by KAVIDA</a> <span>v9.11</span>
   </footer>
 </div>
 
@@ -3024,6 +3063,7 @@ function renderAll() {
   renderCategoryStats();
   renderDeletedRecords(); renderSelfIdentityCard(); renderRecentChanges(); renderDraftCard(); renderPushStatus(); renderGuideCard(); /* v8.5 一步步引導 */
   renderSettlement();
+  renderSettlementCard();
   renderPool();
   renderBudget();
   renderMembers();
@@ -3599,6 +3639,103 @@ function stalePaidHtml(trip, stale) {
     ' 筆是舊金額，已自動失效、不算這次付清。請照目前金額重新確認，付完再打勾。' +
     collapsedRowsHtml('stalePaid:' + (trip ? trip.id : ''), '失效的已付款標記', rows, '', false) + '</div>';
 }
+
+/* ===== v9.11 結算圖卡資料（純邏輯）＋結案流程 ===== */
+function settlementCardData(trip){
+  var s=computeSettlement(trip);
+  var members=trip.members.concat(trip.deletedMembers||[]);
+  var perPerson=members.map(function(m){return {id:m.id,name:memberName(trip,m.id),paid:s.paid[m.id]||0,share:round2((s.owed[m.id]||0)+(s.poolShare[m.id]||0)),net:s.net[m.id]||0};});
+  var cats=Object.keys(s.byCategory).map(function(k){return {name:k,amount:s.byCategory[k],pct:s.total>0?Math.round(s.byCategory[k]/s.total*100):0};}).sort(function(a,b){return b.amount-a.amount;});
+  var byDay={}; (trip.expenses||[]).forEach(function(e){var d=e.date||'未填日期'; byDay[d]=round2((byDay[d]||0)+(Number(e.amount)||0));});
+  var days=Object.keys(byDay).sort().map(function(d){return {date:d,amount:byDay[d]};});
+  var transfers=s.transfers.map(function(t){return {from:memberName(trip,t.from),to:memberName(trip,t.to),amount:t.amount};})
+    .concat((s.poolTransfers||[]).map(function(t){return {from:memberName(trip,t.from),to:'公款',amount:t.amount};}))
+    .concat((s.poolRefunds||[]).map(function(t){return {from:'公款',to:memberName(trip,t.to),amount:t.amount};}));
+  return {tripName:trip.name||'這趟行程',destination:trip.destination||'',startDate:trip.startDate||'',endDate:trip.endDate||'',
+    total:s.total,poolPaid:s.poolPaid,expenseCount:(trip.expenses||[]).length,memberCount:members.length,
+    avgPerPerson:members.length?round2(s.total/members.length):0,perPerson:perPerson,categories:cats,days:days,transfers:transfers};
+}
+function closeArchiveKey(trip){return 'tl-closed-'+trip.id;}
+function isTripArchived(trip){try{return !!localStorage.getItem(closeArchiveKey(trip));}catch(e){return false;}}
+function renderSettlementCard(){
+  var trip=activeTrip(); if(!trip) return;
+  var box=$('settleCardPreview'), steps=$('closeSteps'); if(!box||!steps) return;
+  var d=settlementCardData(trip);
+  var db=$('downloadSettleCardBtn'); if(db) db.onclick=downloadSettlementCard;
+  var sb=$('shareSettleCardBtn'); if(sb) sb.onclick=shareSettlementCard;
+  var maxDay=Math.max.apply(null,d.days.map(function(x){return x.amount;}).concat([1]));
+  box.innerHTML='<div class="settle-card-preview"><div class="sc-eyebrow">SETTLEMENT</div>'+
+    '<div class="sc-title">'+escHtml(d.tripName)+'</div><div class="sc-sub">'+escHtml([d.destination,d.startDate&&d.endDate?(d.startDate+' 至 '+d.endDate):d.startDate].filter(Boolean).join(' · ')||'結算摘要')+'</div>'+
+    '<div class="sc-total">'+fmtThb(d.total)+'</div><div class="sc-sub">總支出 · '+d.expenseCount+' 筆 · '+d.memberCount+' 人 · 每人平均 '+fmtThb(d.avgPerPerson)+'</div><div class="sc-rule"></div>'+
+    '<div class="sc-h">每人分攤</div>'+(d.perPerson.map(function(m){return '<div class="sc-row"><span>'+escHtml(m.name)+'</span><b>'+fmtThb(m.share)+'</b></div>';}).join('')||'<div class="sc-sub">尚無成員</div>')+
+    '<div class="sc-h">誰給誰</div>'+(d.transfers.length?d.transfers.map(function(t){return '<div class="sc-row"><span>'+escHtml(t.from)+' → '+escHtml(t.to)+'</span><b>'+fmtThb(t.amount)+'</b></div>';}).join(''):'<div class="sc-sub">已打平，不需要轉帳</div>')+
+    '<div class="sc-h">分類消費</div>'+(d.categories.slice(0,5).map(function(c){return '<div class="sc-row"><span>'+escHtml(c.name)+'</span><b>'+fmtThb(c.amount)+' · '+c.pct+'%</b></div><div class="sc-bar"><i style="width:'+c.pct+'%"></i></div>';}).join('')||'<div class="sc-sub">尚無消費</div>')+
+    '<div class="sc-h">每日趨勢</div>'+(d.days.slice(-7).map(function(x){return '<div class="sc-row"><span>'+escHtml(x.date)+'</span><b>'+fmtThb(x.amount)+'</b></div><div class="sc-bar"><i style="width:'+Math.round(x.amount/maxDay*100)+'%"></i></div>';}).join('')||'<div class="sc-sub">尚無消費</div>')+
+    '<div class="sc-foot"><span>Busy doing nothing.</span><span class="sc-brand">K∧VI〉∧</span></div></div>';
+  var s=computeSettlement(trip);
+  var pay=settlementPaidStatus(trip,s.transfers,(s.poolTransfers||[]).concat(s.poolRefunds||[]));
+  var archived=isTripArchived(trip);
+  var rows=[
+    {t:'核對明細',d:d.expenseCount+' 筆消費，先確認金額、分攤人與日期都對。',done:d.expenseCount>0,btn:'看明細',act:'records'},
+    {t:'產生結算',d:d.transfers.length?('共 '+d.transfers.length+' 筆轉帳，照圖卡付。'):'已打平，不需要轉帳。',done:true,btn:'看誰給誰',act:'who'},
+    {t:'分享圖卡',d:'下載或分享結算圖卡給團員，一張圖看懂。',done:false,btn:'分享圖卡',act:'share'},
+    {t:'標記已付',d:pay.total?('已付款 '+pay.paidCount+' / '+pay.total+' 筆，付完逐筆打勾。'):'不需要轉帳，這步自動完成。',done:pay.allPaid||!pay.total,btn:'去打勾',act:'who'},
+    {t:'封存行程',d:archived?'已封存，紀錄保留不刪除，可隨時取消封存。':'結案後封存這趟，紀錄保留、不刪除。',done:archived,btn:archived?'取消封存':'封存行程',act:'archive'},
+    {t:'匯出紀錄',d:'匯出 CSV 明細或 JSON 備份留底，之後查得到。',done:false,btn:'匯出 CSV',act:'export'}
+  ];
+  steps.innerHTML=rows.map(function(r,i){return '<div class="close-step'+(r.done?' done':'')+'"><div class="cs-num">'+(r.done?'✓':(i+1))+'</div><div class="cs-body"><div class="cs-t">'+r.t+'</div><div class="cs-d">'+escHtml(r.d)+'</div></div><button type="button" class="btn btn-ghost" data-close-act="'+r.act+'">'+r.btn+'</button></div>';}).join('');
+  steps.querySelectorAll('[data-close-act]').forEach(function(b){b.addEventListener('click',function(){
+    var a=b.getAttribute('data-close-act');
+    if(a==='records') switchTab('records');
+    else if(a==='who'){var el=$('group-who'); if(el) el.scrollIntoView({behavior:scrollBehavior(),block:'start'});}
+    else if(a==='share') shareSettlementCard();
+    else if(a==='export'){var e=document.getElementById('exportCsvBtn'); if(e) e.click();}
+    else if(a==='archive'){try{if(isTripArchived(trip)) localStorage.removeItem(closeArchiveKey(trip)); else localStorage.setItem(closeArchiveKey(trip),String(Date.now()));}catch(e){} renderSettlementCard(); showToast(isTripArchived(trip)?'行程已封存，紀錄保留':'已取消封存');}
+  });});
+}
+function drawSettlementCardCanvas(){
+  var trip=activeTrip(), d=settlementCardData(trip);
+  var c=document.createElement('canvas'); c.width=1080; c.height=1350;
+  var x=c.getContext('2d');
+  x.fillStyle='#F7F3EA'; x.fillRect(0,0,1080,1350);
+  x.fillStyle='#22312A'; x.textBaseline='alphabetic';
+  function T(txt,px,py,size,weight,color,align){x.font=(weight||400)+' '+size+'px -apple-system,"PingFang TC","Noto Sans TC",sans-serif';x.fillStyle=color||'#22312A';x.textAlign=align||'left';x.fillText(txt,px,py);}
+  function rule(py){x.strokeStyle='#D8D0BC';x.lineWidth=2;x.beginPath();x.moveTo(90,py);x.lineTo(990,py);x.stroke();}
+  function bar(py,pct){x.fillStyle='#E8E1CF';x.beginPath();x.roundRect(90,py,900,10,5);x.fill();x.fillStyle='#3E5648';x.beginPath();x.roundRect(90,py,Math.max(10,900*pct/100),10,5);x.fill();}
+  T('S E T T L E M E N T',90,110,28,400,'#7A7566');
+  T(d.tripName,90,175,56,800);
+  T([d.destination,d.startDate&&d.endDate?(d.startDate+' 至 '+d.endDate):''].filter(Boolean).join(' · ')||'結算摘要',90,220,30,400,'#6B7268');
+  T(fmtThb(d.total),90,320,84,800);
+  T('總支出 · '+d.expenseCount+' 筆 · '+d.memberCount+' 人 · 每人平均 '+fmtThb(d.avgPerPerson),90,365,30,400,'#6B7268');
+  rule(405); var y=450;
+  T('每 人 分 攤',90,y,26,400,'#7A7566'); y+=48;
+  d.perPerson.slice(0,5).forEach(function(m){T(m.name,90,y,34,400);T(fmtThb(m.share),990,y,34,700,'#22312A','right');y+=44;});
+  y+=14; T('誰 給 誰',90,y,26,400,'#7A7566'); y+=48;
+  if(d.transfers.length) d.transfers.slice(0,4).forEach(function(t){T(t.from+' → '+t.to,90,y,34,400);T(fmtThb(t.amount),990,y,34,700,'#22312A','right');y+=44;});
+  else {T('已打平，不需要轉帳',90,y,34,400,'#6B7268');y+=44;}
+  y+=14; T('分 類 消 費',90,y,26,400,'#7A7566'); y+=48;
+  d.categories.slice(0,3).forEach(function(cat){T(cat.name,90,y,32,400);T(fmtThb(cat.amount)+' · '+cat.pct+'%',990,y,32,700,'#22312A','right');bar(y+12,cat.pct);y+=60;});
+  var maxDay=Math.max.apply(null,d.days.map(function(v){return v.amount;}).concat([1]));
+  T('每 日 趨 勢',90,y+6,26,400,'#7A7566'); y+=54;
+  d.days.slice(-3).forEach(function(v){T(v.date,90,y,30,400);T(fmtThb(v.amount),990,y,30,700,'#22312A','right');bar(y+10,Math.round(v.amount/maxDay*100));y+=54;});
+  T('Busy doing nothing.',90,1280,26,400,'#8A8474');
+  T('K∧VI〉∧',990,1280,30,700,'#3E5648','right');
+  return c;
+}
+function downloadSettlementCard(){
+  var c=drawSettlementCardCanvas();
+  c.toBlob(function(blob){if(!blob){showToast('圖卡產生失敗，請再試一次');return;}
+    var a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='結算圖卡.png';a.click();
+    setTimeout(function(){URL.revokeObjectURL(a.href);},4000);showToast('結算圖卡已下載');},'image/png');
+}
+function shareSettlementCard(){
+  var c=drawSettlementCardCanvas();
+  c.toBlob(function(blob){if(!blob){downloadSettlementCard();return;}
+    var file=new File([blob],'結算圖卡.png',{type:'image/png'});
+    if(navigator.canShare&&navigator.canShare({files:[file]})){navigator.share({files:[file],title:'結算圖卡'}).catch(function(){});}
+    else downloadSettlementCard();},'image/png');
+}
+
 function renderSettlement() {
   var trip = activeTrip();
   var s = computeSettlement(trip);
@@ -3616,6 +3753,7 @@ function renderSettlement() {
     wrap.innerHTML = pendingWarn + '<div class="empty">尚無消費紀錄。</div>';
     $('transferList').innerHTML = stalePaidHtml(trip, payStatus.stale);
     $('poolSettleBox').innerHTML = '<div class="empty">尚無公款支出。</div>';
+    renderSettlementCard();
     return;
   }
   var __settleRows = trip.members.concat(trip.deletedMembers || []).map(function (m) {
@@ -5223,7 +5361,7 @@ function markSyncFailure(err, prefix) {
   meta.lastError = (err && err.message) ? err.message : String(err);
   meta.pendingSync = true;
   /* v6.8 400/403/413 重推同一份不會成功：停自動重推，避免 pending 迴圈與誤判紀錄消失；手動同步或改資料後再試 */
-  if (err && [400, 403, 413].indexOf(err.status) >= 0) { meta.syncBlocked = true; meta.syncBlockedVersion = 'v9.10'; meta.syncBlockedAt = Date.now(); } /* v8.5 新版自動重試 */
+  if (err && [400, 403, 413].indexOf(err.status) >= 0) { meta.syncBlocked = true; meta.syncBlockedVersion = 'v9.11'; meta.syncBlockedAt = Date.now(); } /* v8.5 新版自動重試 */
   var __retryMs = 0;
   if (err && (err.status === 401 || err.status === 429)) __retryMs = notePollFailure(err.status, err.retryAfterSec); /* v7.7/v7.8 */
   saveSyncMeta(meta);
@@ -5794,7 +5932,7 @@ async function autoRefreshSync(reason) {
   __syncRefreshing = true;
   try {
     var meta = loadSyncMeta();
-    if (meta.syncBlocked && meta.syncBlockedVersion !== 'v9.10') { meta.syncBlocked = false; saveSyncMeta(meta); } /* v8.5 舊版被擋、新版開啟自動重試，不用手動刪紀錄 */
+    if (meta.syncBlocked && meta.syncBlockedVersion !== 'v9.11') { meta.syncBlocked = false; saveSyncMeta(meta); } /* v8.5 舊版被擋、新版開啟自動重試，不用手動刪紀錄 */
     if (meta.pendingSync && !meta.syncBlocked && loadSyncConfig().backend.role !== 'readonly') { /* v6.8 被拒不自動重推，改拉雲端 */
       await pushToCloud(); /* 有待傳先上傳，伺服器合併回傳含團員新紀錄 */
     } else {
@@ -7649,8 +7787,8 @@ window.addEventListener('storage', function (e) {
 });
 /* v9.6 LINE 快取修正：強制檢查新版、SW 接管後只重載一次，不迴圈 */
 (function(){
-  var APP_VERSION='9.10';
-  var APP_BUILD='9.10-20270101-navfix'; /* v9.10 同版號修正也要能更新：比對建置標記，不只比版號 */
+  var APP_VERSION='9.11';
+  var APP_BUILD='9.11-20270101-settlecard'; /* v9.10 同版號修正也要能更新：比對建置標記，不只比版號 */
   function reloadOnce(key){
     try{ if(sessionStorage.getItem(key)) return; sessionStorage.setItem(key,'1'); }catch(e){}
     var u=new URL(location.href); u.searchParams.set('__v',APP_BUILD+'-'+Date.now()); location.replace(u.toString());
